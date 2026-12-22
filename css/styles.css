@@ -77,7 +77,8 @@ input[type=text],input[type=number],select{min-height:44px;border:1px solid var(
 
 /* the video frame: a canvas, and in the filming screen the live camera under it */
 .frame{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:#0E1512;border:1px solid var(--line)}
-.frame.tall{aspect-ratio:9/16;max-height:68vh;margin:0 auto}
+/* an explicit width: with auto margins and only absolutely placed children, Safari gave this box no width at all */
+.frame.tall{aspect-ratio:9/16;width:min(100%,calc(68vh * 9 / 16));margin:0 auto;align-self:center}
 .frame canvas,.frame video{position:absolute;inset:0;width:100%;height:100%;display:block}
 .frame video{object-fit:cover;background:#0E1512}
 .frame canvas.over{pointer-events:none}
