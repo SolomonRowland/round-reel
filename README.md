@@ -34,7 +34,7 @@ The camera only works on `https` or `localhost`.
 | `js/graphics.js` | Draws the scoreboard and cards on a canvas. Used by the previews and by the export, so they match. |
 | `js/capture.js` | The in-app camera and recorder. |
 | `js/export.js` | Builds the MP4 with [Mediabunny](https://mediabunny.dev) (WebCodecs). |
-| `js/music.js` | Ten built-in instrumentals, made by code on the device (no audio files), plus decoding of the user's own file. |
+| `js/music.js` | Seven built-in instrumentals, made by code on the device (no audio files), plus decoding of the user's own file. |
 | `js/store.js` | Rounds in localStorage, clips in IndexedDB. |
 | `js/app.js` | The screens. |
 | `sw.js` | Lets the app open with no signal. |
