@@ -18,7 +18,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 48; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 49; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -294,34 +294,39 @@ function settings() {
   if (ui.latest == null) { ui.latest = 0; checkVersion(); }
   const newer = ui.latest > VERSION, nclubs = Object.values(p.clubs).filter((v) => +v > 0).length;
   const themeName = { light: 'Light', dark: 'Dark', auto: 'Match phone' }[p.theme] || 'Match phone';
-  if (page === 'profile') return `${head('Profile And Account', 'settings')}${message()}
+  const saveBtn = '<button class="btn primary big save" data-act="set-save">Save</button>'; // changes are kept as they are made; this confirms it and goes back
+  if (page === 'golf') return go('settings/profile'), ''; // My Golf is part of Profile now
+  if (page === 'profile') return `${head('Profile', 'settings')}${message()}
   <div class="card pad col">
     <label class="col" style="gap:4px">Your name, as it shows on the scoreboard<input type="text" data-prof="name" maxlength="16" autocapitalize="words" value="${esc(p.name)}" placeholder="Your name"></label>
-    <p class="muted">New rounds put you in as Player 1 under this name. Your handicap and clubs are under My Golf.</p></div>
+    <p class="muted">New rounds put you in as Player 1 under this name.</p></div>
+  <div class="col"><h2>My Golf</h2><div class="card pad col">
+    <label class="row"><span class="grow">Handicap<br><span class="muted">Whole number, 0 to 54. Leave empty if you do not have one.</span></span><input type="number" inputmode="numeric" min="0" max="54" data-prof="hcp" value="${esc(p.hcp)}" placeholder="None" style="width:96px;text-align:center"></label>
+    <label class="col" style="gap:4px">Home course<input type="text" data-prof="course" maxlength="40" autocapitalize="words" value="${esc(p.course || '')}" placeholder="Where you play most"></label>
+    <p class="muted">Your handicap goes with you into every new round and is used in games that play with handicaps.</p></div></div>
+  <div class="col"><h2>My Clubs</h2><div class="card pad col"><span>How far you hit each club, in yards</span>
+    <div class="clubs">${CLUBS.filter((c) => c[3]).map(([id, n, , d]) => `<label><span>${n}</span><input type="number" inputmode="numeric" min="1" max="400" data-club="${id}" value="${esc(p.clubs[id] || '')}" placeholder="${d}" aria-label="${n} yards"></label>`).join('')}</div>
+    <p class="muted">Leave a club empty if it is not in your bag. The grey numbers are only examples. While you film, type the distance to the pin and the app points out the club from this list. The club can show on the scoreboard for that shot.</p></div></div>
+  ${saveBtn}
   ${a ? `<div class="col"><h2>Account</h2><div class="card pad col"><div><span class="muted">Signed in as</span><br><b>${esc(a.email || a.name)}</b></div>
     <button class="btn" data-act="sign-out">Sign Out</button>
     <p class="muted">Signing out leaves your rounds and clips on this phone. You need a signal to sign back in.</p></div></div>` : ''}`;
-  if (page === 'golf') return `${head('My Golf', 'settings')}${message()}
-  <div class="card pad col">
-    <label class="row"><span class="grow">Handicap<br><span class="muted">Whole number, 0 to 54. Leave empty if you do not have one.</span></span><input type="number" inputmode="numeric" min="0" max="54" data-prof="hcp" value="${esc(p.hcp)}" placeholder="None" style="width:96px;text-align:center"></label>
-    <label class="col" style="gap:4px">Home course<input type="text" data-prof="course" maxlength="40" autocapitalize="words" value="${esc(p.course || '')}" placeholder="Where you play most"></label>
-    <p class="muted">Your handicap goes with you into every new round and is used in games that play with handicaps.</p></div>
-  <div class="col"><h2>My Clubs</h2><div class="card pad col"><span>How far you hit each club, in yards</span>
-    <div class="clubs">${CLUBS.filter((c) => c[3]).map(([id, n, , d]) => `<label><span>${n}</span><input type="number" inputmode="numeric" min="1" max="400" data-club="${id}" value="${esc(p.clubs[id] || '')}" placeholder="${d}" aria-label="${n} yards"></label>`).join('')}</div>
-    <p class="muted">Leave a club empty if it is not in your bag. The grey numbers are only examples. While you film, type the distance to the pin and the app points out the club from this list. The club can show on the scoreboard for that shot.</p></div></div>`;
   if (page === 'rounds') return `${head('New Rounds', 'settings')}${message()}
   <div class="card"><button class="toggle" data-act="prof-fill" aria-pressed="${p.fill !== false}"><span>Put me in as Player 1<br><span class="muted">Every new round starts with your name and handicap</span></span><span class="track"><i></i></span></button></div>
   <div class="col"><h2>New Rounds Start With</h2><div class="seg">${[9, 18].map((n) => `<button data-prof-holes="${n}" aria-pressed="${(p.holes === 9 ? 9 : 18) === n}">${n} Holes</button>`).join('')}</div>
-    <p class="muted">You can still change the holes and the players for each round.</p></div>`;
+    <p class="muted">You can still change the holes and the players for each round.</p></div>
+  ${saveBtn}`;
   if (page === 'mic') return `${head('Microphone', 'settings')}${message()}
   <div class="card pad col">
     <div><b>${p.micId ? esc(p.micName || 'Chosen microphone') : 'Phone\u2019s Choice'}</b><br><span class="muted">${p.micId ? 'Used for every clip and voice recording. If it is not connected, the phone\u2019s own microphone is used.' : 'The phone picks. With an external microphone plugged in or paired, most phones switch to it by themselves.'}</span></div>
     ${ui.mics ? `<div class="opts"><button class="chip" data-mic="" aria-pressed="${!p.micId}">Phone\u2019s Choice</button>${ui.mics.map((m) => `<button class="chip" data-mic="${esc(m.id)}" aria-pressed="${p.micId === m.id}">${esc(m.name)}</button>`).join('')}</div>${ui.mics.length ? '' : '<p class="muted">No microphones were found.</p>'}` : ''}
     <button class="btn" data-act="mic-find">${ui.mics ? 'Look Again' : 'Find Microphones'}</button>
-    <p class="muted">To use an external microphone, plug it in or pair it over Bluetooth first, then tap ${ui.mics ? 'Look Again' : 'Find Microphones'} and choose it. The phone will ask to use the microphone the first time.</p></div>`;
+    <p class="muted">To use an external microphone, plug it in or pair it over Bluetooth first, then tap ${ui.mics ? 'Look Again' : 'Find Microphones'} and choose it. The phone will ask to use the microphone the first time.</p></div>
+  ${saveBtn}`;
   if (page === 'look') return `${head('Appearance', 'settings')}${message()}
   <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match Phone']].map(([id, n]) => `<button data-theme-pick="${id}" aria-pressed="${p.theme === id}">${n}</button>`).join('')}</div>
-  <p class="muted">This changes the app only. The look of your videos is set in each layout.</p>`;
+  <p class="muted">This changes the app only. The look of your videos is set in each layout.</p>
+  ${saveBtn}`;
   if (page === 'version') return `${head('Version History', 'settings')}${message()}
   <div class="card pad col">
     <div><b>Version ${VERSION}</b><br><span class="muted">${versionLine()}</span></div>
@@ -348,10 +353,9 @@ function settings() {
   <input type="search" data-helpq value="${esc(ui.helpQ || '')}" placeholder="Search the guides" aria-label="Search the guides" autocomplete="off" enterkeyhint="search">
   <div class="col" id="helplist">${helpList()}</div>`;
   if (page) return go('settings'), '';
-  return `${head('Settings', 'home')}${message()}
+  return `${head('Settings', 'home')}${message()}${Date.now() - (ui.savedAt || 0) < 4000 ? '<p class="note" role="status">Saved.</p>' : ''}
   <div class="card">
-    ${srow('settings/profile', SET_ICONS.profile, 'Profile And Account', esc([p.name || 'No name yet', a ? a.email || a.name : ''].filter(Boolean).join(' · ')))}
-    ${srow('settings/golf', SET_ICONS.golf, 'My Golf', esc([p.hcp !== '' && p.hcp != null ? 'Handicap ' + p.hcp : 'No handicap', nclubs ? nclubs + (nclubs === 1 ? ' club' : ' clubs') + ' with distances' : 'no club distances yet'].join(' · ')))}
+    ${srow('settings/profile', SET_ICONS.profile, 'Profile', esc([p.name || 'No name yet', p.hcp !== '' && p.hcp != null ? 'Handicap ' + p.hcp : 'No handicap', a ? a.email || a.name : nclubs ? nclubs + (nclubs === 1 ? ' club' : ' clubs') + ' with distances' : 'no club distances yet'].join(' · ')))}
     ${srow('settings/rounds', SET_ICONS.rounds, 'New Rounds', (p.holes === 9 ? 9 : 18) + ' holes · ' + (p.fill !== false ? 'you are Player 1' : 'Player 1 is left empty'))}
     ${srow('settings/mic', SET_ICONS.mic, 'Microphone', p.micId ? esc(p.micName || 'Chosen microphone') : 'Phone\u2019s choice')}
     ${srow('settings/look', SET_ICONS.look, 'Appearance', themeName)}
@@ -745,7 +749,6 @@ function film() {
   const top = `<div class="bar"><button class="btn icon" ${ui.outro ? 'data-act="outro-done"' : 'data-go="home"'} aria-label="${ui.outro ? 'Back' : 'Back to Rounds'}">${svg(BACK)}</button><div class="holehead"><b>${title[0]}</b><span>${esc(title[1])}</span></div>${ui.outro ? '<span style="width:48px"></span>' : '<button class="btn ghost" data-go="studio">Studio</button>'}</div>`;
   const plain = ui.side || ui.outro || (r.stage === 'play' && r.extra); // nothing is drawn over the picture
   const fr = `<div class="sticky">${frame(k, `<canvas id="camcv" width="${size(k)[0]}" height="${size(k)[1]}"></canvas>${micOn && voiceOk ? `<div class="msg">${svg(MIC, 'width="40" height="40"')}<br>Voice only. ${ui.outro ? 'The final scorecard' : 'The opening card'} shows while you talk.</div>` : ''}${camOn || (r.stage !== 'play' && !ui.side && !ui.outro) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Use Upload Video instead.'}</div>`}
-    <div class="turn" id="turnhint" hidden>Turn the phone ${k.shape === 'tall' ? 'upright' : 'sideways'} to fill the picture</div>
     ${camOn && !micOn && (r.stage === 'play' || ui.side || ui.outro) ? zoomChips() : ''}
     ${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
   // The record row, shared by golf shots, the filmed intro, extras and the closing video.
@@ -980,9 +983,6 @@ function drawCam() {
   if (z > 1.01) { ctx.translate(cv.width / 2, cv.height / 2); ctx.scale(z, z); ctx.translate(-cv.width / 2, -cv.height / 2); } // zoom by cropping to the middle
   drawCover(ctx, { width: liveVideo.videoWidth, height: liveVideo.videoHeight, el: liveVideo }, cv.width, cv.height);
   ctx.restore();
-  // a phone held the wrong way round films a picture that has to be cropped hard to fit, so say so
-  const hint = document.getElementById('turnhint'), wrong = (liveVideo.videoWidth >= liveVideo.videoHeight) !== (cv.width >= cv.height);
-  if (hint && hint.hidden === wrong) hint.hidden = !wrong;
 }
 function paintCamera() { camLoop = requestAnimationFrame(paintCamera); drawCam(); }
 let clipUrl = '', clipFor = '', tick = 0;
@@ -1301,6 +1301,7 @@ const ACT = {
     catch (e) { ui.msg = e && e.name === 'NotAllowedError' ? 'Microphone access was turned down. Allow the microphone for this site in your browser settings.' : 'Microphones could not be listed on this browser.'; }
     redraw();
   },
+  'set-save'() { save(); ui.savedAt = Date.now(); go('settings'); },
   'prof-fill'() { const p = profile(); p.fill = p.fill === false; change(); },
   async 'update-app'() {
     ui.updating = 'Getting the newest version…'; redraw();
@@ -1355,7 +1356,7 @@ const ACT = {
   tee() { if (cam.recording()) return; stopCount(); ui.side = false; if (cam.micOnly()) cam.closeCamera(); round().stage = 'play'; change(); },
   async camera() {
     const was = cam.cameraOpen() && !cam.micOnly();
-    try { await cam.openCamera(liveVideo); if (!was) { stopGlide(); ui.zoom = 1; ui.hwZoom = cam.zoomMax() > 0; } ui.msg = ''; stayAwake(true); } // every start is on the standard lens
+    try { await cam.openCamera(liveVideo, ((round() || {}).look || {}).shape !== 'tall'); if (!was) { stopGlide(); ui.zoom = 1; ui.hwZoom = cam.zoomMax() > 0; } ui.msg = ''; stayAwake(true); } // every start is on the standard lens
     catch (e) { ui.msg = e && e.name === 'NotAllowedError' ? 'Camera access was turned down. Allow the camera for this site in your browser settings, or use Upload Video.' : 'The camera could not start: ' + (e.message || e); }
     redraw();
   },

@@ -394,3 +394,14 @@ test('course search reads the town and state out of what was typed, and ranks th
   assert.ok(a > b && b > c, 'the course in the named town and state comes first');
   assert.ok(C.fits({ name: 'St Andrews Club', city: 'Boca Raton', state: 'FL' }, C.readSearch('saint andrews')) >= 4, 'Saint and St are the same word');
 });
+
+test('captions leave out a quiet song in the background and keep the talking', async () => {
+  const C = await import('../js/captions.js');
+  const rate = 16000, pcm = new Float32Array(rate * 12);
+  const fill = (a, b, amp) => { for (let i = a * rate; i < b * rate; i++) pcm[i] = amp * Math.sin(i * 0.3) * (Math.floor(i / 2400) % 3 ? 1 : 0.1); }; // bursts with gaps, like words
+  fill(0, 12, 0.02); fill(1, 4, 0.3); fill(8, 10, 0.25); // a song all the way through, and two stretches of talking over it
+  const chunks = [{ a: 1, b: 4, t: 'Okay this is the third hole' }, { a: 4.5, b: 7.5, t: 'baby baby one more time' }, { a: 8, b: 10, t: 'Nice shot' }, { a: 10.5, b: 11.5, t: '\u266A la la \u266A' }];
+  assert.deepEqual(C.spokenOnly(chunks, pcm, rate).map((c) => c.t), ['Okay this is the third hole', 'Nice shot']);
+  // with nobody talking over it there is nothing to compare with, so quiet words are kept
+  assert.equal(C.spokenOnly([{ a: 4.5, b: 7.5, t: 'a quiet word' }], pcm, rate).length, 1);
+});
