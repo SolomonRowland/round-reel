@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [46, 'December 22, 2026', ['The app opens within three seconds on a weak signal, from the copy saved on your phone.']],
   [45, 'December 22, 2026', [
     'New music: eight tracks built around drums and bass. Hip hop, funk, trap, house, retro synth, west coast, rock guitars and afro house. No piano.',
     'The bass now carries on a phone speaker, every track plays at the same loudness, and each one loops with no gap or restart.',
