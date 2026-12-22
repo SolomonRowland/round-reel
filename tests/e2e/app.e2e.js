@@ -1,7 +1,7 @@
 // Walks the whole app in a real browser with a fake camera: set up a round, film two holes,
 // score them, and build the video. Run with: npm run test:app
 import { createRequire } from 'node:module';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -58,6 +58,10 @@ try {
   await page.click('[data-between=photo]'); await page.setInputFiles('[data-bgs]', path.join(out, 'face.png'));
   await page.waitForSelector('.thumb'); await wait(400); await shot('06c-look-between-photo');
   if (process.env.BETWEEN !== 'photo') await page.click('[data-between=replay]');
+  // music: off by default, turn it on, play a sample, choose a track
+  assert.equal(await page.getAttribute('[data-act=music-on]', 'aria-pressed'), 'false', 'music is off by default');
+  await page.click('[data-act=music-on]'); await page.click('[data-act=sample][data-id=porch]'); await wait(600);
+  await page.click('[data-act=sample][data-id=porch]'); await page.click('[data-track=porch]'); await shot('06d-look-music');
   await page.fill('[data-look-label]', 'Sunday skins'); await noSideScroll('look');
   await page.click('[data-act=start]');
   await shot('07-film-intro');
@@ -106,6 +110,9 @@ try {
   await page.click('[data-go=studio]'); await wait(300);
   await page.setViewportSize({ width: 1280, height: 800 }); await wait(200); await shot('10-studio'); await noSideScroll('studio');
   await page.click('[data-sel="2"]'); await wait(500); await shot('11-studio-clip');
+  // music can be set part by part, and the song can be switched in the studio
+  await page.click('[data-mlev="2"]'); assert.equal(await page.getAttribute('[data-mlev="2"]', 'aria-pressed'), 'true', 'this part is set to loud');
+  await page.click('[data-track=tailwind]'); assert.equal(await page.getAttribute('[data-track=tailwind]', 'aria-pressed'), 'true', 'song switched in the studio');
   await page.click('[data-size="720"]');
   await page.click('[data-act=export]');
   await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
@@ -115,6 +122,8 @@ try {
     const buf = new Uint8Array(await (await fetch(v.src)).arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192)); return btoa(s);
   });
   assert.ok(b64, 'export failed: ' + (await page.textContent('.insp')));
+  const disk = await page.evaluate(async () => { try { const d = await navigator.storage.getDirectory(); let n = 0; for await (const [name, h] of d.entries()) if (name.startsWith('round-reel-export')) n = (await h.getFile()).size; return n; } catch (e) { return -1; } });
+  assert.ok(disk > 100000, 'the video should be built to a file on disk, not in memory (got ' + disk + ')');
   const file = path.join(out, 'export.mp4'); writeFileSync(file, Buffer.from(b64, 'base64'));
   const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]).toString());
   const v = probe.streams.find((s) => s.codec_type === 'video'), a = probe.streams.find((s) => s.codec_type === 'audio');
@@ -124,6 +133,18 @@ try {
   assert.ok(a, 'no audio stream');
   assert.ok(dur > 18 && dur < 25, 'unexpected length ' + dur);
   console.log('video', v.codec_name, v.width + 'x' + v.height, '| audio', a ? a.codec_name + ' ' + a.sample_rate : 'none', '| seconds', dur.toFixed(1));
+  // the opening card has no clip sound, so anything heard there is the music
+  const heard = spawnSync('ffmpeg', ['-hide_banner', '-t', '3', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr.match(/mean_volume: (-?[\d.]+) dB/);
+  assert.ok(heard && +heard[1] > -45, 'music should be heard under the opening card, got ' + (heard && heard[1]) + ' dB');
+  console.log('music under the opening card:', heard[1], 'dB mean');
+  // deleting asks first: Cancel keeps the round, Delete removes it
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(URL + '#home'); await page.click('[data-act=del-round]');
+  assert.match(await page.textContent('.modal'), /permanently/, 'the confirm screen explains the delete is permanent');
+  await shot('13-delete-confirm');
+  await page.click('[data-act=ask-no]'); assert.equal(await page.locator('[data-act=del-round]').count(), 1, 'Cancel keeps the round');
+  await page.click('[data-act=del-round]'); await page.click('[data-act=ask-yes]'); await wait(300);
+  assert.equal(await page.locator('[data-act=del-round]').count(), 0, 'Delete removes the round');
   assert.deepEqual(errors, [], 'page errors');
   console.log('app e2e passed');
 } finally {

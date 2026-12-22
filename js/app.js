@@ -8,6 +8,7 @@ import {
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawCover, boardRect, loadFonts } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
+import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 const PRESETS = [
   { id: 'b1', name: 'Broadcast', look: { ...DEFAULT_LOOK } },
@@ -32,7 +33,9 @@ const pName = (p, i) => p.name.trim() || 'Player ' + (i + 1);
 const tName = (t) => t.name.trim() || 'Team ' + t.color;
 /** Empty name fields fall back to their hints. */
 function named(r) { r.players.forEach((p, i) => { p.name = pName(p, i); }); r.teamDefs.forEach((t) => { t.name = tName(t); }); return r; }
-const mb = (n) => (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB';
+const mb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB');
+const roundSize = (r) => r.clips.reduce((a, c) => a + (c.size || 0), 0);
+async function measureStorage() { try { const e = await navigator.storage.estimate(); const was = ui.store && ui.store.usage; ui.store = { usage: e.usage || 0, quota: e.quota || 0 }; if (was !== ui.store.usage && view() === 'home') redraw(); } catch (e) { /* not supported */ } }
 
 /* ---------- player photos ---------- */
 const imgCache = new Map();
@@ -99,6 +102,52 @@ function saveCrop() {
   drawCrop(c.getContext('2d'), 256);
   return c.toDataURL('image/jpeg', 0.85);
 }
+/* ---------- music ---------- */
+const musicOf = (k) => ({ ...DEFAULT_MUSIC, ...(k.music || {}) });
+let ownTrack = null, ownFor = ''; // the user's own file, decoded once
+async function trackFor(r, m) {
+  if (m.track !== 'own') return renderTrack(m.track);
+  if (!r.musicFile) return renderTrack(DEFAULT_MUSIC.track);
+  if (ownFor !== r.musicFile.id) { const blob = await getClip(r.musicFile.id); ownTrack = await decodeFile(blob); ownFor = r.musicFile.id; }
+  return ownTrack;
+}
+/** Everything the export needs to lay the music under the video. */
+async function musicForExport(r, k) {
+  const m = musicOf(k);
+  if (!m.on) return null;
+  const t = await trackFor(r, m);
+  return { L: t.L, R: t.R, gain: bedGain(m.vol), lift: m.lift, liftBy: LIFT, levels: r.mlev || {} };
+}
+async function playSample(r, id) {
+  if (ui.playing === id) { preview(null); ui.playing = ''; return redraw(); }
+  ui.playing = id; ui.busyTrack = id; redraw();
+  await new Promise((res) => setTimeout(res, 30)); // let the button show before the track is built
+  try {
+    const t = await trackFor(r, { track: id });
+    if (ui.playing !== id) return;
+    preview.onend = () => { if (ui.playing === id) { ui.playing = ''; redraw(); } };
+    preview(t, 0.7, 12, id === 'own' ? 0 : t.L.length / 48000 / 2);
+  } catch (e) { ui.playing = ''; ui.msg = 'That music could not be played.'; }
+  ui.busyTrack = ''; redraw();
+}
+/** The music controls. The same panel is used when designing the video and in the studio. */
+function musicPanel(r, k) {
+  const m = musicOf(k), row = (id, name, mood) => `<div class="prow"><button class="btn icon" data-act="sample" data-id="${id}" aria-label="${ui.playing === id ? 'Stop' : 'Play a sample of'} ${esc(name)}">${ui.busyTrack === id ? '…' : svg(ui.playing === id ? ['M7 6h4v12H7zm6 0h4v12h-4z'] : ['M8 5v14l11-7z'])}</button>
+    <div class="grow"><b>${esc(name)}</b><br><span class="muted">${esc(mood)}</span></div>
+    <button class="chip" style="width:auto;min-width:92px" data-track="${id}" aria-pressed="${m.track === id}">${m.track === id ? 'Chosen' : 'Choose'}</button></div>`;
+  return `<div class="card"><button class="toggle" data-act="music-on" aria-pressed="${m.on}"><span>Background music<br><span class="muted">Soft instrumental under the whole video. It is added when the video is built, never while filming.</span></span><span class="track"><i></i></span></button></div>
+  ${m.on ? `<div class="card">${TRACKS.map((t) => row(t.id, t.name, t.mood)).join('')}${r.musicFile ? row('own', r.musicFile.name, 'Your own file') : ''}</div>
+    <label class="btn">${r.musicFile ? 'Change My Own Music File' : 'Use My Own Music File'}<input type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" data-musfile></label>
+    <label class="col" style="gap:0">Volume<input type="range" min="0.1" max="1" step="0.05" value="${m.vol}" data-musvol aria-label="Music volume"></label>
+    <div class="card"><button class="toggle" data-act="music-lift" aria-pressed="${m.lift}"><span>Lift on the cards<br><span class="muted">A little louder on the opening, scorecards and final card, then back down for the golf</span></span><span class="track"><i></i></span></button></div>
+    <p class="muted">Tap play to hear a sample. Music from Spotify or Apple Music cannot be used, because those apps do not allow their songs to be copied into a video. A file you own works.</p>` : ''}`;
+}
+/** A small confirm screen before anything is deleted for good. */
+const asker = () => (ui.ask ? `<div class="modal" role="alertdialog" aria-label="${esc(ui.ask.title)}"><div class="sheet col" style="align-items:stretch">
+  <h2 style="color:var(--ink);font-size:24px">${esc(ui.ask.title)}</h2><p>${esc(ui.ask.text)}</p>
+  <div class="row"><button class="btn grow" data-act="ask-no">Cancel</button><button class="btn grow solid-danger" data-act="ask-yes">Delete</button></div></div></div>` : '');
+const ask = (title, text, run) => { ui.ask = { title, text, run }; redraw(); };
+
 const cropper = () => (ui.crop ? `<div class="modal" role="dialog" aria-label="Crop the photo"><div class="sheet col">
   <h2>Move And Zoom</h2><canvas id="cropcv" width="${CROP * 2}" height="${CROP * 2}" style="width:${CROP}px;height:${CROP}px"></canvas>
   <label class="col" style="gap:0;width:100%">Zoom<input type="range" min="1" max="4" step="0.01" value="${ui.crop.zoom}" data-zoom></label>
@@ -122,15 +171,17 @@ function home() {
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span></div>
   <div class="col"><h1>Film the round. The video builds itself.</h1>
   <p class="muted">Record each shot, tap in the scores, and export one video with a scoreboard on it.</p></div>
-  <button class="btn primary big" data-act="create">${svg(CAMERA)} Create a video</button>
+  <button class="btn primary big" data-act="create">${svg(CAMERA)} Create A Video</button>
   ${message()}
   <div class="col"><h2>Your rounds</h2>
   ${rounds.length ? `<div class="card">${rounds.map((r) => `<div class="prow"><div class="grow"><b>${esc(formatName(r))}</b>, ${r.players.length} ${r.players.length === 1 ? 'player' : 'players'}<br>
-    <span class="muted">${new Date(r.created).toLocaleDateString()} · ${r.done ? 'Finished' : 'On hole ' + (r.hole + 1)} · ${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'}</span></div>
+    <span class="muted">${new Date(r.created).toLocaleDateString()} · ${r.done ? 'Finished' : 'On hole ' + (r.hole + 1)} · ${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'}${roundSize(r) ? ' · ' + mb(roundSize(r)) : ''}</span></div>
     <button class="btn" data-act="open" data-id="${r.id}">${r.done ? 'Open' : 'Resume'}</button>
-    <button class="btn ghost danger" data-act="del-round" data-id="${r.id}">${ui.confirm === r.id ? 'Tap again' : 'Delete'}</button></div>`).join('')}</div>`
+    <button class="btn ghost danger" data-act="del-round" data-id="${r.id}">Delete</button></div>`).join('')}</div>`
     : '<p class="note">No rounds yet. Your first one will show up here.</p>'}</div>
-  <p class="note">Clips stay on this device and nothing is uploaded. Export the finished video, save it, then delete the round to get the space back.</p>`;
+  <div class="note col" style="gap:6px"><b>Where your clips are</b><span>Clips are kept on this phone, in this browser's storage for Round Reel. Nothing is uploaded, and they are not in your Photos.</span>
+    ${ui.store ? `<span>Round Reel is using <b>${mb(ui.store.usage)}</b>${ui.store.quota ? ' of about ' + mb(ui.store.quota) + ' this browser allows' : ''}.</span>` : ''}
+    <span>Build and save your video within a few days of filming, then delete the round to get the space back. Adding this page to your Home Screen keeps the browser from clearing clips you have not opened in a while.</span></div>`;
 }
 
 function players() {
@@ -152,17 +203,17 @@ function players() {
     <input type="text" aria-label="Team ${i + 1} name" value="${esc(t.name)}" placeholder="${esc(tName(t))}" data-team-name="${i}" maxlength="18">
     ${r.teamDefs.length > 2 ? `<button class="btn ghost danger" data-act="del-team" data-i="${i}">Remove</button>` : ''}</div>
     ${swatches('team-color-' + i, t.color)}</div>`).join('')}
-    ${r.teamDefs.length < 6 ? '<button class="btn" data-act="add-team">Add a team</button>' : ''}</div>` : ''}
+    ${r.teamDefs.length < 6 ? '<button class="btn" data-act="add-team">Add A Team</button>' : ''}</div>` : ''}
   <div class="col"><h2>Players, ${r.players.length} of 12</h2><div class="card">${r.players.map((p, i) => `<div class="prow">
     <label class="av photo ${r.photos && r.photos[p.id] ? 'has' : ''}" style="${r.photos && r.photos[p.id] ? `background-image:url(${r.photos[p.id]})` : ''}" title="Add a photo">
       ${r.photos && r.photos[p.id] ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(pName(p, i))}"></label>
     <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" placeholder="Player ${i + 1}" autocapitalize="words" data-player-name="${i}" maxlength="16">
     ${r.teams ? `<select aria-label="Team for ${esc(pName(p, i))}" data-player-team="${i}" style="width:auto;max-width:120px">${r.teamDefs.map((t, j) => `<option value="${j}" ${p.team === j ? 'selected' : ''}>${esc(tName(t))}</option>`).join('')}</select>` : ''}
     ${r.players.length > 1 ? `<button class="btn ghost danger" data-act="del-player" data-i="${i}" aria-label="Remove ${esc(pName(p, i))}">✕</button>` : ''}</div>`).join('')}</div>
-    ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a player</button>' : ''}
+    ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add A Player</button>' : ''}
     <p class="muted">Tap a circle to pick from your photo library or take a new photo, then move and zoom it to fit. Photos can show on the scoreboard and on the opening and final cards.</p>
     ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
-  <button class="btn primary big" data-go="look">Next: design the video</button>`;
+  <button class="btn primary big" data-go="look">Next: Design The Video</button>`;
 }
 
 function lookScreen() {
@@ -197,10 +248,11 @@ function lookScreen() {
     ${toggle('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
     ${toggle('photoCards', 'Player photos on the cards', k.photoCards)}
     ${toggle('tracer', 'Ball tracer', k.tracer, 'Not built yet. The setting is saved for when it is.')}</div></div>
+  <div class="col"><h2>Music</h2>${musicPanel(r, k)}</div>
   <div class="col"><h2>Save this look as a template</h2><div class="row"><input type="text" data-tpl-name maxlength="20" placeholder="Template name" aria-label="Template name" value="${esc(ui.tplName)}"><button class="btn" data-act="save-tpl">Save</button></div>
     ${S.templates.length ? `<div class="row wrap">${S.templates.map((t) => `<button class="btn ghost danger" data-act="del-tpl" data-id="${t.id}">Remove ${esc(t.name)}</button>`).join('')}</div>` : ''}</div>
   ${message()}
-  <button class="btn primary big" data-act="start">${svg(CAMERA)} Start filming</button>`;
+  <button class="btn primary big" data-act="start">${svg(CAMERA)} Start Filming</button>`;
 }
 
 function scoreEntry(r, h) {
@@ -221,7 +273,7 @@ function film() {
   const turn = '';
   const recorder = (label) => `${message()}${turn}
   <div class="row between"><div class="col" style="gap:2px"><b>${label}</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
-    ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
+    ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn On Camera</button>' : ''}</div>
   ${camOn ? `<div class="col"><h2>Start Timer</h2><div class="seg">${DELAYS.map(([n, t]) => `<button data-delay="${n}" aria-pressed="${(r.delay || 0) === n}">${t}</button>`).join('')}</div>
     <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. You hear beep, beep, ding, and recording starts right after the ding.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}`;
   const addFiles = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload Video<input type="file" accept="video/*" multiple data-import></label><p class="muted">Use a video you already filmed with your phone's camera. You can pick several at once.</p>`;
@@ -240,14 +292,14 @@ function film() {
   if (r.stage === 'recap') {
     const na = r.clips.filter((c) => c.h === h && c.after).length;
     if (!ui.side) return `${top}${fr}<p class="muted">This card plays for a few seconds after the hole. Scores can still be fixed in the studio.</p>
-    <button class="btn" data-act="replay">Replay the card</button>
+    <button class="btn" data-act="replay">Replay The Card</button>
     <button class="btn" data-act="side">${svg(CAMERA)} Film An Extra${na ? ' (' + na + ' filmed)' : ''}</button>
-    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish the round' : 'Go to hole ' + (h + 2)}</button>`;
+    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish The Round' : 'Go To Hole ' + (h + 2)}</button>`;
     return `${top}${fr}${recorder(count(na, 'extra', 'extras') + ' after this hole')}
     <p class="muted">Extras are for anything that is not a golf shot. They play after this hole's scorecard, with no scoreboard on them.</p>
     ${addFiles}
     <button class="btn" data-act="side">Back To The Scorecard</button>
-    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish the round' : 'Go to hole ' + (h + 2)}</button>`;
+    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish The Round' : 'Go To Hole ' + (h + 2)}</button>`;
   }
   const one = r.players.length === 1, nx = r.clips.filter((c) => c.h === h && c.x).length;
   return `${top}${fr}${recorder(count(n, 'clip', 'clips') + ' on this hole')}
@@ -258,8 +310,8 @@ function film() {
   <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
     <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div></div>
   <div class="col"><h2>Scores for hole ${h + 1}</h2>${scoreEntry(r, h)}</div>
-  <button class="btn primary big" data-act="hole-done">Finish hole ${h + 1}</button>
-  <button class="btn ghost" data-act="finish">End the round here</button>`;
+  <button class="btn primary big" data-act="hole-done">Finish Hole ${h + 1}</button>
+  <button class="btn ghost" data-act="finish">End The Round Here</button>`;
 }
 /** The player picked as hitting. It stays picked until you change it. */
 const who = (r) => (r.players.some((p) => p.id === r.who) ? r.who : r.players[0].id);
@@ -278,8 +330,8 @@ function finalScreen() {
   ${aw.length ? `<div class="row wrap">${aw.map((a) => `<div class="award"><span class="muted">${a.t}</span><b>${esc(a.n)}</b><span class="muted">${a.d}</span></div>`).join('')}</div>` : ''}
   ${played(r) ? `<div class="card scroll"><table><tr><th>${teamEntry(r) ? 'Team' : 'Player'}</th><th>Strokes</th><th>To par</th><th>Birdies</th><th>Pars</th><th>Bogeys+</th></tr>
     ${st.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.st}</td><td>${fmtPar(x.toPar)}</td><td>${x.b}</td><td>${x.p}</td><td>${x.bo}</td></tr>`).join('')}</table></div>` : '<p class="note">No holes were scored.</p>'}
-  <button class="btn primary big" data-go="studio">Review and export the video</button>
-  ${canResume ? '<button class="btn" data-act="resume">Keep playing this round</button>' : ''}`;
+  <button class="btn primary big" data-go="studio">Review And Export The Video</button>
+  ${canResume ? '<button class="btn" data-act="resume">Keep Playing This Round</button>' : ''}`;
 }
 
 function studio() {
@@ -290,7 +342,7 @@ function studio() {
   const groups = []; T.forEach((x, i) => { let g = groups[groups.length - 1]; if (!g || g.name !== x.group) groups.push(g = { name: x.group, items: [] }); g.items.push([x, i]); });
   const e = ui.exp, nclips = T.filter((x) => x.k === 'clip').length;
   return `<div class="bar"><button class="btn icon" data-go="${r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
-  <h1>Review and export</h1>${message()}
+  <h1>Review And Export</h1>${message()}
   <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}
     <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? (x.x ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
   <div class="insp col">
@@ -298,17 +350,20 @@ function studio() {
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
       ${clip ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
-      <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${ui.confirm === clip.id ? 'Tap again to delete this clip' : 'Delete this clip'}</button></div>` : ''}
+      <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">Delete This Clip</button></div>` : ''}
     ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${it.h + 1}</h2>${scoreEntry(r, it.h)}<p class="muted">Changing a score updates every scoreboard after it.</p></div>` : ''}
+    ${musicOf(k).on && it ? `<div class="col"><h2>Music On This Part</h2><div class="seg">${LEVELS.map(([v, n]) => `<button data-mlev="${v}" aria-pressed="${((r.mlev || {})[partKey(it)] ?? 1) === v}">${n}</button>`).join('')}</div>
+      <p class="muted">Sets the music for the part picked in the timeline: ${it.k === 'clip' ? (it.x ? it.label.toLowerCase() : 'this shot') : it.label.toLowerCase()}. Tap another part to set it separately.</p></div>` : ''}
+    <details class="card pad" ${musicOf(k).on || ui.musOpen ? 'open' : ''}><summary><b>Music</b></summary><div class="col" style="margin-top:10px">${musicPanel(r, k)}</div></details>
     <div class="card pad col"><h2>Export</h2>
       <div class="seg">${[[1080, 'Full HD'], [720, 'Smaller, faster']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
       ${e && e.running ? `<div class="prog"><i id="progbar"></i></div><p class="muted" id="proglabel">Starting</p><p class="muted">Keep this screen open until it finishes.</p>`
-    : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
+    : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build The Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
       ${e && e.error ? `<p class="warn">${esc(e.error)}</p>` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
         <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · built in ${Math.round(e.took)} seconds. ${esc(e.note)}</p>
-        ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to this phone</button>' : ''}
-        <a class="btn" href="${e.url}" download="${e.name}">Download the file</a>
+        ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save To This Phone</button>' : ''}
+        <a class="btn" href="${e.url}" download="${e.name}">Download The File</a>
         ${e.mp4 ? '' : '<p class="muted">This browser made a WebM file. Safari on iPhone makes MP4.</p>'}` : ''}</div>
     <p class="note">${r.clips.length} ${r.clips.length === 1 ? 'clip is' : 'clips are'} stored on this device. Delete the round from the home screen once your video is saved.</p>
   </div></div>`;
@@ -383,7 +438,7 @@ function render() {
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
   app.className = v === 'studio' ? 'wide' : '';
-  app.innerHTML = html + cropper();
+  app.innerHTML = html + cropper() + asker();
   paintCrop();
   if (v === 'film') {
     if (cam.cameraOpen() && liveVideo.paused) liveVideo.play().catch(() => {});
@@ -423,7 +478,7 @@ async function addClip(blob, seconds) {
   const m = await measure(blob);
   const dur = Math.round((m.dur > 0 ? m.dur : seconds || 0) * 100) / 100;
   if (!dur) { await deleteClip(id); throw new Error('That file could not be read as a video.'); }
-  const clip = { id, who: who(r), h: r.hole, a: 0, b: dur, dur, w: m.w, vh: m.h, fps: m.fps };
+  const clip = { id, who: who(r), h: r.hole, a: 0, b: dur, dur, w: m.w, vh: m.h, fps: m.fps, size: blob.size };
   if (r.stage === 'intro') { clip.h = -1; clip.x = true; } // a filmed intro
   else if (r.stage === 'recap') { clip.x = true; clip.after = true; } // an extra after the hole's scorecard
   else if (r.extra) clip.x = true;
@@ -503,7 +558,7 @@ async function runExport() {
   try {
     const { exportRound } = await import('./export.js');
     const out = await exportRound(r, k, {
-      size: ui.size, getClip, photos: photosOf(r),
+      size: ui.size, getClip, photos: photosOf(r), music: await musicForExport(r, k),
       onProgress: (p, label) => { ui.exp.p = p; if (label) ui.exp.label = label; progress(p, ui.exp.label); },
     });
     const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + '.' + out.ext;
@@ -526,13 +581,21 @@ const ACT = {
     save(); go('players');
   },
   open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; save(); go(round().done ? 'final' : 'film'); },
-  async 'del-round'(d) {
-    if (ui.confirm !== d.id) { ui.confirm = d.id; return redraw(); }
-    const r = S.rounds.find((x) => x.id === d.id);
-    for (const c of r.clips) await deleteClip(c.id).catch(() => {});
-    for (const id of r.bgs || []) await deleteClip(id).catch(() => {});
-    S.rounds = S.rounds.filter((x) => x.id !== d.id); if (S.current === d.id) S.current = null; ui.confirm = ''; change();
+  'del-round'(d) {
+    const r = S.rounds.find((x) => x.id === d.id), n = r.clips.length;
+    ask('Delete this round?', `This permanently deletes the round, its scores and ${n === 1 ? 'its 1 clip' : 'all ' + n + ' of its clips'} from this phone. It cannot be undone. A video you already saved to your phone is not affected.`, async () => {
+      for (const c of r.clips) await deleteClip(c.id).catch(() => {});
+      for (const id of r.bgs || []) await deleteClip(id).catch(() => {});
+      if (r.musicFile) await deleteClip(r.musicFile.id).catch(() => {});
+      S.rounds = S.rounds.filter((x) => x.id !== d.id); if (S.current === d.id) S.current = null; save(); measureStorage();
+    });
   },
+  'ask-no'() { ui.ask = null; redraw(); },
+  async 'ask-yes'() { if (!ui.ask) return; const run = ui.ask.run; ui.ask = null; await run(); change(); },
+  sample(d) { playSample(subject(), d.id); },
+  'music-on'() { const k = subject().look, m = musicOf(k); k.music = { ...m, on: !m.on }; if (m.on) { preview(null); ui.playing = ''; } ui.musOpen = true; change(); },
+  'music-lift'() { const k = subject().look, m = musicOf(k); k.music = { ...m, lift: !m.lift }; change(); },
+
   ccarry() { S.draft.custom.carry = S.draft.custom.carry === false; change(); },
   async 'del-bg'(d) { const r = S.draft; r.bgs = (r.bgs || []).filter((x) => x !== d.id); await deleteClip(d.id).catch(() => {}); change(); },
   'crop-cancel'() { ui.crop = null; redraw(); },
@@ -543,7 +606,7 @@ const ACT = {
   'add-team'() { const r = S.draft, free = ['Green', 'Orange', 'Purple', 'Teal'].find((c) => !r.teamDefs.some((t) => t.color === c)) || 'Gold'; r.teamDefs.push({ name: '', color: free }); change(); },
   'del-team'(d) { const r = S.draft, i = +d.i; r.teamDefs.splice(i, 1); r.players.forEach((p) => { if (p.team === i) p.team = 0; else if (p.team > i) p.team--; }); change(); },
   'save-tpl'() { const name = ui.tplName.trim() || 'My look ' + (S.templates.length + 1); S.templates.push({ id: 't' + Date.now().toString(36), name, look: { ...S.draft.look } }); ui.tplName = ''; change(); },
-  'del-tpl'(d) { S.templates = S.templates.filter((t) => t.id !== d.id); change(); },
+  'del-tpl'(d) { const t = S.templates.find((x) => x.id === d.id); ask('Delete this template?', `This permanently deletes the saved look \u201c${t.name}\u201d. Rounds already made with it keep their look.`, async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
   start() {
     const r = S.draft;
     if (r.teams && r.teamDefs.some((t, i) => !r.players.some((p) => p.team === i))) { ui.msg = 'Every team needs at least one player. Go back a step to fix the teams.'; return redraw(); }
@@ -565,13 +628,16 @@ const ACT = {
   next() { const r = round(); if (cam.recording()) return; stopCount(); ui.side = false; r.hole++; r.stage = 'play'; save(); render(); },
   finish() { const r = round(); if (cam.recording()) return; stopCount(); ui.side = false; stayAwake(false); r.done = true; save(); cam.closeCamera(); go('final'); },
   resume() { const r = round(); r.done = false; save(); go('film'); },
-  async 'del-clip'(d) {
-    if (ui.confirm !== d.id) { ui.confirm = d.id; return redraw(); }
-    const r = round(); r.clips = r.clips.filter((c) => c.id !== d.id); await deleteClip(d.id).catch(() => {}); ui.confirm = ''; change();
+  'del-clip'(d) {
+    ask('Delete this clip?', 'This permanently deletes the clip from this phone and takes it out of the video. It cannot be undone.', async () => {
+      const r = round(); r.clips = r.clips.filter((c) => c.id !== d.id); await deleteClip(d.id).catch(() => {}); save();
+    });
   },
+
   export() { runExport(); },
   async share() { try { await navigator.share({ files: [ui.exp.file] }); } catch (e) { /* closed without saving */ } },
 };
+const partKey = (it) => (it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k);
 const lastLook = () => ({ ...DEFAULT_LOOK, ...(S.lastLook || {}), tracer: false });
 
 // A tap redraws the screen, which would wipe the pressed look before it is seen. The button that
@@ -589,7 +655,6 @@ app.addEventListener('click', (ev) => {
   const el = ev.target.closest('button,a,[data-go]'); if (!el || el.disabled) return;
   if (el.tagName === 'BUTTON') { tapped = tapKey(el); el.classList.add('lit'); setTimeout(flash, 0); }
   const d = el.dataset, r = subject(), k = r && r.look;
-  if (d.act !== 'del-round' && d.act !== 'del-clip') ui.confirm = '';
   if (d.go) return go(d.go);
   if (d.act) return ACT[d.act] && ACT[d.act](d);
   if (d.format) { r.format = d.format; if (d.format === 'custom' && !r.custom) r.custom = newCustom(); return change(); }
@@ -610,6 +675,8 @@ app.addEventListener('click', (ev) => {
   }
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
+  if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
+  if (d.mlev) { const it = timeline(r, lookOf(r))[ui.sel]; if (it) { r.mlev = r.mlev || {}; r.mlev[partKey(it)] = +d.mlev; } return change(); }
   if (d.who) { r.extra = d.who === 'extra'; if (!r.extra) r.who = d.who; return change(); }
   if (d.delay) { r.delay = +d.delay; S.lastDelay = r.delay; return change(); }
   if (d.clipwho) { const it = timeline(r, lookOf(r))[ui.sel]; const c = it && r.clips[it.i]; if (c) { c.x = d.clipwho === 'extra'; if (!c.x) { c.who = d.clipwho; delete c.after; if (c.h < 0) c.h = 0; } } return change(); }
@@ -625,6 +692,7 @@ app.addEventListener('input', (ev) => {
   else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
   else if ('tplName' in d) ui.tplName = el.value;
+  else if ('musvol' in d) { r.look.music = { ...musicOf(r.look), vol: +el.value }; save(); }
   else if ('zoom' in d) { ui.crop.zoom = +el.value; paintCrop(); }
   else if ('yards' in d) { const n = parseInt(el.value, 10); if (n > 0) r.yards[r.hole] = Math.min(999, n); else delete r.yards[r.hole]; save(); paint(); }
   else if (d.trim) {
@@ -640,6 +708,16 @@ app.addEventListener('change', async (ev) => {
   const el = ev.target, d = el.dataset, r = subject();
   if (d.playerTeam != null) { r.players[+d.playerTeam].team = +el.value; return change(); }
   if (d.photo && el.files[0]) { try { await openCrop(d.photo, el.files[0]); } catch (e) { ui.msg = 'That photo could not be read.'; } return redraw(); }
+  if ('musfile' in d && el.files[0]) {
+    const f = el.files[0];
+    try {
+      await decodeFile(f); // make sure this browser can read it before keeping it
+      if (r.musicFile) await deleteClip(r.musicFile.id).catch(() => {});
+      const id = 'mu' + Date.now().toString(36); await putClip(id, f);
+      r.musicFile = { id, name: f.name.replace(/\.[^.]+$/, '').slice(0, 40) }; ownFor = ''; r.look.music = { ...musicOf(r.look), on: true, track: 'own' };
+    } catch (e) { ui.msg = 'That music file could not be read. Try an MP3 or M4A file.'; }
+    return change();
+  }
   if ('bgs' in d && el.files.length) { try { await addBgs(r, [...el.files]); } catch (e) { ui.msg = 'A photo could not be read.'; } return change(); }
   if ('import' in d && el.files.length) return importFiles([...el.files]);
   if (d.trim || d.playerName != null || d.teamName != null) redraw();
@@ -652,11 +730,12 @@ app.addEventListener('pointerup', () => { dragAt = null; });
 app.addEventListener('pointercancel', () => { dragAt = null; });
 // The app does not zoom. Safari ignores the viewport setting for pinch, so the gesture is stopped here too.
 ['gesturestart', 'gesturechange'].forEach((n) => document.addEventListener(n, (ev) => ev.preventDefault(), { passive: false }));
-window.addEventListener('hashchange', () => { ui.side = false; ui.msg = ''; ui.confirm = ''; render(); });
+window.addEventListener('hashchange', () => { ui.side = false; ui.msg = ''; ui.ask = null; if (ui.playing) { preview(null); ui.playing = ''; } render(); if (view() === 'home') measureStorage(); });
 // the screen lock is dropped when the app goes to the background, so take it again on return
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cam.cameraOpen()) stayAwake(true); });
 window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });
 
 loadFonts().then(() => paint());
+measureStorage();
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
