@@ -360,7 +360,21 @@ export function nextShot(r, h, who) {
 }
 const hitter = (r, who) => { const p = r.players.find((x) => x.id === who); return p && r.players.length > 1 ? p.name.trim().split(/\s+/)[0].slice(0, 12).toUpperCase() + ' \u00b7 ' : ''; };
 
+/** The small label on a Reel: who, which hole and where. A Reel is one shot, so there are no scores to show. */
+export function reelModel(r, details) {
+  const t = r.tag || {}, d = details || {}, par = +t.par || 0, yd = Math.round(+t.yards) || 0, hole = Math.round(+t.hole) || 0;
+  const club = clubName((d.id ? d.club : t.club) || '').toUpperCase(), to = Math.round(+d.yd) || 0; // once filmed, the club is the clip's own
+  return {
+    reel: true, rows: [], label: '', footer: '', now: '', info: '',
+    name: (t.name || '').trim().toUpperCase(),
+    facts: [hole ? 'HOLE ' + hole : '', par ? 'PAR ' + par : '', yd ? yd + ' YDS' : ''].filter(Boolean).join(' \u00b7 '),
+    shot: [to && to !== yd ? to + (d.ft ? ' FT' : ' YDS') + ' TO THE PIN' : '', club].filter(Boolean).join(' \u00b7 '),
+    place: (t.course || '').trim().toUpperCase(),
+  };
+}
+
 export function boardModel(r, h, look, shot, who, details) {
+  if (r.reel) return reelModel(r, details);
   const { S, carry } = calc(r, h);
   const lead = h > 0 ? leaderTest(r, S) : () => false;
   const yd = r.yards[h];
@@ -469,6 +483,10 @@ export function zoomAt(c, t) {
 export function timeline(r, look) {
   const out = [];
   if (!r.started) return out;
+  if (r.reel) { // a Reel is the one shot and nothing else: no opening card, no scorecards
+    r.clips.forEach((c, i) => out.push({ k: 'clip', group: 'Reel', h: 0, i, id: c.id, shot: 1, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a), star: !!c.star, club: c.club || '', yd: c.yd || 0, ft: !!c.ft }));
+    return out;
+  }
   // Extras are clips with no scoreboard: the filmed intro (hole -1), and anything else that is not a golf shot.
   const extra = (c, i, group) => out.push({ k: 'clip', x: true, group, h: c.h, i, id: c.id, shot: 0, who: '', au: !!c.au, label: c.au ? 'Voice' : c.h < 0 ? 'Intro clip' : 'Extra', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a), star: !!c.star });
   // The opening card plays on its own, or over the start of the first filmed intro when the look asks for that.

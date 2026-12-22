@@ -365,3 +365,14 @@ ol.steps li::before{content:counter(step);grid-row:1 / span 2;width:36px;height:
 ol.steps li b{font-size:16px;line-height:1.25;align-self:center}
 ol.steps li span{grid-column:2;font-size:15px;color:var(--ink)}
 .note ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+
+/* a new video: Full Round or Reel */
+.pick{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px;border-radius:14px;border:2px solid var(--line);background:var(--card,transparent);color:inherit;font:inherit;cursor:pointer;min-height:96px}
+.pick b{font-family:var(--display);font-size:24px;line-height:1.05}
+.pick:active,.pick.lit{border-color:var(--pine)}
+.pick .pk{flex:none;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--pine);color:#fff}
+.pick .pk svg{width:28px;height:28px}
+.pick .pk.reel{background:#FDC82F}
+.pick .pk.reel i{width:0;height:0;border-style:solid;border-width:11px 0 11px 19px;border-color:transparent transparent transparent #046040;margin-left:5px}
+.reelpv{max-width:230px;margin:0 auto;width:100%}
+.reelpv .frame:not(.tall){max-width:none}

@@ -94,6 +94,7 @@ function styleOf(look, m) { return look.style === 'Ticker' && m.rows.length > 5 
 
 /** Where the corner scoreboard sits. The end of hole card grows out of this box. */
 export function boardRect(W, H, m, look) {
+  if (m.reel) return reelRect(W, H, m, look);
   const u = unit(W, H), style = styleOf(look, m), top = look.corner[0] === 't', left = look.corner[1] === 'l', pad = 3 * u;
   if (style === 'Ticker') { const h = 6.4 * u; return { x: pad, y: top ? pad : H - pad - h, w: W - 2 * pad, h }; }
   const dense = m.rows.length > 5, compact = !look.full;
@@ -106,7 +107,40 @@ export function boardRect(W, H, m, look) {
   return { x: left ? pad : W - pad - w, y: top ? pad : H - pad - h, w, h, rh, dense, compact, tight, hh, nh, lh };
 }
 
+/** A Reel's label: a small tag in the corner with the golfer, the hole and the course. */
+const reelLines = (m) => [[m.name, 2.5, 800], [m.facts, 1.9, 700], [m.shot, 1.7, 600], [m.place, 1.6, 600]].filter((l) => l[0]);
+function reelRect(W, H, m, look) {
+  const u = unit(W, H), L = reelLines(m), pad = 3 * u, corner = look.corner || 'tr', top = corner[0] === 't', left = corner[1] === 'l';
+  const c = document.createElement('canvas').getContext('2d');
+  let w = 0, h = 1.5 * u;
+  L.forEach(([text, sz, wt]) => { pen(c, look, wt, sz * u); w = Math.max(w, c.measureText(text).width); h += sz * u * 1.42; });
+  w = L.length ? Math.min(W - 2 * pad, Math.max(14 * u, w + 3.6 * u)) : 0;
+  if (!L.length) h = 0;
+  return { x: left ? pad : W - pad - w, y: top ? pad : H - pad - h, w, h };
+}
+function reelTag(ctx, W, H, m, look) {
+  const t = theme(look), u = unit(W, H), R = reelRect(W, H, m, look), L = reelLines(m);
+  if (!L.length) return R;
+  const bare = look.style === 'Minimal', right = R.x > W / 2;
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = right ? 'right' : 'left';
+  if (bare) { ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 0.9 * u; ctx.shadowOffsetY = 0.15 * u; }
+  else {
+    ctx.save(); ctx.shadowColor = t.glass ? 'transparent' : 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2.2 * u; ctx.shadowOffsetY = 0.5 * u;
+    ctx.fillStyle = t.panel; box(ctx, R.x, R.y, R.w, R.h, 0.9 * u); ctx.fill(); ctx.restore();
+    ctx.fillStyle = t.accent; box(ctx, right ? R.x + R.w - 0.6 * u : R.x, R.y, 0.6 * u, R.h, 0.3 * u); ctx.fill();
+  }
+  const x = right ? R.x + R.w - 1.8 * u : R.x + 1.8 * u;
+  let y = R.y + 0.75 * u;
+  L.forEach(([text, sz, wt], i) => {
+    pen(ctx, look, wt, sz * u); ctx.fillStyle = bare ? '#FFFFFF' : i ? t.sub : t.fg;
+    ctx.fillText(clipText(ctx, text, R.w - 3.6 * u), x, y + sz * u * 0.71); y += sz * u * 1.42;
+  });
+  ctx.restore();
+  return R;
+}
+
 export function drawBoard(ctx, W, H, m, look, photos) {
+  if (m.reel) return reelTag(ctx, W, H, m, look);
   const t = theme(look), u = unit(W, H), style = styleOf(look, m), R = boardRect(W, H, m, look);
   ctx.save();
   ctx.textBaseline = 'middle';

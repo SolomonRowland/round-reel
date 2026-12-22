@@ -41,7 +41,7 @@ try {
   const tap = async (sel) => { await page.locator(sel).first().scrollIntoViewIfNeeded(); await page.tap(sel); taps++; await wait(60); };
 
   await page.goto(`http://localhost:${PORT}/`);
-  await tap('[data-act=create]'); assert.ok(await page.isVisible('[data-format]'), 'Create a video opens setup in one tap');
+  await tap('[data-act=create]'); assert.ok(await page.isVisible('[data-act=create-reel]'), 'Create a video asks Full Round or Reel in one tap'); await tap('[data-act=create-round]'); assert.ok(await page.isVisible('[data-format]'), 'Full Round opens setup in one tap');
   await tap('[data-teams="1"]'); await sweep('setup');
   await tap('[data-format=custom]'); await tap('[data-cscore=points]'); await sweep('custom');
   if (!(await page.$('[data-cscore]'))) await tap('[data-format=custom]');

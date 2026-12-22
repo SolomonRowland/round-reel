@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [50, 'December 22, 2026', ['New: Reels. Creating a video now asks Full Round or Reel. A Reel is one upright shot with a small label in the top corner (your name, the hole, par, distance, club and course), then straight to the Shot Tracer and out to your phone. No scores and no setup.', 'A Reel records one take of up to two minutes. Recording again replaces it.', 'The Help Center has a new guide: Make A Reel.']],
   [49, 'December 22, 2026', ['Settings: Profile now holds your name, handicap, home course, clubs and account in one place, and every settings page you can change has a green Save button.', 'Captions leave out the words of a song playing quietly in the background. Tap Write Captions Again in the Studio to redo clips that picked up lyrics.', 'Filming: you can hold the phone upright for a sideways video. The prompt to turn the phone is gone, and the camera now uses its whole sensor, so the upright picture is about a third wider and sharper than before.', 'The record button is yellow, and shows the app’s play triangle while it records.']],
   [48, 'December 22, 2026', ['Shot Tracer: the line now stays on the course when the phone moves, pans or zooms. The app checks each clip for camera movement after you mark the landing.', 'Shot Tracer: a Curve dot for shots that bend on the way down, an optional APEX label at the top of the flight, and the line fades out after the ball lands unless you choose Stay.', 'Shot Tracer: the hit is timed from the exact moment of the strike sound, which is finer than one frame.']],
   [47, 'December 22, 2026', ['Two new scoreboards: Pills, where each side floats in its own capsule, and Blade, the angled sports channel look with each score in that side’s colour.', 'Two new scorecards: Color Marks fills birdies and bogeys in colour, and Paper Card looks like a clubhouse card. Pick one under Scorecard Style on the Video Layout page.', 'Course search is more forgiving. You can type the name with the town or state, such as Edgebrook Sandwich IL, and the best matches come first.']],
@@ -48,7 +49,7 @@ export const HELP = [
   {
     id: 'start', title: 'Make Your First Video', blurb: 'From the first tee to a video saved on your phone',
     steps: [
-      ['Start a round', 'On the Rounds tab, tap Create A Video. After your first round the button reads Start A New Round.'],
+      ['Start a round', 'On the Rounds tab, tap Create A Video, then pick Full Round. After your first video the button reads Start A New Video. For one quick shot, pick Reel instead: see the guide called Make A Reel.'],
       ['Pick the game and the players', 'Choose the format and type each player\u2019s name. To have par and distance fill in by themselves, find your course on the same page. Then tap Next: Video Layout.'],
       ['Pick the look', 'Choose landscape or portrait, a scoreboard style and your colors. The picture at the top shows what you will get. Tap Start Filming.'],
       ['Film each shot', 'Tap Turn On Camera. Tap the player who is hitting, then the red button to start and again to stop. Each clip is saved under that player.'],
@@ -59,6 +60,23 @@ export const HELP = [
       ['What do I need?', ['A phone with Safari or Chrome and some free space. Clips are large, and a full round can take a few GB until you build the video and delete the round.', 'You do not need a signal on the course once the app has been opened. Finding a course, signing in and writing captions for the first time do need one.']],
       ['Can I stop and carry on later?', ['Yes. Everything is saved as you go. Open the Rounds tab and tap Continue Filming.', 'You can also end early with End The Round Here. The final scorecard then covers the holes you played.']],
       ['How do I put Round Reel on my Home Screen?', ['In Safari, tap the Share button, then Add to Home Screen. It then opens full screen like any other app, and the phone is less likely to clear its saved clips.']],
+    ],
+  },
+  {
+    id: 'reel', title: 'Make A Reel', blurb: 'One shot with a tracer, filmed upright and saved in a minute',
+    steps: [
+      ['Pick Reel', 'On the Rounds tab, tap Create A Video or Start A New Video, then tap Reel. A Reel is one shot and one recording. There are no players to set up and no scores.'],
+      ['Fill in the label', 'Type what you want in the corner of the video: your name, the course, the hole, the distance, par and the club. Your name and home course come from your Profile. Anything you leave empty is left off. The picture at the top shows the label as you type.'],
+      ['Film the shot', 'A Reel is upright unless you pick Wide. Stand the phone up, keep it still, tap the yellow button, hit, and tap again to stop. A recording stops by itself at two minutes. Recording again replaces the take, and Redo deletes it.'],
+      ['Create your tracer', 'Tap Create Your Tracer. Tap the ball, then where it landed, and the app draws the line. Shape it, watch it, and tap Done. Tap Cancel if you want the Reel without a line.'],
+      ['Save it', 'You land in the Studio with the one shot. Trim it, change the label under Label, add music or captions if you like, then tap Build The Video and Save To This Phone.'],
+    ],
+    tips: ['A Reel is listed on the Rounds tab with your rounds. Delete it there once the video is saved.', 'To film a different shot, start a new Reel. Each Reel holds one recording.'],
+    qa: [
+      ['What is the difference between a Round and a Reel?', ['A Round is the whole game: every shot, every score, a scoreboard, scorecards and a winner. A Reel is a single shot with a small label and a tracer, made to be filmed and saved in about a minute.']],
+      ['Can a Reel have more than one clip?', ['No. A Reel is one recording of up to two minutes. Recording again replaces the take you have. For more than one shot, start a Full Round.']],
+      ['Can I make a Reel from a video already on my phone?', ['Yes. On the Reel\u2019s filming page, tap Upload A Video Instead and pick the video.']],
+      ['Can I change the label after filming?', ['Yes. In the Studio, open Label and change any line. Clear a line to leave it off the video.']],
     ],
   },
   {

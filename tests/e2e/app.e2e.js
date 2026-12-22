@@ -46,7 +46,7 @@ try {
   await page.click('[data-go="settings/look"]'); await page.click('[data-theme-pick=light]'); await page.click('[data-go=settings]');
   // the Help Center: guides by topic, a search box, and the Shot Tracer guide with its steps
   await page.click('[data-go="settings/help"]'); await page.waitForSelector('[data-helpq]');
-  const guides = await page.locator('#helplist .srow b').allTextContents(); assert.equal(guides.length, 10); assert.ok(guides.includes('Shot Tracer Guide'), 'the Shot Tracer guide is listed');
+  const guides = await page.locator('#helplist .srow b').allTextContents(); assert.equal(guides.length, 11); assert.ok(guides.includes('Shot Tracer Guide'), 'the Shot Tracer guide is listed');
   await shot('01c-help'); await noSideScroll('help center');
   await page.fill('[data-helpq]', 'zoom'); assert.match(await page.textContent('#helplist'), /How do I zoom\?/, 'search finds an answer'); assert.equal(await page.evaluate(() => document.activeElement.dataset.helpq != null), true, 'and the box keeps the keyboard');
   await page.fill('[data-helpq]', 'qqqq'); assert.match(await page.textContent('#helplist'), /Nothing matches/);
@@ -60,7 +60,7 @@ try {
   await page.click('[data-go="settings/storage"]'); await title('Storage'); assert.match(await page.textContent('#app'), /0 rounds and 0 layouts/); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/rounds"]'); assert.equal(await page.getAttribute('[data-act=prof-fill]', 'aria-pressed'), 'true'); await page.click('[data-go=settings]');
   await page.click('[data-go=home]');
-  await page.click('[data-act=create]');
+  await page.click('[data-act=create]'); await page.click('[data-act=create-round]');
   assert.equal(await page.inputValue('[data-player-name="1"]'), '', 'other name fields start empty');
   assert.equal(await page.inputValue('[data-player-name="0"]'), 'Solo', 'Player 1 comes from the profile'); // player 2 is left empty and should become Player 2
   assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).draft.players[0].hcp)), 12, 'with the profile handicap');
