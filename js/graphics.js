@@ -350,6 +350,12 @@ export function drawCard(ctx, W, H, m, look, photos) {
 }
 
 /** A simple painted golf hole, used wherever there is no real footage yet. */
+/** Fill the frame with a picture, cropped to fit. */
+export function drawCover(ctx, img, W, H) {
+  const iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight, s = Math.max(W / iw, H / ih);
+  ctx.drawImage(img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+}
+
 export function drawScene(ctx, W, H) {
   const s = Math.max(W / 800, H / 450);
   ctx.save();
