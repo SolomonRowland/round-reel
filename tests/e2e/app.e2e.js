@@ -69,6 +69,7 @@ try {
       assert.ok(await page.isVisible('#badge'), 'timer stays visible');
     }
     await page.click('#rec'); await page.waitForFunction((n) => document.body.textContent.includes(n + ' clip on this hole') || document.body.textContent.includes(n + ' clips on this hole'), 1, { timeout: 20000 });
+    if (hole === 1) assert.match(await page.textContent('[data-who]:nth-child(2)'), /1 shot filmed/, 'tally shows on the picker');
     await page.click('[data-par="5"]'); await page.fill('[data-yards]', '512');
     await page.click('[data-score][data-d="-1"]');
     await noSideScroll('film');
