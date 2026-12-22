@@ -43,7 +43,7 @@ The camera only works on `https` or `localhost`.
 | `js/captions.js` | Captions written from the sound, on the device. |
 | `js/account.js` | Sign in. |
 | `js/export.js` | Builds the MP4 with [Mediabunny](https://mediabunny.dev) (WebCodecs). |
-| `js/music.js` | Seven built-in instrumentals, made by code on the device (no audio files), plus decoding of the user's own file. |
+| `js/music.js` | Eight built-in tracks (drums and bass first), made by code on the device (no audio files), plus decoding of the user's own file. |
 | `js/store.js` | Rounds in localStorage, clips in IndexedDB. |
 | `js/app.js` | The screens. |
 | `sw.js` | Lets the app open with no signal. |

@@ -2,6 +2,10 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [45, 'December 22, 2026', [
+    'New music: eight tracks built around drums and bass. Hip hop, funk, trap, house, retro synth, west coast, rock guitars and afro house. No piano.',
+    'The bass now carries on a phone speaker, every track plays at the same loudness, and each one loops with no gap or restart.',
+  ]],
   [44, 'December 22, 2026', [
     'New Shot Tracer. Three taps make the line: the ball, where it lands, and the top of the flight. It opens on its own full screen from the top of the Studio.',
     'The app listens for the sound of the hit and jumps to it. Arrows move one frame at a time, and a magnifier shows what is under your finger.',
