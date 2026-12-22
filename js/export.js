@@ -5,7 +5,7 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS } from './engine.js';
+import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS } from './engine.js';
 import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts, drawTracer, traceMap, traceProgress, TRACE_COLORS } from './graphics.js';
 
 /** Read a clip's real size, length and frame rate. */
@@ -157,7 +157,7 @@ export async function exportRound(r, look, opts) {
       const fm = finalCardModel(r); drawPlain(bctx, W, H, look);
       await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm, look, opts.photos, time / RECAP_GROW_SECONDS, null); });
     } else if (it.k === 'recap') {
-      say(t / total, 'Hole ' + (it.h + 1) + ' scoreboard');
+      say(t / total, 'Hole ' + holeNo(r, it.h) + ' scoreboard');
       const fm = fullModel(r, it.h), from = boardRect(W, H, boardModel(r, it.h, look, 0), look);
       // what plays behind the card: one of the user's photos, or a replay of the hole's last shot
       let advance = null, done = () => {};
@@ -182,7 +182,7 @@ export async function exportRound(r, look, opts) {
       await drawn(it.len, 30, async (time) => { if (advance) await advance(time); ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm, look, opts.photos, time / RECAP_GROW_SECONDS, from); });
       await done();
     } else if (it.len > 0.05) {
-      say(t / total, it.x ? it.label : 'Hole ' + (it.h + 1) + ', shot ' + it.shot);
+      say(t / total, it.x ? it.label : 'Hole ' + holeNo(r, it.h) + ', shot ' + it.shot);
       const blob = await opts.getClip(it.id);
       if (!blob) continue;
       const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });

@@ -1,5 +1,7 @@
 // Golf course lookup. Course data comes from OpenGolfAPI (opengolfapi.org), an open database of
 // US courses under the ODbL licence, built on OpenStreetMap. It needs no key or sign in.
+import { holeNo } from './engine.js';
+
 const API = 'https://api.opengolfapi.org/api/v1';
 
 async function ask(path) {
@@ -19,7 +21,8 @@ export async function searchCourses(q, near) {
   return ((await ask('/courses/search?' + p)).courses || []).map(brief);
 }
 
-const title = (s) => String(s).replace(/[-_]/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+// "web" is the database's name for a yardage it took from the course's website with no tee colour given
+const title = (s) => (String(s).toLowerCase() === 'web' ? 'Standard' : String(s).replace(/[-_]/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()));
 /**
  * Boils the database's answer down to what the app uses: the address, the holes, and each tee that
  * has a yardage, with its rating and slope where the database has them.
@@ -44,16 +47,21 @@ export function shapeCourse(d) {
 export const getCourse = async (id) => shapeCourse(await ask('/courses/' + encodeURIComponent(id)));
 
 /**
- * Fills a round's pars, yardages and hole handicaps from a course and one of its tees. A 9 hole round
- * takes the first nine. With `yardsOnly` only the distances change, which is what switching tees does,
- * so a par or hole handicap that was corrected by hand stays corrected.
+ * Fills a round's pars, yardages and hole handicaps from a course and one of its tees, in the order
+ * the round plays them: a round that starts on the 9th gets the 9th hole's numbers first. With
+ * `yardsOnly` only the distances change, which is what switching tees does, so a par or hole
+ * handicap that was corrected by hand stays corrected.
  */
 export function applyCourse(r, c, teeKey, yardsOnly) {
   const tee = c.tees.find((t) => t.key === teeKey) || c.tees[0] || null;
-  if (!yardsOnly) { r.pars = Array.from({ length: 18 }, (_, h) => (c.holes[h] ? c.holes[h].par : 4)); r.si = {}; }
-  r.yards = {};
-  c.holes.slice(0, 18).forEach((h, i) => { if (tee && h.yards[tee.key]) r.yards[i] = h.yards[tee.key]; if (!yardsOnly && h.si) r.si[i] = h.si; });
   r.course = { id: c.id, name: c.name, city: c.city, state: c.state, address: c.address || '', tee: tee ? tee.name : '', teeKey: tee ? tee.key : '', count: c.holes.length, card: { holes: c.holes.slice(0, 18), tees: c.tees } };
+  if (!yardsOnly) { r.pars = Array(18).fill(4); r.si = {}; }
+  r.yards = {};
+  for (let i = 0; i < 18; i++) {
+    const h = c.holes[holeNo(r, i) - 1]; if (!h) continue;
+    if (tee && h.yards[tee.key]) r.yards[i] = h.yards[tee.key];
+    if (!yardsOnly) { r.pars[i] = h.par; if (h.si) r.si[i] = h.si; }
+  }
   return r;
 }
 
@@ -61,9 +69,9 @@ export function applyCourse(r, c, teeKey, yardsOnly) {
 export function courseEdits(r) {
   const card = r.course && r.course.card; if (!card) return 0;
   let n = 0;
-  for (let h = 0; h < Math.min(r.holes, card.holes.length); h++) {
-    const c = card.holes[h];
-    if (r.pars[h] !== c.par || (r.yards[h] || 0) !== (c.yards[r.course.teeKey] || 0) || ((r.si || {})[h] || 0) !== (c.si || 0)) n++;
+  for (let i = 0; i < r.holes; i++) {
+    const c = card.holes[holeNo(r, i) - 1]; if (!c) continue;
+    if (r.pars[i] !== c.par || (r.yards[i] || 0) !== (c.yards[r.course.teeKey] || 0) || ((r.si || {})[i] || 0) !== (c.si || 0)) n++;
   }
   return n;
 }
