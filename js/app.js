@@ -3,17 +3,18 @@
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, fullModel, introModel, finalModel, finalCardModel, timeline, commitHole, setScore, scoreWord, fmtPar,
-  nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
+  nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, fitArc, traceMap, traceProgress, drawTracer, TRACE_COLORS } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
 import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
+import { CLUBS, CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 39; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 40; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -177,22 +178,76 @@ const message = () => (ui.msg ? `<p class="warn" role="status">${esc(ui.msg)}</p
 /* ---------- screens ---------- */
 function home() {
   const rounds = [...S.rounds].sort((a, b) => b.created - a.created);
-  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span></div>
+  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
   <div class="col"><h1>Film the round.<br>The video builds itself.</h1>
   <p class="muted">Record each shot, tap in the scores, and export one video with a scoreboard on it.</p></div>
   <button class="btn primary big" data-act="create">${svg(CAMERA)} Create A Video</button>
   ${message()}
   <div class="col"><h2>Your rounds</h2>
   ${rounds.length ? `<div class="card">${rounds.map((r) => `<div class="prow"><div class="grow"><b>${esc(formatName(r))}</b>, ${r.players.length} ${r.players.length === 1 ? 'player' : 'players'}<br>
-    <span class="muted">${new Date(r.created).toLocaleDateString()} · ${r.done ? 'Finished' : 'On hole ' + (r.hole + 1)} · ${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'}${roundSize(r) ? ' · ' + mb(roundSize(r)) : ''}</span></div>
+    <span class="muted">${new Date(r.created).toLocaleDateString()} · ${r.done ? 'Finished' : 'On hole ' + holeNo(r, r.hole)} · ${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'}${roundSize(r) ? ' · ' + mb(roundSize(r)) : ''}</span></div>
     <button class="btn" data-act="open" data-id="${r.id}">${r.done ? 'Open' : 'Resume'}</button>
     <button class="btn ghost danger" data-act="del-round" data-id="${r.id}">Delete</button></div>`).join('')}</div>`
     : '<p class="note">No rounds yet. Your first one will show up here.</p>'}</div>
   <div class="note col" style="gap:6px"><b>Where your clips are</b><span>Clips are kept on this phone, in this browser's storage for Round Reel. Nothing is uploaded, and they are not in your Photos.</span>
     ${ui.store ? `<span>Round Reel is using <b>${mb(ui.store.usage)}</b>${ui.store.quota ? ' of about ' + mb(ui.store.quota) + ' this browser allows' : ''}.</span>` : ''}
     <span>Build and save your video within a few days of filming, then delete the round to get the space back. Adding this page to your Home Screen keeps the browser from clearing clips you have not opened in a while.</span></div>
-  ${S.account ? `<div class="row between note"><span>Signed in as <b>${esc(S.account.name || S.account.email)}</b></span><button class="btn ghost" data-act="sign-out">Sign Out</button></div>` : ''}
   <p class="muted" style="text-align:center">Version ${VERSION}</p>${tabs('home')}`;
+}
+
+/* ---------- settings ---------- */
+const GEAR = ['M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.2a3.2 3.2 0 1 1 0-6.4 3.2 3.2 0 0 1 0 6.4z'];
+const gear = () => `<button class="gear" data-go="settings" aria-label="Settings">${svg(GEAR, 'width="26" height="26"')}</button>`;
+/** The owner of this phone: who they are, their golf, and how they like the app. */
+function profile() {
+  const p = (S.profile = S.profile || {});
+  if (p.name == null) p.name = '';
+  if (!p.name && !p.named && S.account && S.account.name) p.name = S.account.name.slice(0, 16); // until you type your own, it is the name on your account
+  if (p.hcp == null) p.hcp = ''; p.clubs = p.clubs || {}; if (!p.theme) p.theme = 'auto';
+  return p;
+}
+const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function applyTheme() {
+  const t = profile().theme, dark = t === 'dark' || (t === 'auto' && darkQuery && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#0E1512' : '#FFFFFF';
+}
+if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyTheme);
+/** Asks the site which version is newest, without the saved copy getting in the way. */
+async function checkVersion() {
+  try { const t = await (await fetch('sw.js?check=' + Date.now(), { cache: 'no-store' })).text(), m = t.match(/shell-v(\d+)/); ui.latest = m ? +m[1] : 0; } catch (e) { ui.latest = -1; }
+  if (view() === 'settings') redraw();
+}
+function settings() {
+  const p = profile(), a = S.account;
+  if (ui.latest == null) { ui.latest = 0; checkVersion(); }
+  const fold = (q, body, open) => `<details class="fold" ${open ? 'open' : ''}><summary>${esc(q)}</summary>${body}</details>`;
+  const newer = ui.latest > VERSION;
+  return `${head('Settings', 'home')}
+  ${message()}
+  <div class="col"><h2>Profile</h2><div class="card pad col">
+    <label class="col" style="gap:4px">Your name, as it shows on the scoreboard<input type="text" data-prof="name" maxlength="16" autocapitalize="words" value="${esc(p.name)}" placeholder="Your name"></label>
+    ${a ? `<div><span class="muted">Signed in as</span><br><b>${esc(a.email || a.name)}</b></div>` : ''}
+    <div class="card"><button class="toggle" data-act="prof-fill" aria-pressed="${p.fill !== false}"><span>Put me in as Player 1<br><span class="muted">Every new round starts with your name and handicap</span></span><span class="track"><i></i></span></button></div></div></div>
+  <div class="col"><h2>My Golf</h2><div class="card pad col">
+    <label class="row"><span class="grow">Handicap<br><span class="muted">Whole number, 0 to 54. Leave empty if you do not have one.</span></span><input type="number" inputmode="numeric" min="0" max="54" data-prof="hcp" value="${esc(p.hcp)}" placeholder="None" style="width:96px;text-align:center"></label>
+    <label class="col" style="gap:4px">Home course<input type="text" data-prof="course" maxlength="40" autocapitalize="words" value="${esc(p.course || '')}" placeholder="Where you play most"></label>
+    <div class="col" style="gap:6px"><span>My clubs and how far I hit each, in yards</span>
+      <div class="clubs">${CLUBS.map(([id, n, d]) => `<label><span>${n}</span><input type="number" inputmode="numeric" min="1" max="400" data-club="${id}" value="${esc(p.clubs[id] || '')}" placeholder="${d}" aria-label="${n} yards"></label>`).join('')}</div>
+      <p class="muted">Leave a club empty if it is not in your bag. The grey numbers are only examples. Your handicap is used in games that play with handicaps. Club distances are saved for you now and are not shown in videos yet.</p></div></div></div>
+  <div class="col"><h2>Appearance</h2><div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match Phone']].map(([id, n]) => `<button data-theme-pick="${id}" aria-pressed="${p.theme === id}">${n}</button>`).join('')}</div>
+    <p class="muted">This changes the app only. The look of your videos is set in each layout.</p></div>
+  <div class="col"><h2>New Rounds Start With</h2><div class="seg">${[9, 18].map((n) => `<button data-prof-holes="${n}" aria-pressed="${(p.holes === 9 ? 9 : 18) === n}">${n} Holes</button>`).join('')}</div></div>
+  <div class="col"><h2>Version</h2><div class="card pad col">
+    <div><b>Version ${VERSION}</b><br><span class="muted">${ui.updating ? esc(ui.updating) : ui.latest === -1 ? 'Could not check for a newer version. You may have no signal.' : newer ? 'Version ' + ui.latest + ' is ready.' : ui.latest ? 'You have the newest version.' : 'Checking for a newer version…'}</span></div>
+    <button class="btn ${newer ? 'primary' : ''}" data-act="update-app" ${ui.updating ? 'disabled' : ''}>Update App</button>
+    <p class="muted">Updating reloads the app with the newest version. Your rounds, clips and settings are not touched.</p></div>
+    <div class="card">${CHANGES.map(([v, when, lines], i) => fold('Version ' + v + (v === VERSION ? ' (this one)' : ''), `<p class="muted">${esc(when)}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`, i === 0)).join('')}</div></div>
+  <div class="col"><h2>Help Center</h2><div class="card">${HELP.map(([q, ps]) => fold(q, ps.map((t) => `<p>${esc(t)}</p>`).join(''))).join('')}</div></div>
+  <div class="col"><h2>Storage</h2><div class="note col" style="gap:6px">${ui.store ? `<span>Round Reel is using <b>${mb(ui.store.usage)}</b>${ui.store.quota ? ' of about ' + mb(ui.store.quota) + ' this browser allows' : ''}.</span>` : ''}
+    <span>${S.rounds.length} ${S.rounds.length === 1 ? 'round' : 'rounds'} and ${S.templates.length} ${S.templates.length === 1 ? 'layout' : 'layouts'} are saved on this phone. Delete a round on the Rounds tab to free space.</span></div></div>
+  ${a ? '<div class="col"><h2>Account</h2><button class="btn" data-act="sign-out">Sign Out</button></div>' : ''}
+  <p class="muted" style="text-align:center">Round Reel · Version ${VERSION}</p>`;
 }
 
 /* ---------- sign in ----------
@@ -246,13 +301,17 @@ function keepTpl(name, look, id) {
   return t;
 }
 function newDraft() {
-  const d = newRound({}); d.players.forEach((p) => { p.name = ''; }); d.teamDefs.forEach((t) => { t.name = ''; });
+  const me = profile(), d = newRound({ holes: me.holes === 9 ? 9 : 18 }); d.players.forEach((p) => { p.name = ''; }); d.teamDefs.forEach((t) => { t.name = ''; });
+  if (me.fill !== false) { // Player 1 is whoever owns the phone, with their handicap ready for any game that uses one
+    if (me.name.trim()) d.players[0].name = me.name.trim().slice(0, 16);
+    if (me.hcp !== '' && me.hcp != null) d.players[0].hcp = Math.max(0, Math.min(54, Math.round(+me.hcp) || 0));
+  }
   d.look = lastLook(); d.photos = {}; return d;
 }
 const lookLine = (k) => [k.style, k.shape === 'tall' ? 'Portrait' : 'Landscape', k.theme + ' board', musicOf(k).on ? 'Music on' : 'No music'].join(' · ');
 
 function layouts() {
-  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span></div>
+  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
   <div class="col"><h1>Layouts</h1>
   <p class="muted">A layout is a saved look for your video: the scoreboard, colors, cards and music. Design it once, name it, and use it for any round.</p></div>
   <button class="btn primary big" data-act="tpl-new">New Layout</button>
@@ -267,13 +326,13 @@ function layouts() {
 
 function studios() {
   const rounds = [...S.rounds].filter((r) => r.clips.length).sort((a, b) => b.created - a.created);
-  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span></div>
+  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
   <div class="col"><h1>Studio</h1>
   <p class="muted">Open any round to trim clips, fix scores, set the music and build the finished video to save to your phone.</p></div>
   ${message()}
   <div class="col"><h2>Rounds With Clips</h2>
   ${rounds.length ? `<div class="card">${rounds.map((r) => { const len = timeline(r, lookOf(r)).reduce((s, x) => s + x.len, 0); return `<div class="prow"><div class="grow"><b>${esc(formatName(r))}</b>, ${esc(r.players.map((p) => p.name).join(', '))}<br>
-    <span class="muted">${new Date(r.created).toLocaleDateString()} · ${r.done ? 'Finished' : 'Still playing, hole ' + (r.hole + 1)} · ${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'} · about ${time(len)}</span></div>
+    <span class="muted">${new Date(r.created).toLocaleDateString()} · ${r.done ? 'Finished' : 'Still playing, hole ' + holeNo(r, r.hole)} · ${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'} · about ${time(len)}</span></div>
     <button class="btn" data-act="studio-open" data-id="${r.id}">Open</button></div>`; }).join('')}</div>`
     : '<p class="note">Nothing to edit yet. Once a round has a clip, it shows up here.</p>'}</div>${tabs('studios')}`;
 }
@@ -320,30 +379,16 @@ function shortCourse(name) {
   while (s.length > 22 && s.includes(' ')) s = s.slice(0, s.lastIndexOf(' '));
   return s.slice(0, 22);
 }
-/** "Rating 74.9 · Slope 144", with the women's numbers after it when the course has them. */
-function teeRating(t) {
-  const one = (x) => (x ? [x.rating ? 'Rating ' + x.rating.toFixed(1) : '', x.slope ? 'Slope ' + x.slope : ''].filter(Boolean).join(' · ') : '');
-  const m = one(t && t.men), w = one(t && t.women);
-  return m && w ? m + ' (women ' + (t.women.rating ? t.women.rating.toFixed(1) : '?') + ' / ' + (t.women.slope || '?') + ')' : m || (w ? 'Women: ' + w : '');
-}
 const teeChips = (tees, holes, n, on, attr) => `<div class="opts">${tees.map((t) => `<button class="chip" ${attr}="${esc(t.key)}" aria-pressed="${on === t.key}">${esc(t.name)}<br><span class="tally">${holes.slice(0, n).reduce((a, h) => a + (h.yards[t.key] || 0), 0).toLocaleString()} yards</span></button>`).join('')}</div>`;
-/** The course's own scorecard: every hole with its par, handicap and the distance from every tee. */
-function courseCard(det, n, teeKey) {
-  const hs = det.holes.slice(0, n);
-  const row = (label, a, b) => `<tr class="sub"><td>${label}</td><td>${hs.slice(a, b).reduce((x, h) => x + h.par, 0)}</td><td></td>${det.tees.map((t) => `<td class="${t.key === teeKey ? 'on' : ''}">${hs.slice(a, b).reduce((x, h) => x + (h.yards[t.key] || 0), 0).toLocaleString()}</td>`).join('')}</tr>`;
-  return `<div class="scroll"><table class="scard"><thead><tr><th>Hole</th><th>Par</th><th>Hcp</th>${det.tees.map((t) => `<th class="${t.key === teeKey ? 'on' : ''}">${esc(t.name)}</th>`).join('')}</tr></thead><tbody>
-    ${hs.map((h, i) => `<tr><td>${i + 1}</td><td>${h.par}</td><td>${h.si || ''}</td>${det.tees.map((t) => `<td class="${t.key === teeKey ? 'on' : ''}">${h.yards[t.key] || ''}</td>`).join('')}</tr>${i === 8 && hs.length > 9 ? row('Out', 0, 9) : ''}`).join('')}
-    ${hs.length > 9 ? row('In', 9, 18) : ''}${row('Total', 0, hs.length)}</tbody></table></div>`;
-}
 /** This round's holes, each one open to correction: par, distance and hole handicap. */
 function holeEditor(r) {
   const n = r.holes, edits = courseEdits(r), card = r.course && r.course.card;
-  const off = (h, k) => { if (!card || !card.holes[h]) return false; const c = card.holes[h]; return k === 'par' ? r.pars[h] !== c.par : k === 'yards' ? (r.yards[h] || 0) !== (c.yards[r.course.teeKey] || 0) : ((r.si || {})[h] || 0) !== (c.si || 0); };
+  const off = (h, k) => { const c = card && card.holes[holeNo(r, h) - 1]; if (!c) return false; return k === 'par' ? r.pars[h] !== c.par : k === 'yards' ? (r.yards[h] || 0) !== (c.yards[r.course.teeKey] || 0) : ((r.si || {})[h] || 0) !== (c.si || 0); };
   return `<div class="col" style="gap:8px"><table class="scard edit"><thead><tr><th>Hole</th><th>Par</th><th>Yards</th><th>Hcp</th></tr></thead><tbody>
-    ${Array.from({ length: n }, (_, h) => `<tr><td>${h + 1}</td>
-      <td><select data-ch="par" data-h="${h}" aria-label="Par for hole ${h + 1}" class="${off(h, 'par') ? 'changed' : ''}">${[3, 4, 5, 6].map((p) => `<option ${r.pars[h] === p ? 'selected' : ''}>${p}</option>`).join('')}</select></td>
-      <td><input type="number" inputmode="numeric" min="1" max="999" data-ch="yards" data-h="${h}" aria-label="Yards for hole ${h + 1}" value="${r.yards[h] || ''}" class="${off(h, 'yards') ? 'changed' : ''}"></td>
-      <td><input type="number" inputmode="numeric" min="1" max="18" data-ch="si" data-h="${h}" aria-label="Handicap for hole ${h + 1}" value="${(r.si || {})[h] || ''}" class="${off(h, 'si') ? 'changed' : ''}"></td></tr>`).join('')}
+    ${Array.from({ length: n }, (_, h) => `<tr><td>${holeNo(r, h)}</td>
+      <td><select data-ch="par" data-h="${h}" aria-label="Par for hole ${holeNo(r, h)}" class="${off(h, 'par') ? 'changed' : ''}">${[3, 4, 5, 6].map((p) => `<option ${r.pars[h] === p ? 'selected' : ''}>${p}</option>`).join('')}</select></td>
+      <td><input type="number" inputmode="numeric" min="1" max="999" data-ch="yards" data-h="${h}" aria-label="Yards for hole ${holeNo(r, h)}" value="${r.yards[h] || ''}" class="${off(h, 'yards') ? 'changed' : ''}"></td>
+      <td><input type="number" inputmode="numeric" min="1" max="18" data-ch="si" data-h="${h}" aria-label="Handicap for hole ${holeNo(r, h)}" value="${(r.si || {})[h] || ''}" class="${off(h, 'si') ? 'changed' : ''}"></td></tr>`).join('')}
     <tr class="sub"><td>Total</td><td id="edpar">${r.pars.slice(0, n).reduce((a, b) => a + b, 0)}</td><td id="edyds">${Object.entries(r.yards).filter(([h]) => +h < n).reduce((a, [, y]) => a + y, 0).toLocaleString()}</td><td></td></tr></tbody></table>
     ${card ? `<p class="muted">${edits ? edits + (edits === 1 ? ' hole is' : ' holes are') + ' different from the course\u2019s own scorecard. Changed boxes have a gold edge.' : 'Everything matches the course\u2019s own scorecard. Change any box that is wrong.'}</p>` : '<p class="muted">Hcp is the hole handicap printed on the scorecard, where 1 is the hardest hole. Leave anything blank that you do not know.</p>'}
     <div class="row">${card && edits ? '<button class="btn grow" data-act="course-reset">Put The Course\u2019s Numbers Back</button>' : ''}<button class="btn primary grow" data-act="card-edit">Done</button></div></div>`;
@@ -352,33 +397,35 @@ function holeEditor(r) {
 function coursePanel(r) {
   const c = ui.course || {}, sum = (a, n) => a.slice(0, n).reduce((x, y) => x + y, 0), credit = '<p class="muted">Course data from OpenGolfAPI, © OpenStreetMap contributors.</p>';
   const where = (x) => [x.city, x.state].filter(Boolean).join(', ');
-  if (c.view && c.open) { // looking at one course before using it
-    const v = c.view, tk = c.viewTee || (v.tees[0] && v.tees[0].key) || '', tee = v.tees.find((t) => t.key === tk), n = Math.min(r.holes, v.holes.length);
+  const startPick = `<label class="row"><span class="grow">Starting hole<br><span class="muted">The hole you tee off on first</span></span><select data-start aria-label="Starting hole" style="width:96px">${Array.from({ length: r.course && r.course.count <= 9 && !c.view ? 9 : c.view && c.view.holes.length <= 9 ? 9 : 18 }, (_, i) => `<option value="${i}" ${(r.start || 0) === i ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`;
+  if (c.view && c.open) { // one course, before using it: only what has to be chosen
+    const v = c.view, tk = c.viewTee || (v.tees[0] && v.tees[0].key) || '';
     return `<div class="col"><h2>Course</h2><div class="card pad col">
-      <div><b style="font-size:18px">${esc(v.name)}</b><br><span class="muted">${esc(v.address || where(v))}</span><br><span class="muted">${[v.kind, v.holes.length + ' holes', 'Par ' + sum(v.holes.map((h) => h.par), v.holes.length)].filter(Boolean).map(esc).join(' · ')}${v.phone ? ' · ' + esc(v.phone) : ''}</span></div>
-      ${v.tees.length ? `<div class="col" style="gap:6px"><span>Which tees are you playing?</span>${teeChips(v.tees, v.holes, n, tk, 'data-vtee')}${tee && teeRating(tee) ? `<p class="muted">${esc(tee.name)} tees: ${esc(teeRating(tee))}</p>` : ''}</div>` : '<p class="note">This course has no tee distances in the database. Par and hole handicap will still fill in, and you can type the distances.</p>'}
-      ${courseCard(v, n, tk)}
-      ${r.holes === 9 && v.holes.length > 9 ? '<p class="muted">A 9 hole round uses the front nine.</p>' : ''}${v.holes.length < r.holes ? `<p class="muted">This course only lists ${v.holes.length} holes, so the rest are left for you.</p>` : ''}
+      <div><b style="font-size:18px">${esc(v.name)}</b><br><span class="muted">${esc(v.address || where(v))}</span></div>
+      ${v.tees.length ? `<div class="col" style="gap:6px"><span>Which tees are you playing?</span>${teeChips(v.tees, v.holes, v.holes.length, tk, 'data-vtee')}</div>` : '<p class="note">This course has no tee distances in the database. Par will still fill in.</p>'}
+      ${startPick}
       <button class="btn primary big" data-act="course-use">Use This Course</button>
       <button class="btn ghost" data-act="course-back">Back To Results</button></div>${credit}</div>`;
   }
   if (r.course && !c.open) {
-    const yd = Object.entries(r.yards).filter(([h]) => +h < r.holes).reduce((x, [, y]) => x + y, 0), card = r.course.card, tee = card && card.tees.find((t) => t.key === r.course.teeKey), edits = courseEdits(r);
-    return `<div class="col"><h2>Course</h2><div class="card pad col"><div><b>${esc(r.course.name)}</b><br><span class="muted">${esc(r.course.address || where(r.course))}</span><br><span class="muted">${r.course.tee ? esc(r.course.tee) + ' tees · ' : ''}Par ${sum(r.pars, r.holes)}${yd ? ' · ' + yd.toLocaleString() + ' yards' : ''}${tee && teeRating(tee) ? '<br>' + esc(teeRating(tee)) : ''}</span></div>
-      ${card && card.tees.length > 1 ? `<div class="col" style="gap:6px"><span>Tees</span>${teeChips(card.tees, card.holes, r.holes, r.course.teeKey, 'data-tee')}<p class="muted">Changing tees changes the distance on every hole.</p></div>` : ''}
-      ${c.edit ? holeEditor(r) : `<button class="btn" data-act="card-edit">See Or Fix Each Hole${edits ? ' (' + edits + ' changed)' : ''}</button>
-      <p class="muted">Par, distance and hole handicap are filled in for every hole. If one is wrong, fix it here or while you film.${r.holes === 9 && r.course.count > 9 ? ' A 9 hole round uses the front nine.' : ''}${r.course.count < r.holes ? ' This course only lists ' + r.course.count + ' holes, so the rest are left for you.' : ''}</p>`}
+    const card = r.course.card, edits = courseEdits(r), first = holeNo(r, 0), yd = r.yards[0];
+    return `<div class="col"><h2>Course</h2><div class="card pad col"><div><b>${esc(r.course.name)}</b><br><span class="muted">${esc(r.course.address || where(r.course))}</span></div>
+      ${card && card.tees.length > 1 ? `<div class="col" style="gap:6px"><span>Tees</span>${teeChips(card.tees, card.holes, card.holes.length, r.course.teeKey, 'data-tee')}</div>` : ''}
+      ${startPick}
+      <p class="note">Your video starts on <b>hole ${first}</b>, par ${r.pars[0]}${yd ? ', ' + yd + ' yards' : ''}${r.course.tee ? ' from the ' + esc(r.course.tee) + ' tees' : ''}. The par and distance of each hole go on the video scoreboard by themselves.</p>
+      ${c.edit ? holeEditor(r) : `<button class="btn ghost" data-act="card-edit">Something wrong? Fix a hole${edits ? ' (' + edits + ' changed)' : ''}</button>`}
       <div class="row"><button class="btn grow" data-act="course-open">Change Course</button><button class="btn ghost danger" data-act="course-clear">Remove</button></div></div>${credit}</div>`;
   }
   return `<div class="col"><h2>Course</h2><div class="card pad col">
     <div class="row"><input type="text" data-course-q value="${esc(c.q || '')}" placeholder="Course name" aria-label="Course name" enterkeyhint="search" autocapitalize="words"><button class="btn" data-act="course-search" ${c.busy ? 'disabled' : ''}>Search</button></div>
     <button class="btn" data-act="course-near" ${c.busy ? 'disabled' : ''}>Find Courses Near Me</button>
     ${c.busy ? `<p class="muted">${esc(c.busy)}</p>` : ''}${c.err ? `<p class="warn">${esc(c.err)}</p>` : ''}
-    ${c.results ? (c.results.length ? `<div class="card">${c.results.map((x) => `<button class="prow pick" data-act="course-view" data-id="${esc(x.id)}" ${c.busy ? 'disabled' : ''}><span class="grow"><b>${esc(x.name)}</b><br><span class="muted">${esc([where(x), x.kind, x.holes ? x.holes + ' holes' : '', x.par ? 'Par ' + x.par : '', x.miles != null ? x.miles.toFixed(1) + ' mi away' : ''].filter(Boolean).join(' · '))}</span></span><span class="chev" aria-hidden="true">›</span></button>`).join('')}</div><p class="muted">Tap a course to see its address, tees and scorecard.</p>` : '<p class="note">No courses found. Try part of the name, or skip this and enter each hole by hand.</p>') : ''}
+    ${c.results ? (c.results.length ? `<div class="card">${c.results.map((x) => `<button class="prow pick" data-act="course-view" data-id="${esc(x.id)}" ${c.busy ? 'disabled' : ''}><span class="grow"><b>${esc(x.name)}</b><br><span class="muted">${esc([where(x), x.kind, x.holes ? x.holes + ' holes' : '', x.par ? 'Par ' + x.par : '', x.miles != null ? x.miles.toFixed(1) + ' mi away' : ''].filter(Boolean).join(' · '))}</span></span><span class="chev" aria-hidden="true">›</span></button>`).join('')}</div><p class="muted">Tap your course, then pick your tees.</p>` : '<p class="note">No courses found. Try part of the name, or skip this and enter each hole by hand.</p>') : ''}
     ${r.course ? '<button class="btn ghost" data-act="course-close">Keep ' + esc(r.course.name) + '</button>' : ''}
     ${!r.course && c.edit ? holeEditor(r) : ''}
     ${!r.course && !c.edit ? '<button class="btn ghost" data-act="card-edit">Enter The Holes By Hand</button>' : ''}
-    <p class="muted">Optional. Picking a course fills in par, distance and hole handicap for every hole. It covers most courses in the United States and needs a signal.</p></div></div>`;
+    ${r.course ? '' : startPick}
+    <p class="muted">Optional. Pick your course and the par and distance of every hole go on the video scoreboard by themselves. It covers most courses in the United States and needs a signal.</p></div></div>`;
 }
 
 /** Handicaps: a switch, a number for each player, and the choice of how the strokes are used. */
@@ -455,7 +502,7 @@ function film() {
   if (r.done && !ui.outro) return go('final'), '';
   const k = lookOf(r), h = r.hole, n = r.clips.filter((c) => c.h === h).length, lastHole = h === r.holes - 1;
   const camOn = cam.cameraOpen();
-  const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'Opening' : 'Hole ' + (h + 1) + ' of ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
+  const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'Opening' : 'Hole ' + holeNo(r, h) + ' of ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
   const fr = `<div class="sticky">${frame(k, `<canvas id="camcv" width="${size(k)[0]}" height="${size(k)[1]}"></canvas>${camOn || (r.stage !== 'play' && !ui.side) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Use Upload Video instead.'}</div>`}${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
   // The camera controls, shared by golf shots, the filmed intro and extras.
   const turn = '';
@@ -486,7 +533,7 @@ function film() {
     <button class="btn primary big" data-act="tee">Start Hole 1</button>`;
   }
   if (r.stage === 'recap') {
-    const endHere = lastHole ? '' : `<button class="btn" data-act="finish">End The Round After Hole ${h + 1}</button><p class="muted">Ends the round now and makes the final scorecard from the holes played. You can pick the round back up later.</p>`;
+    const endHere = lastHole ? '' : `<button class="btn" data-act="finish">End The Round After Hole ${holeNo(r, h)}</button><p class="muted">Ends the round now and makes the final scorecard from the holes played. You can pick the round back up later.</p>`;
     const na = r.clips.filter((c) => c.h === h && c.after).length;
     if (!ui.side) return `${top}${fr}<p class="muted">This card plays for a few seconds after the hole. Scores can still be fixed in the studio.</p>
     <button class="btn" data-act="replay">Replay The Card</button>
@@ -512,8 +559,8 @@ function film() {
     <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div>
     ${hcpMode(r) === 'holes' ? `<label class="row"><span class="grow">Hole handicap on the scorecard<br><span class="muted">1 is the hardest hole</span></span><input type="number" inputmode="numeric" min="1" max="18" data-si placeholder="${h + 1}" aria-label="Hole handicap" value="${(r.si || {})[h] || ''}" style="width:96px"></label>
       <p class="muted">${(() => { const g = r.players.filter((p) => strokesOnHole(r, p.id, h)).map((p) => esc(p.name)); return g.length ? 'Getting a stroke on this hole: <b>' + g.join(', ') + '</b>.' : 'Nobody gets a stroke on this hole.'; })()}</p>` : ''}</div>
-  <div class="col"><h2>Scores for hole ${h + 1}</h2>${scoreEntry(r, h)}</div>
-  <button class="btn primary big" data-act="hole-done">Finish Hole ${h + 1}</button>
+  <div class="col"><h2>Scores for hole ${holeNo(r, h)}</h2>${scoreEntry(r, h)}</div>
+  <button class="btn primary big" data-act="hole-done">Finish Hole ${holeNo(r, h)}</button>
   <button class="btn ghost" data-act="finish">End The Round Here</button>
   ${addFiles}`;
 }
@@ -572,7 +619,7 @@ function studio() {
         ${k.tracer ? '' : '<p class="warn">Tracers are turned off for this video.</p><button class="btn" data-act="trace-on">Turn Tracers On</button>'}
         <div class="row"><button class="btn grow" data-act="trace-draw">Draw It Again</button><button class="btn ghost danger" data-act="trace-del">Remove</button></div>`
     : `<p class="muted">Pause the clip on the moment the ball is hit. Then tap Draw and trace the ball's path with your finger. The app turns it into a clean, smooth arc. It works best when the phone was held still.</p><button class="btn" data-act="trace-draw">Draw The Tracer</button>`}</div>` : ''}
-    ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${it.h + 1}</h2>${scoreEntry(r, it.h)}<p class="muted">Changing a score updates every scoreboard after it.</p></div>` : ''}
+    ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${holeNo(r, it.h)}</h2>${scoreEntry(r, it.h)}<p class="muted">Changing a score updates every scoreboard after it.</p></div>` : ''}
     ${musicOf(k).on && it ? `<div class="col"><h2>Music On This Part</h2><div class="seg">${LEVELS.map(([v, n]) => `<button data-mlev="${v}" aria-pressed="${((r.mlev || {})[partKey(it)] ?? 1) === v}">${n}</button>`).join('')}</div>
       <p class="muted">Sets the music for the part picked in the timeline: ${it.k === 'clip' ? (it.x ? it.label.toLowerCase() : 'this shot') : it.label.toLowerCase()}. Tap another part to set it separately.</p></div>` : ''}
     <details class="card pad" ${musicOf(k).on || ui.musOpen ? 'open' : ''}><summary><b>Music</b></summary><div class="col" style="margin-top:10px">${musicPanel(r, k)}</div></details>
@@ -681,13 +728,13 @@ let clipUrl = '', clipFor = '', tick = 0;
 function render() {
   if (needLogin() && view() !== 'login') return go('login');
   if (S.account && view() === 'login') return go('home');
-  const v = view(), screens = { login, home, layouts, studios, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
+  const v = view(), screens = { login, home, layouts, studios, settings, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
   if (v !== 'film') { stopCount(); if (cam.cameraOpen() && !cam.recording()) { cam.closeCamera(); stayAwake(false); } }
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
   const ov = document.getElementById('clipv'); if (ov && clipFor && ov.readyState) ui.vt = { id: clipFor, t: ov.currentTime }; // a redraw keeps the clip where it was
   if (v !== 'studio') ui.draw = null;
-  app.className = v === 'studio' ? 'wide' : screens[v] === lookScreen || ['players', 'film', 'final', 'login'].includes(v) ? '' : 'tabbed';
+  app.className = v === 'studio' ? 'wide' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings'].includes(v) ? '' : 'tabbed';
   app.innerHTML = html + cropper() + asker() + noter() + building();
   paintCrop();
   if (v === 'film') {
@@ -910,6 +957,15 @@ const ACT = {
   'course-open'() { ui.course = { ...(ui.course || {}), open: true, view: null }; redraw(); },
   'course-close'() { ui.course.open = false; redraw(); },
   'course-clear'() { const r = S.draft; if (r.look.label === r.courseLabel) r.look.label = ''; delete r.courseLabel; delete r.course; r.pars = Array(18).fill(4); r.yards = {}; r.si = {}; ui.course = {}; change(); },
+  'prof-fill'() { const p = profile(); p.fill = p.fill === false; change(); },
+  async 'update-app'() {
+    ui.updating = 'Getting the newest version…'; redraw();
+    try {
+      if ('serviceWorker' in navigator) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update().catch(() => {}); }
+      if (window.caches) for (const k of await caches.keys()) if (k.startsWith('round-reel-shell')) await caches.delete(k); // only the app's own files, never clips
+    } catch (e) { /* reload anyway */ }
+    location.reload();
+  },
   'auth-peek'() { ui.auth.show = !ui.auth.show; redraw(); },
   'sign-out'() { ask('Sign out?', 'Your rounds and clips stay on this phone. You will need a signal to sign back in.', async () => { await signOut(); S.account = null; save(); go(cloudOn() ? 'login' : 'home'); }); },
   pcolor(d) { ui.pcolor = ui.pcolor === +d.i ? -1 : +d.i; redraw(); },
@@ -1011,6 +1067,8 @@ app.addEventListener('click', (ev) => {
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
   if (d.authmode) { ui.auth.mode = d.authmode; ui.auth.msg = ''; return redraw(); }
   if (d.tee) { const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, d.tee, true); return change(); } // only the distances move, so corrected pars stay
+  if (d.themePick) { profile().theme = d.themePick; applyTheme(); return change(); }
+  if (d.profHoles) { profile().holes = +d.profHoles; return change(); }
   if (d.vtee) { ui.course.viewTee = d.vtee; return redraw(); }
   if (d.trcolor) { r.look.traceColor = d.trcolor; return change(); }
   if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
@@ -1028,7 +1086,9 @@ app.addEventListener('click', (ev) => {
 });
 app.addEventListener('input', (ev) => {
   const el = ev.target, d = el.dataset, r = subject();
-  if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
+  if (d.prof) { const p = profile(); if (d.prof === 'name') p.named = true; p[d.prof] = d.prof === 'hcp' ? (el.value === '' ? '' : Math.max(0, Math.min(54, Math.round(+el.value) || 0))) : el.value; save(); }
+  else if (d.club) { const p = profile(), n = parseInt(el.value, 10); if (n > 0) p.clubs[d.club] = Math.min(400, n); else delete p.clubs[d.club]; save(); }
+  else if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
   else if (d.hcp != null) { const n = Math.max(0, Math.min(54, Math.round(+el.value || 0))); r.players[+d.hcp].hcp = n; save(); }
   else if ('trdur' in d) { const it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c && c.tr) { c.tr.dur = +el.value; const o = document.getElementById('trdur'); if (o) o.textContent = c.tr.dur.toFixed(1) + ' seconds'; save(); } }
   else if (d.ch) { // a correction in the hole by hole table
@@ -1068,6 +1128,10 @@ app.addEventListener('input', (ev) => {
 app.addEventListener('change', async (ev) => {
   const el = ev.target, d = el.dataset, r = subject();
   if (d.playerTeam != null) { r.players[+d.playerTeam].team = +el.value; return change(); }
+  if ('start' in d) { // the course's numbers follow the new first hole
+    r.start = +el.value || 0; const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, r.course.teeKey);
+    return change();
+  }
   if (d.photo && el.files[0]) { try { await openCrop(d.photo, el.files[0]); } catch (e) { ui.msg = 'That photo could not be read.'; } return redraw(); }
   if ('musfile' in d && el.files[0]) {
     const f = el.files[0];
@@ -1120,6 +1184,7 @@ window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamer
 
 loadFonts().then(() => paint());
 sceneReady.then(() => paint());
+applyTheme();
 measureStorage();
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});

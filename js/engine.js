@@ -76,6 +76,17 @@ export const WINNER_SECONDS = 4; // then the winner card that ends the video
 export const fmtPar = (n) => (n === 0 ? 'E' : n > 0 ? '+' + n : '\u2212' + Math.abs(n));
 export const formatName = (r) => rules(r).name + (hcpMode(r) ? ' (Net)' : '');
 export const parOf = (r, h) => (r.pars && r.pars[h]) || 4;
+/**
+ * The number on the tee sign for the round's nth hole (n from 0). A round can start on any hole:
+ * 18 holes from the 9th play 9 to 18 and then 1 to 8, and 9 holes from the 10th play the back nine.
+ * A 9 hole round stays inside the nine it starts in.
+ */
+export function holeNo(r, i) {
+  const s = Math.max(0, Math.min(17, r.start || 0));
+  if (r.holes >= 18) return ((s + i) % 18) + 1;
+  const base = s >= 9 ? 9 : 0;
+  return base + ((s - base + i) % 9) + 1;
+}
 
 export function newRound(base = {}) {
   return {
@@ -327,7 +338,7 @@ export function boardModel(r, h, look, shot, who) {
   const lead = h > 0 ? leaderTest(r, S) : () => false;
   const yd = r.yards[h];
   return {
-    hole: h + 1,
+    hole: holeNo(r, h),
     label: look.label ? look.label.toUpperCase() : '',
     meta: [look.par && 'PAR ' + parOf(r, h), look.dist && yd ? yd + ' YDS' : ''].filter(Boolean),
     // who is hitting and which shot it is, on its own line so a long name never pushes it off the board
@@ -350,10 +361,10 @@ export function fullModel(r, h) {
   const solo = v.filter((x) => x === m).length === 1;
   const start = h < 9 ? 0 : 9;
   const cols = [];
-  for (let i = start; i < Math.min(start + 9, r.holes); i++) cols.push({ n: i + 1, par: parOf(r, i), cur: i === h });
+  for (let i = start; i < Math.min(start + 9, r.holes); i++) cols.push({ n: holeNo(r, i), par: parOf(r, i), cur: i === h });
   const showPlayers = r.teams && !teamEntry(r) && S.length <= 5;
   return {
-    hole: h + 1, par: parOf(r, h),
+    hole: holeNo(r, h), par: parOf(r, h),
     head: headline(r, h, S, solo ? S[v.indexOf(m)] : null).toUpperCase(),
     lead: standing(r, S).toUpperCase(),
     totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS' }[rules(r).score] || 'TO PAR',
@@ -397,7 +408,7 @@ export function finalCardModel(r) {
   const lastPlayed = Math.max(0, ...Object.keys(r.scores).map(Number));
   const count = r.holes > 9 && lastPlayed >= 9 ? r.holes : Math.min(9, r.holes); // a round that stopped on the front nine shows nine columns
   const cols = [];
-  for (let i = 0; i < count; i++) cols.push({ n: i + 1, par: parOf(r, i), cur: false });
+  for (let i = 0; i < count; i++) cols.push({ n: holeNo(r, i), par: parOf(r, i), cur: false });
   const a = awards(r);
   return {
     final: true, chip: 'FINAL',
@@ -428,14 +439,14 @@ export function timeline(r, look) {
     const count = {};
     r.clips.forEach((c, i) => {
       if (c.h !== h || c.after) return;
-      if (c.x) return extra(c, i, 'Hole ' + (h + 1));
+      if (c.x) return extra(c, i, 'Hole ' + holeNo(r, h));
       const key = shotKey(r, c.who), shot = (count[key] = (sharedStrokes(r) && c.s) || (count[key] || 0) + 1);
-      out.push({ k: 'clip', group: 'Hole ' + (h + 1), h, i, id: c.id, shot, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
+      out.push({ k: 'clip', group: 'Hole ' + holeNo(r, h), h, i, id: c.id, shot, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
     });
     const finished = r.scores[h] && (h < r.hole || r.stage === 'recap' || r.done);
-    if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + (h + 1), h, label: 'Recap', len: RECAP_SECONDS });
+    if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + holeNo(r, h), h, label: 'Recap', len: RECAP_SECONDS });
     // extras filmed after the hole was finished play after its scorecard
-    r.clips.forEach((c, i) => { if (c.h === h && c.after) extra(c, i, 'Hole ' + (h + 1)); });
+    r.clips.forEach((c, i) => { if (c.h === h && c.after) extra(c, i, 'Hole ' + holeNo(r, h)); });
   }
   if (r.done) {
     // The closing scorecard plays over a plain colour, or over the closing video when one was filmed and the look asks for it.

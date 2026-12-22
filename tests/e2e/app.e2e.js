@@ -31,9 +31,16 @@ try {
   const noSideScroll = async (n) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'sideways scroll on ' + n);
 
   await page.goto(URL); await shot('01-home'); await noSideScroll('home');
+  // settings: the gear opens it, the profile is saved, and dark appearance takes hold
+  await page.click('.gear'); await page.waitForSelector('[data-prof=name]'); await page.fill('[data-prof=name]', 'Solo'); await page.fill('[data-prof=hcp]', '12'); await page.fill('[data-club=driver]', '255');
+  await page.click('[data-theme-pick=dark]'); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'dark appearance is applied');
+  assert.equal(await page.inputValue('[data-club=driver]'), '255', 'club distances survive a redraw'); await shot('01b-settings-dark'); await noSideScroll('settings');
+  await page.click('[data-theme-pick=light]'); assert.match(await page.textContent('body'), /Help Center/); assert.match(await page.textContent('body'), /Update App/);
+  await page.click('[data-go=home]');
   await page.click('[data-act=create]');
-  assert.equal(await page.inputValue('[data-player-name="0"]'), '', 'name fields start empty');
-  await page.fill('[data-player-name="0"]', 'Solo'); // player 2 is left empty and should become Player 2
+  assert.equal(await page.inputValue('[data-player-name="1"]'), '', 'other name fields start empty');
+  assert.equal(await page.inputValue('[data-player-name="0"]'), 'Solo', 'Player 1 comes from the profile'); // player 2 is left empty and should become Player 2
+  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).draft.players[0].hcp)), 12, 'with the profile handicap');
   // photo: choose a wide picture, zoom and drag in the cropper, save a square
   await page.setInputFiles('[data-photo]', path.join(out, 'face.png'));
   await page.waitForSelector('#cropcv');
@@ -59,13 +66,15 @@ try {
   await page.waitForSelector('[data-act=course-view]'); assert.match(await page.textContent('[data-act=course-view]'), /Test Links Golf Club.*Austin, TX/s, 'a result shows the course name and where it is');
   await page.click('[data-act=course-view]'); await page.waitForSelector('[data-act=course-use]');
   const detail = await page.textContent('.card:has([data-act=course-use])');
-  assert.match(detail, /1 Fairway Dr/, 'the course page shows the address'); assert.match(detail, /Rating 72\.4 · Slope 131/, 'and the rating and slope of the tees');
+  assert.match(detail, /1 Fairway Dr/, 'the course page shows the address');
   assert.equal(await page.locator('[data-vtee]').count(), 2, 'a set of tees listed twice shows once');
-  assert.equal(await page.locator('table.scard tbody tr').count(), 10, 'nine holes and a total on a 9 hole round');
-  await page.click('[data-vtee=white]'); assert.match(await page.textContent('.card:has([data-act=course-use])'), /Rating 70\.1 · Slope 124/); await shot('02c-course'); await noSideScroll('course page');
+  assert.equal(await page.locator('table').count(), 0, 'no scorecard is shown up front');
+  await page.click('[data-vtee=white]'); await page.selectOption('[data-start]', { value: '8' }); await shot('02c-course'); await noSideScroll('course page');
   await page.click('[data-act=course-use]');
   const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).draft);
-  let dr = await draft(); assert.deepEqual([dr.course.tee, dr.pars[1], dr.yards[0], dr.yards[8], dr.si[1], dr.look.label], ['White', 5, 350, 358, 8, 'Test Links'], 'the round takes the course and the tees');
+  let dr = await draft(); assert.deepEqual([dr.course.tee, dr.start, dr.pars[0], dr.yards[0], dr.yards[1], dr.look.label], ['White', 8, 3, 358, 350, 'Test Links'], 'the round takes the course, the tees and the starting hole');
+  assert.match(await page.textContent('.card:has([data-act=course-open]) .note'), /hole 9, par 3, 358 yards from the White tees/, 'it says what the video will open on');
+  await page.selectOption('[data-start]', { value: '0' }); dr = await draft(); assert.deepEqual([dr.pars[1], dr.yards[0], dr.yards[8], dr.si[1]], [5, 350, 358, 8], 'moving the starting hole moves every hole');
   await page.click('[data-act=card-edit]'); await page.selectOption('[data-ch=par][data-h="0"]', '5'); await page.fill('[data-ch=yards][data-h="2"]', '199'); await page.fill('[data-ch=si][data-h="3"]', '2');
   assert.equal(await page.inputValue('[data-ch=si][data-h="3"]'), '2', 'moving from box to box keeps what was typed');
   await page.click('[data-act=card-edit]'); assert.match(await page.textContent('[data-act=card-edit]'), /3 changed/, 'corrections are counted'); await shot('02d-course-fixed');

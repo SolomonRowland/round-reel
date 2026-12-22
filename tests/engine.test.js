@@ -344,3 +344,17 @@ test('a course keeps its address, rates each tee, and lets a tee change move onl
   C.applyCourse(r, { ...r.course, holes: r.course.card.holes, tees: r.course.card.tees }, 'red', true);
   assert.deepEqual([r.course.tee, r.pars[0], r.yards[1], r.si[2]], ['Red', 5, 301, 9]); assert.equal(C.courseEdits(r), 2);
 });
+
+test('a round can start on any hole, and the course numbers follow', async () => {
+  const C = await import('../js/courses.js');
+  const c = C.shapeCourse({ id: 'x', course_name: 'T', holes_data: Array.from({ length: 18 }, (_, i) => ({ number: i + 1, par: i === 8 ? 3 : 4, handicap_index: i + 1, yardages: { blue: 400 + i } })) });
+  const r = E.newRound({ holes: 18 }); r.start = 8; C.applyCourse(r, c, 'blue');
+  assert.deepEqual([E.holeNo(r, 0), E.holeNo(r, 9), E.holeNo(r, 10), E.holeNo(r, 17)], [9, 18, 1, 8]);
+  assert.deepEqual([r.pars[0], r.yards[0], r.yards[10], r.si[0]], [3, 408, 400, 9]);
+  assert.equal(E.boardModel(r, 0, { par: true, dist: true }, 1, 'p1').hole, 9);
+  assert.deepEqual(E.boardModel(r, 0, { par: true, dist: true }, 1, 'p1').meta, ['PAR 3', '408 YDS']);
+  const back = E.newRound({ holes: 9 }); back.start = 9; // the back nine
+  assert.deepEqual([E.holeNo(back, 0), E.holeNo(back, 8)], [10, 18]);
+  const mid = E.newRound({ holes: 9 }); mid.start = 4; assert.deepEqual([E.holeNo(mid, 0), E.holeNo(mid, 5)], [5, 1]);
+  assert.equal(E.holeNo(E.newRound({}), 3), 4); // a round with no starting hole set starts on the 1st
+});
