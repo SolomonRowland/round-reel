@@ -158,3 +158,21 @@ test('custom: skins without carry lose a tied hole', () => {
   r.custom.carry = true;
   assert.equal(E.calc(r, 2).S[0].skins, 2);
 });
+
+test('shots are counted per player on each hole', () => {
+  const r = round('stroke', false, [[4, 4, 4, 4]]);
+  r.hole = 0;
+  r.clips = [{ id: 'a', h: 0, who: 'p1', a: 0, b: 2 }, { id: 'b', h: 0, who: 'p2', a: 0, b: 2 }, { id: 'c', h: 0, who: 'p1', a: 0, b: 2 }, { id: 'd', h: 1, who: 'p1', a: 0, b: 2 }];
+  const clips = E.timeline(r, E.DEFAULT_LOOK).filter((x) => x.k === 'clip');
+  assert.deepEqual(clips.map((x) => x.who + ':' + x.shot), ['p1:1', 'p2:1', 'p1:2']);
+  assert.equal(E.nextShot(r, 0, 'p1'), 3);
+  assert.equal(E.nextShot(r, 0, 'p3'), 1);
+  assert.ok(E.boardModel(r, 0, E.DEFAULT_LOOK, 2, 'p1').meta.includes('SOLOMON SHOT 2'));
+});
+
+test('a team ball counts shots per team', () => {
+  const r = round('scramble', true, [[4, 0, 5, 0]]);
+  r.clips = [{ id: 'a', h: 0, who: 'p1', a: 0, b: 2 }, { id: 'b', h: 0, who: 'p2', a: 0, b: 2 }];
+  assert.equal(E.nextShot(r, 0, 'p1'), 3);
+  assert.equal(E.nextShot(r, 0, 'p3'), 1);
+});
