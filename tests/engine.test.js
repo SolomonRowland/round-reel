@@ -102,7 +102,7 @@ test('the timeline runs intro, clips by hole, recaps, then the final card', () =
   assert.equal(t[4].len, 7);
   r.done = true;
   t = E.timeline(r, { ...E.DEFAULT_LOOK, recap: false });
-  assert.deepEqual(t.map((x) => x.k), ['intro', 'clip', 'clip', 'clip', 'final']);
+  assert.deepEqual(t.map((x) => x.k), ['intro', 'clip', 'clip', 'clip', 'final', 'winner']);
   assert.deepEqual(E.timeline(E.newRound(), E.DEFAULT_LOOK), []);
 });
 
@@ -206,13 +206,13 @@ test('the opening card can ride on the intro clip, and the final scorecard on a 
   r.holes = 1; r.hole = 0; r.stage = 'recap'; r.done = true;
   r.clips = [{ id: 'i', h: -1, x: true, a: 0, b: 8 }, { id: 'a', h: 0, who: 'p1', a: 0, b: 2 }, { id: 'e', h: 1, x: true, end: true, a: 0, b: 3 }];
   const keys = (look) => E.timeline(r, look).map((x) => (x.k === 'clip' ? x.id + (x.card ? ':' + x.card : '') : x.k));
-  assert.deepEqual(keys(E.DEFAULT_LOOK), ['intro', 'i', 'a', 'recap', 'final']);
+  assert.deepEqual(keys(E.DEFAULT_LOOK), ['intro', 'i', 'a', 'recap', 'final', 'winner']);
   assert.deepEqual(keys({ ...E.DEFAULT_LOOK, introBg: 'clip', finalBg: 'clip' }), ['i:intro', 'a', 'recap', 'e:final']);
   // a short closing video is held long enough to read the scorecard
-  assert.equal(E.timeline(r, { ...E.DEFAULT_LOOK, finalBg: 'clip' }).pop().len, E.FINAL_SECONDS);
+  assert.equal(E.timeline(r, { ...E.DEFAULT_LOOK, finalBg: 'clip' }).pop().len, E.FINAL_SECONDS + E.WINNER_SECONDS);
   // with nothing filmed, both fall back to the plain versions
   r.clips = [r.clips[1]];
-  assert.deepEqual(keys({ ...E.DEFAULT_LOOK, introBg: 'clip', finalBg: 'clip' }), ['intro', 'a', 'recap', 'final']);
+  assert.deepEqual(keys({ ...E.DEFAULT_LOOK, introBg: 'clip', finalBg: 'clip' }), ['intro', 'a', 'recap', 'final', 'winner']);
 });
 
 test('the closing scorecard lists every hole and marks the winner', () => {
