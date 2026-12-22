@@ -2,7 +2,8 @@
 // the exported video, so what you see while designing is what ends up in the file.
 
 import { COLORS } from './engine.js';
-import { bez, shapeOf, traceAt, carried } from './tracer.js';
+import { shapeOf, traceAt, carried, pointAt } from './tracer.js';
+import { mover } from './steady.js';
 
 export const FONTS = {
   Broadcast: "'Barlow Condensed','Arial Narrow',sans-serif",
@@ -638,7 +639,7 @@ export const TRACE_WIDTHS = [[0.7, 'Thin'], [1, 'Normal'], [1.5, 'Bold']];
 /** Maps between a clip's own picture and the video frame. `contain` is a clip shown whole; otherwise it fills the frame. */
 export function traceMap(cw, ch, W, H, contain, z = 1) {
   const w = cw || W, h = ch || H, s = (contain ? Math.min : Math.max)(W / w, H / h) * z;
-  return { to: (x, y) => [W / 2 + (x - 0.5) * w * s, H / 2 + (y - 0.5) * h * s], from: (x, y) => [(x - W / 2) / (w * s) + 0.5, (y - H / 2) / (h * s) + 0.5], upright: h > w };
+  return { to: (x, y) => [W / 2 + (x - 0.5) * w * s, H / 2 + (y - 0.5) * h * s], from: (x, y) => [(x - W / 2) / (w * s) + 0.5, (y - H / 2) / (h * s) + 0.5], upright: h > w, asp: w / h };
 }
 /** The outline of a line through `pts` (each [x, y, half its width there]), `k` times as wide, with round ends. */
 function ribbon(ctx, pts, k) {
@@ -655,22 +656,30 @@ function ribbon(ctx, pts, k) {
  * Draws the tracer `tr` as it is `time` seconds into its clip: nothing before the hit, the line growing
  * behind the ball while it flies, and the whole line once it is down. `map` is the clip's traceMap for
  * this frame. The color, style and width come from the look, so every tracer in a video matches.
+ * When the camera moved during the clip (tr.cam), the line is moved with the scenery: `frameAt` is the moment of the
+ * picture it is being drawn on, which is `time` unless the whole line is being shown on some other picture.
  * Returns where the ball is, or null when nothing was drawn.
  */
-export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.upright)) {
+export const TRACE_HOLD = 1.4, TRACE_FADE = 0.6; // after the ball lands the line stays this long, then takes this long to fade
+export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.upright), frameAt = time) {
   const at = traceAt(tr, sh, time);
   if (!(at.t > 0)) return null;
+  const mv = tr.cam ? mover(tr.cam, tr.t0, Number.isFinite(frameAt) ? frameAt : tr.t0, map.asp) : null;
+  const P = (t) => { const q = pointAt(sh, t), r = mv ? mv.to(q) : q; return map.to(r[0], r[1]); };
   const color = TRACE_COLORS[look.traceColor] || TRACE_COLORS[TRACE_DEFAULT], dark = color === TRACE_COLORS.Black, glow = dark ? 'rgba(255,255,255,.6)' : color;
   const style = look.traceStyle || 'line', base = W * 0.0055 * (look.traceWidth || 1), landed = at.since >= 0;
-  const A = map.to(sh.a[0], sh.a[1]), C = map.to(sh.c[0], sh.c[1]), B = map.to(sh.b[0], sh.b[1]);
+  const B = P(1);
   const half = (t) => ((sh.far + (1 - sh.far) * (1 - t) ** 1.6) * base) / 2; // thinner the further away it is
-  const run = (from, to) => { const n = Math.max(4, Math.ceil(72 * (to - from))), pts = []; for (let i = 0; i <= n; i++) { const t = from + ((to - from) * i) / n, q = bez(A, C, B, t); pts.push([q[0], q[1], half(t)]); } return pts; };
-  const head = bez(A, C, B, at.t), ball = dark ? '#111111' : '#FFFFFF';
+  const run = (from, to) => { const n = Math.max(4, Math.ceil(72 * (to - from))), pts = []; for (let i = 0; i <= n; i++) { const t = from + ((to - from) * i) / n, q = P(t); pts.push([q[0], q[1], half(t)]); } return pts; };
+  const head = P(at.t), ball = dark ? '#111111' : '#FFFFFF';
   const gone = Math.min(B[0], B[1], W - B[0], H - B[1]) < W * 0.025; // the ball flew out of the picture, so there is no landing to mark
-  let show = 1; // a comet fades away once the ball is down
+  const still = time === Infinity;
+  // once the ball is down the line has done its job: it stays a moment and fades, unless the look says to keep it. A comet fades at once.
+  let show = still || !landed ? 1 : look.traceStay ? 1 : Math.max(0, 1 - Math.max(0, at.since - TRACE_HOLD) / TRACE_FADE);
+  if (show <= 0 && style !== 'comet') return { head, t: at.t, flying: false };
   ctx.save();
   if (style === 'comet') {
-    const still = time === Infinity; // a still picture of the whole shot: the tail is shown along all of the line, since there is no moment to fade from
+    // on a still picture of the whole shot the tail is shown along all of the line, since there is no moment to fade from
     show = still ? 1 : landed ? Math.max(0, 1 - at.since / 1.2) : 1;
     // the tail is the same line drawn several times, each a little shorter, so it builds up towards the ball
     ctx.fillStyle = color;
@@ -679,11 +688,11 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
     const pts = run(0, at.t);
     ctx.fillStyle = color; ctx.shadowColor = glow;
     if (style === 'neon') {
-      ctx.globalAlpha = 0.9; ctx.shadowBlur = base * 3.2; ribbon(ctx, pts, 1.5); ctx.fill(); ribbon(ctx, pts, 1.1); ctx.fill();
-      ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.fillStyle = dark ? '#2B2B2B' : '#FFFFFF'; ribbon(ctx, pts, 0.55); ctx.fill();
+      ctx.globalAlpha = 0.9 * show; ctx.shadowBlur = base * 3.2; ribbon(ctx, pts, 1.5); ctx.fill(); ribbon(ctx, pts, 1.1); ctx.fill();
+      ctx.globalAlpha = show; ctx.shadowBlur = 0; ctx.fillStyle = dark ? '#2B2B2B' : '#FFFFFF'; ribbon(ctx, pts, 0.55); ctx.fill();
     } else {
-      ctx.globalAlpha = 0.45; ctx.shadowBlur = base * 2.2; ribbon(ctx, pts, 2); ctx.fill();
-      ctx.globalAlpha = 1; ctx.shadowBlur = base * 0.7; ribbon(ctx, pts, 1); ctx.fill();
+      ctx.globalAlpha = 0.45 * show; ctx.shadowBlur = base * 2.2; ribbon(ctx, pts, 2); ctx.fill();
+      ctx.globalAlpha = show; ctx.shadowBlur = base * 0.7; ribbon(ctx, pts, 1); ctx.fill();
       // a bright thread down the middle of a coloured line; a black line keeps its faint light edge instead, so it shows against dark trees
       ctx.shadowBlur = 0; if (!dark) { ctx.fillStyle = 'rgba(255,255,255,.85)'; ribbon(ctx, pts, 0.33); ctx.fill(); }
     }
@@ -695,10 +704,19 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
   } else if (!gone) {
     const r0 = Math.max(base * 0.5, half(1) * 1.8);
     if (at.since < 0.7) { // a ripple on the ground where it comes down
-      const k = at.since / 0.7; ctx.shadowBlur = 0; ctx.globalAlpha = 1 - k; ctx.lineWidth = base * 0.35; ctx.strokeStyle = dark ? '#FFFFFF' : color;
+      const k = at.since / 0.7; ctx.shadowBlur = 0; ctx.globalAlpha = (1 - k) * show; ctx.lineWidth = base * 0.35; ctx.strokeStyle = dark ? '#FFFFFF' : color;
       ctx.beginPath(); ctx.ellipse(B[0], B[1], r0 * (1 + 5 * k), r0 * (1 + 5 * k) * 0.45, 0, 0, 7); ctx.stroke();
     }
     if (show > 0) { ctx.globalAlpha = show; ctx.shadowBlur = base; ctx.fillStyle = ball; ctx.beginPath(); ctx.arc(B[0], B[1], r0, 0, 7); ctx.fill(); }
+  }
+  if (look.traceApex && sh.air && show > 0 && (still || at.t >= sh.tm)) { // the top of the flight, marked once the ball has reached it
+    const T = P(sh.tm), u = unit(W, H), size = 1.9 * u, text = tr.ap > 0 ? 'APEX ' + tr.ap + ' FT' : 'APEX', grow = still ? 1 : Math.min(1, Math.max(0, (at.x - (sh.view ? sh.view.tp : 0.5)) * (tr.dur || 3)) / 0.25 + 0.4);
+    ctx.shadowBlur = 0; ctx.globalAlpha = show * Math.min(1, grow);
+    ctx.lineWidth = base * 0.4; ctx.strokeStyle = dark ? '#FFFFFF' : color; ctx.beginPath(); ctx.arc(T[0], T[1], base * 1.5, 0, 7); ctx.stroke();
+    pen(ctx, look, 700, size);
+    const bw = ctx.measureText(text).width + size, bh = size * 1.5, x = Math.max(u, Math.min(W - bw - u, T[0] - bw / 2)), y = T[1] - base * 2.2 - bh < u ? T[1] + base * 2.2 : T[1] - base * 2.2 - bh;
+    ctx.fillStyle = 'rgba(8,12,10,.8)'; box(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + bw / 2, y + bh / 2 + size * 0.05);
   }
   if (tr.yd > 0 && show > 0) { // the distance, counting up beside the ball
     const unitName = tr.ft ? ' FT' : ' YDS', n = landed ? tr.yd : Math.round(tr.yd * carried(sh, at.x));

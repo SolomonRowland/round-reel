@@ -12,6 +12,8 @@
 // ball. So the timing here comes from a simple picture of a ball flying away from a camera, fitted
 // to the line that was drawn.
 
+import { trimCam } from './steady.js';
+
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const hyp = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const smooth = (lo, hi, v) => { const x = clamp((v - lo) / (hi - lo), 0, 1); return x * x * (3 - 2 * x); };
@@ -59,7 +61,16 @@ export function shapeOf(tr, upright) {
   const K = sh.view ? sh.view.K : ROLL_K;
   sh.far = 1 - 0.6 * (1 - 1 / (1 + K)) ** 4;
   sh.pace = pace(sh, dur, tr.sync);
+  // a shot that curves late, after its top: the way down is pushed sideways by tr.k (a share of the picture's width, at its most at sh.tn)
+  sh.k = sh.air && Math.abs(tr.k) > 0.0015 ? tr.k : 0; sh.tn = (2 + sh.tm) / 3;
   return sh;
+}
+const late = (sh, t) => { if (t <= sh.tm) return 0; const g = (x) => (x - sh.tm) * (x - sh.tm) * (1 - x); return g(t) / g(sh.tn); };
+/** The point of the line at `t` (0 at the hit, 1 at the landing), in the clip's own picture. */
+export function pointAt(sh, t) {
+  const q = bez(sh.a, sh.c, sh.b, t);
+  if (sh.k) q[0] += sh.k * late(sh, t);
+  return q;
 }
 
 /* ---------- how the ball moves along the line ----------
@@ -209,6 +220,9 @@ export function tidy(d) {
   if (d.sync && d.sync.length) tr.sync = d.sync.filter((s) => s[0] > 0 && s[0] < tr.dur);
   if (tr.sync && !tr.sync.length) delete tr.sync;
   if (d.yd > 0) { tr.yd = Math.min(999, Math.round(d.yd)); if (d.ft) tr.ft = true; }
+  if (Math.abs(d.k) > 0.0015) tr.k = clamp(r4(d.k), -0.5, 0.5);
+  if (d.ap > 0) tr.ap = Math.min(999, Math.round(d.ap));
+  const cam = trimCam(d.cam, tr.t0, tr.dur); if (cam) tr.cam = cam; // how the camera moved, so the line stays on the course
   return tr;
 }
 

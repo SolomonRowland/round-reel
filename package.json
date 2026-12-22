@@ -13,6 +13,7 @@
     "test:voice": "node tests/e2e/voice.e2e.js",
     "test:zoom": "node tests/e2e/zoom.e2e.js",
     "test:tracer": "node tests/e2e/tracer.e2e.js",
+    "test:steady": "node tests/e2e/steady.e2e.js",
     "test:captions": "node tests/e2e/captions.e2e.js"
   }
 }

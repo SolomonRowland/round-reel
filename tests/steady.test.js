@@ -1,0 +1,70 @@
+// The camera lock: does the app work out how the scenery moved?
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { follower, mover, trimCam, covers } from '../js/steady.js';
+
+// a made-up landscape: bumps of many sizes, so there is texture everywhere, the same every run
+let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+const blobs = Array.from({ length: 9000 }, () => [rnd() * 6 - 3, rnd() * 4 - 2, 0.01 + rnd() * rnd() * 0.12, rnd() * 120 - 60]);
+const GRID = 40, cells = new Map();
+blobs.forEach((b) => { const k = Math.floor(b[0] * GRID / 4) + ':' + Math.floor(b[1] * GRID / 4); (cells.get(k) || cells.set(k, []).get(k)).push(b); });
+const land = (x, y, sky) => {
+  if (sky && y < sky) return 128; // plain sky above this line
+  let v = 128; const cx = Math.floor(x * GRID / 4), cy = Math.floor(y * GRID / 4);
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) for (const b of cells.get((cx + i) + ':' + (cy + j)) || []) { const d = ((x - b[0]) ** 2 + (y - b[1]) ** 2) / (b[2] * b[2]); if (d < 9) v += b[3] * Math.exp(-d); }
+  return v;
+};
+const W = 256, H = 144, ASP = W / H;
+/** A picture of the landscape through a camera whose view has moved by `m` since the start. A grey box stands in for the golfer, and moves by itself. */
+function shot(m, golfer, sky) {
+  const g = new Uint8Array(W * H), q = m[0] * m[0] + m[1] * m[1];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const X = (x - W / 2) / H - m[2], Y = (y - H / 2) / H - m[3], u = (m[0] * X + m[1] * Y) / q, v = (m[0] * Y - m[1] * X) / q; // where this dot was at the start
+    let val = land(u, v, sky);
+    if (golfer != null && Math.abs(x - 128 - golfer) < 22 && y > 70 && y < 135) val = 60 + ((x + y) % 7) * 6;
+    g[y * W + x] = Math.max(0, Math.min(255, val + (rnd() - 0.5) * 6));
+  }
+  return g;
+}
+const turn = (s, deg, dx, dy) => { const a = (deg * Math.PI) / 180; return [s * Math.cos(a), s * Math.sin(a), dx, dy]; };
+const apply = (m, p) => { const x = (p[0] - 0.5) * ASP, y = p[1] - 0.5; return [(m[0] * x - m[1] * y + m[2]) / ASP + 0.5, m[0] * y + m[1] * x + m[3] + 0.5]; };
+function run(truth, secs, opt = {}) {
+  const F = follower(W, H), n = Math.round(secs * 30);
+  for (let i = 0; i <= n; i++) { const t = i / 30; F.push(shot(truth(t), opt.golfer ? opt.golfer(t) : null, opt.sky), 1 + t); }
+  const cam = F.path(); let worst = 0;
+  if (cam) for (let i = 0; i <= n; i += 3) {
+    const t = i / 30, mv = mover(cam, 1, 1 + t, ASP);
+    for (const p of [[0.5, 0.5], [0.2, 0.3], [0.8, 0.75], [0.5, 0.15]]) { const want = apply(truth(t), p), got = mv ? mv.to(p) : p; worst = Math.max(worst, Math.hypot((got[0] - want[0]) * ASP, got[1] - want[1])); }
+  }
+  return { cam, worst, lost: F.lost };
+}
+
+test('a camera on a tripod is called still, even with a golfer swinging in the picture', () => {
+  const r = run(() => [1, 0, 0, 0], 2, { golfer: (t) => Math.sin(t * 5) * 30 });
+  assert.equal(r.cam, null);
+});
+test('handheld shake is followed to within half a percent of the picture', () => {
+  const r = run((t) => turn(1 + 0.004 * Math.sin(t * 3), 0.8 * Math.sin(t * 4.1), 0.02 * Math.sin(t * 6.3), 0.015 * Math.cos(t * 5.2) - 0.015), 3, { golfer: (t) => Math.sin(t * 5) * 30 });
+  assert.ok(r.cam, 'movement was found'); assert.ok(r.worst < 0.005, 'worst error ' + r.worst);
+});
+test('a long pan and tilt after the ball, well past the first picture, stays within one and a half percent', () => {
+  const r = run((t) => turn(1, 0, -0.22 * t, 0.12 * t), 4);
+  assert.ok(r.cam); assert.ok(r.worst < 0.015, 'worst error ' + r.worst);
+});
+test('a slow zoom with a little roll is followed', () => {
+  const r = run((t) => turn(1 + 0.06 * t, 1.2 * t, 0.01 * t, 0), 3);
+  assert.ok(r.cam); assert.ok(r.worst < 0.012, 'worst error ' + r.worst);
+});
+test('a tilt up into plain sky keeps going instead of jumping', () => {
+  const r = run((t) => turn(1, 0, 0, 0.15 * t), 3, { sky: -0.15 });
+  assert.ok(r.cam); assert.ok(r.worst < 0.03, 'worst error ' + r.worst);
+});
+test('a path can be cut down to one tracer and still places the line the same', () => {
+  const F = follower(W, H); for (let i = 0; i <= 150; i++) F.push(shot(turn(1, 0, -0.1 * (i / 30), 0)), i / 30);
+  const cam = F.path(), cut = trimCam(cam, 2, 1.5);
+  assert.ok(cut.p.length < cam.p.length); assert.ok(covers(cut, 2)); assert.ok(!covers(cut, 0.5));
+  const a = mover(cam, 2, 3, ASP).to([0.4, 0.6]), b = mover(cut, 2, 3, ASP).to([0.4, 0.6]);
+  assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3);
+  const back = mover(cam, 2, 3, ASP).from(a); assert.ok(Math.hypot(back[0] - 0.4, back[1] - 0.6) < 1e-6, 'from undoes to');
+  assert.equal(mover(null, 1, 2, ASP), null); assert.equal(mover(cam, 2, 2, ASP), null, 'no movement at the hit itself');
+});

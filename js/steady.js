@@ -1,0 +1,246 @@
+// Keeps a tracer pinned to the course when the phone moved while filming.
+//
+// A tracer is drawn on one picture of the clip: the one at the hit. If the camera then pans, tilts,
+// zooms or shakes, the scenery slides across the frame and a line that stays put on the screen slides
+// off the ball. So the clip is watched once, and for each moment the app works out how the scenery has
+// shifted, turned and grown since the picture before. The line is then moved the same way.
+//
+// The measuring compares small grey copies of the pictures. Each new picture is matched against a
+// "key" picture: first roughly, by sliding one over the other, then closely, patch by patch. The
+// patches vote on one movement of the whole picture (a shift, a turn and a zoom), and patches that
+// disagree, such as the golfer swinging, are outvoted. Matching against a key picture for as long as
+// it still overlaps keeps small errors from piling up.
+//
+// A movement is kept as four numbers [ar, ai, br, bi]. With a place in the picture written as one
+// complex number z (across times the picture's shape, and down, both measured from the middle in
+// picture heights), the scenery at z is found at (ar + i ai) z + (br + i bi).
+
+const SIDE = 256; // the long side of the grey copies, in dots
+const HZ = 12; // how many movements a second are kept with a tracer
+const STILL = 0.004; // a camera that moved the scenery less than this share of the picture's height is taken as still
+
+const ID = [1, 0, 0, 0];
+/** First `m`, then `n`. */
+const then = (m, n) => [n[0] * m[0] - n[1] * m[1], n[0] * m[1] + n[1] * m[0], n[0] * m[2] - n[1] * m[3] + n[2], n[0] * m[3] + n[1] * m[2] + n[3]];
+const undo = (m) => { const q = m[0] * m[0] + m[1] * m[1], ar = m[0] / q, ai = -m[1] / q; return [ar, ai, -(ar * m[2] - ai * m[3]), -(ar * m[3] + ai * m[2])]; };
+const mix = (m, n, k) => m.map((v, i) => v + (n[i] - v) * k);
+
+/** The size of the grey copy for a clip `vw` by `vh`. */
+export function greySize(vw, vh) { const k = SIDE / Math.max(vw, vh, 1); return [Math.max(16, Math.round(vw * k)), Math.max(16, Math.round(vh * k))]; }
+
+/** A grey picture with its slow changes of brightness taken out, so only edges and texture are left, and a quarter size copy of it. */
+export function prepare(grey, w, h) {
+  const R = 6, sum = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += grey[y * w + x]; sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row; } }
+  const hp = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - R), y1 = Math.min(h, y + R + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1);
+      hp[y * w + x] = grey[y * w + x] - (sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+    }
+  }
+  const sw = w >> 2, sh = h >> 2, small = new Float32Array(sw * sh);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) { let s = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += hp[(y * 4 + j) * w + x * 4 + i]; small[y * sw + x] = s / 16; }
+  return { w, h, hp, sw, sh, small };
+}
+
+/** The whole-picture slide that best lays A on B, searched around a guess. In dots of the full size copy. */
+function rough(A, B, gx, gy) {
+  const { sw, sh } = A, R = 9, cx = Math.round(gx / 4), cy = Math.round(gy / 4);
+  let best = Infinity, bx = cx, by = cy;
+  for (let dy = cy - R; dy <= cy + R; dy++) {
+    for (let dx = cx - R; dx <= cx + R; dx++) {
+      const x0 = Math.max(1, 1 - dx), x1 = Math.min(sw - 1, sw - 1 - dx), y0 = Math.max(1, 1 - dy), y1 = Math.min(sh - 1, sh - 1 - dy);
+      if ((x1 - x0) * (y1 - y0) < sw * sh * 0.3) continue;
+      let s = 0;
+      for (let y = y0; y < y1; y++) { const ra = y * sw, rb = (y + dy) * sw + dx; for (let x = x0; x < x1; x++) s += Math.abs(A.small[ra + x] - B.small[rb + x]); }
+      s /= (x1 - x0) * (y1 - y0);
+      if (s < best) { best = s; bx = dx; by = dy; }
+    }
+  }
+  return [bx * 4, by * 4];
+}
+
+/**
+ * How the scenery moved from picture A to picture B (both from prepare), as [ar, ai, br, bi] in picture heights,
+ * with `sure`: how much good texture agreed on it. `gx, gy` is a guess at the slide, in dots.
+ */
+export function estimate(A, B, gx = 0, gy = 0) {
+  const { w, h } = A, [sx, sy] = rough(A, B, gx, gy);
+  const HB = 12, RS = 5, nx = w >= h ? 8 : 6, ny = w >= h ? 6 : 8, pts = [];
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const cx = Math.round(((i + 0.5) * w) / nx), cy = Math.round(((j + 0.5) * h) / ny);
+      if (cx - HB < 0 || cy - HB < 0 || cx + HB >= w || cy + HB >= h) continue;
+      if (cx + sx - HB - RS < 0 || cy + sy - HB - RS < 0 || cx + sx + HB + RS >= w || cy + sy + HB + RS >= h) continue; // this patch has left the picture
+      let tex = 0, cnt = 0;
+      for (let y = -HB; y <= HB; y += 2) for (let x = -HB; x <= HB; x += 2) { tex += Math.abs(A.hp[(cy + y) * w + cx + x]); cnt++; }
+      tex /= cnt; if (tex < 1.2) continue; // plain sky or a flat green: nothing to hold on to
+      const cost = new Float32Array((2 * RS + 1) ** 2); let lo = Infinity, li = 0, avg = 0;
+      for (let dy = -RS; dy <= RS; dy++) for (let dx = -RS; dx <= RS; dx++) {
+        let s = 0; const ox = cx + sx + dx, oy = cy + sy + dy;
+        for (let y = -HB; y <= HB; y += 2) { const ra = (cy + y) * w + cx, rb = (oy + y) * w + ox; for (let x = -HB; x <= HB; x += 2) s += Math.abs(A.hp[ra + x] - B.hp[rb + x]); }
+        const k = (dy + RS) * (2 * RS + 1) + dx + RS; cost[k] = s; avg += s; if (s < lo) { lo = s; li = k; }
+      }
+      avg /= cost.length;
+      const kx = li % (2 * RS + 1), ky = (li - kx) / (2 * RS + 1);
+      if (kx === 0 || ky === 0 || kx === 2 * RS || ky === 2 * RS) continue; // the best fit is at the edge of the search: not trusted
+      const part = (m, c, p) => { const d = m - 2 * c + p; return d > 1e-6 ? Math.max(-0.5, Math.min(0.5, (0.5 * (m - p)) / d)) : 0; }; // between dots
+      const fx = part(cost[li - 1], lo, cost[li + 1]), fy = part(cost[li - (2 * RS + 1)], lo, cost[li + 2 * RS + 1]);
+      const sharp = (avg - lo) / (avg + 1e-6); if (sharp < 0.12) continue;
+      pts.push([cx - w / 2, cy - h / 2, sx + kx - RS + fx, sy + ky - RS + fy, sharp * Math.min(1, tex / 5)]);
+    }
+  }
+  if (pts.length < 3) return null;
+  // When a good share of the picture has not moved at all, the camera has not moved: whatever else is moving is in the scene.
+  // (They must be spread out: when a camera rolls, the middle of the picture stays put too.)
+  const put = pts.filter((p) => p[2] * p[2] + p[3] * p[3] < 0.09), wide = (k, size) => (Math.max(...put.map((p) => p[k])) - Math.min(...put.map((p) => p[k]))) / size;
+  if (put.length >= Math.max(4, pts.length * 0.15) && Math.max(wide(0, w), wide(1, h)) > 0.5) return { m: [1, 0, 0, 0], sure: put.reduce((a, p) => a + p[4], 0) + 3, slide: [0, 0] };
+  // one movement for the whole picture, fitted to the patches; patches far from it count for less each round
+  let ar = 1, ai = 0, br = sx, bi = sy, sure = 0, agree = pts.length;
+  const wt = pts.map((p) => p[4]);
+  for (let round = 0; round < 6; round++) {
+    let W = 0, mx = 0, my = 0, ux = 0, uy = 0;
+    pts.forEach((p, i) => { W += wt[i]; mx += wt[i] * p[0]; my += wt[i] * p[1]; ux += wt[i] * (p[0] + p[2]); uy += wt[i] * (p[1] + p[3]); });
+    if (!(W > 1e-6)) return null;
+    mx /= W; my /= W; ux /= W; uy /= W;
+    let nr = 0, ni = 0, den = 0;
+    pts.forEach((p, i) => { const x = p[0] - mx, y = p[1] - my, X = p[0] + p[2] - ux, Y = p[1] + p[3] - uy; nr += wt[i] * (X * x + Y * y); ni += wt[i] * (Y * x - X * y); den += wt[i] * (x * x + y * y); });
+    if (den > 1e-6 && agree >= 10) { ar = nr / den; ai = ni / den; } else { ar = 1; ai = 0; } // a zoom or a roll is only read from plenty of patches spread over the picture
+    const size = Math.hypot(ar, ai); if (size < 0.85 || size > 1.18 || Math.abs(ai) > 0.12) { ar = 1; ai = 0; } // no camera zooms or rolls that fast between two pictures
+    br = ux - (ar * mx - ai * my); bi = uy - (ar * my + ai * mx);
+    sure = 0; agree = 0;
+    pts.forEach((p, i) => { const ex = ar * p[0] - ai * p[1] + br - p[0] - p[2], ey = ar * p[1] + ai * p[0] + bi - p[1] - p[3], r2 = ex * ex + ey * ey; wt[i] = p[4] / (1 + r2 / 0.6); if (r2 < 2.5) { sure += p[4]; agree++; } });
+  }
+  // One thing moving in front of a plain background, such as a golfer against sky and smooth grass, must not be taken for the
+  // camera moving. So the patches that agree have to be many, be most of those with any texture, and be spread across the picture.
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  pts.forEach((p) => { const ex = ar * p[0] - ai * p[1] + br - p[0] - p[2], ey = ar * p[1] + ai * p[0] + bi - p[1] - p[3]; if (ex * ex + ey * ey < 2.5) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } });
+  if (agree < 7 || agree < pts.length * 0.5 || ((x1 - x0) / w < 0.45 && (y1 - y0) / h < 0.75)) return null;
+  return { m: [ar, ai, br / h, bi / h], sure, slide: [br, bi] };
+}
+
+/**
+ * Follows the scenery through a run of pictures. Give it each grey picture with its time; `path()` returns the
+ * movements since the first one, evenly spaced, or null when the camera never really moved.
+ */
+export function follower(w, h) {
+  const out = []; // [time, movement since the first picture]
+  let key = null, prev = null, step = ID, lost = 0, good = 0; // good: how well the last few pictures were read, up to 8
+  return {
+    push(grey, time) {
+      const P = prepare(grey, w, h);
+      if (!key) { key = prev = { P, G: ID, slide: [0, 0] }; out.push([time, ID]); return; }
+      if (time <= out[out.length - 1][0] + 1e-4) return;
+      let from = key, e = estimate(key.P, P, prev.rel ? prev.rel[0] : 0, prev.rel ? prev.rel[1] : 0);
+      const big = (v) => Math.abs(v.slide[0]) > w * 0.22 || Math.abs(v.slide[1]) > h * 0.22;
+      if ((!e || big(e)) && prev !== key) { // the key picture no longer covers enough of this one: carry on from the last picture
+        const e2 = estimate(prev.P, P, 0, 0);
+        if (e2 && (!e || e2.sure >= e.sure * 0.7 || big(e))) { e = e2; from = prev; }
+      }
+      let G, rel = null;
+      if (e) { G = then(from.G, e.m); step = then(undo(prev.G), G); if (from === key) rel = e.slide; good = Math.min(8, good + 1); }
+      else { // nothing to hold on to, such as a frame of plain sky: keep moving as it was, slowing down. One lone reading is not a movement to keep up.
+        lost++; step = good >= 4 ? mix(ID, step, 0.85) : ID; good = Math.max(0, good - 0.5); G = then(prev.G, step);
+      }
+      const cur = { P, G, rel };
+      if (!e || from !== key) key = cur; // a new key picture
+      prev = cur; out.push([time, G]);
+    },
+    get count() { return out.length; },
+    get lost() { return lost; },
+    path() {
+      if (out.length < 3) return null;
+      const t0 = out[0][0], t1 = out[out.length - 1][0], n = Math.max(2, Math.round((t1 - t0) * HZ) + 1), p = [];
+      let far = 0, j = 0;
+      for (let i = 0; i < n; i++) {
+        const t = t0 + i / HZ;
+        while (j < out.length - 2 && out[j + 1][0] < t) j++;
+        const a = out[j], b = out[j + 1], k = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0] || 1))), m = mix(a[1], b[1], k);
+        for (const [x, y] of [[0, 0], [0.7, 0.4], [-0.7, -0.4]]) far = Math.max(far, Math.hypot(m[0] * x - m[1] * y + m[2] - x, m[0] * y + m[1] * x + m[3] - y));
+        p.push(Math.round((m[0] - 1) * 1e5), Math.round(m[1] * 1e5), Math.round(m[2] * 1e5), Math.round(m[3] * 1e5));
+      }
+      return far < STILL ? null : { t: Math.round(t0 * 1000) / 1000, hz: HZ, p };
+    },
+  };
+}
+
+/** The camera's movement at `time`, from a saved path. Before and after the part that was watched, it is held. */
+function at(cam, time) {
+  const n = cam.p.length / 4, f = Math.max(0, Math.min(n - 1, (time - cam.t) * cam.hz)), i = Math.min(n - 2, Math.floor(f)), k = f - i, g = (j) => [1 + cam.p[j * 4] / 1e5, cam.p[j * 4 + 1] / 1e5, cam.p[j * 4 + 2] / 1e5, cam.p[j * 4 + 3] / 1e5];
+  return n < 2 ? ID : mix(g(i), g(i + 1), k);
+}
+/**
+ * How a spot on the course moves in the picture between the hit (`t0`) and `time`, for a clip `asp` times as wide as
+ * it is high: { to([x, y]) -> [x, y], from([x, y]) -> [x, y] } in the clip's own picture, or null when nothing moves.
+ */
+export function mover(cam, t0, time, asp) {
+  if (!cam || !cam.p || cam.p.length < 8 || !(asp > 0) || !Number.isFinite(time)) return null;
+  const m = then(undo(at(cam, t0)), at(cam, time)), back = undo(m);
+  if (Math.abs(m[0] - 1) + Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[3]) < 2e-4) return null;
+  const run = (q) => (p) => { const x = (p[0] - 0.5) * asp, y = p[1] - 0.5; return [(q[0] * x - q[1] * y + q[2]) / asp + 0.5, q[0] * y + q[1] * x + q[3] + 0.5]; };
+  return { to: run(m), from: run(back) };
+}
+/** Only the part of a path that a tracer hit at `t0` and lasting `dur` seconds needs: kept short so many tracers stay small. */
+export function trimCam(cam, t0, dur) {
+  if (!cam || !cam.p || cam.p.length < 8) return null;
+  const n = cam.p.length / 4, i0 = Math.max(0, Math.floor((t0 - 0.4 - cam.t) * cam.hz)), i1 = Math.min(n, Math.ceil((t0 + dur + 2.6 - cam.t) * cam.hz) + 1);
+  if (i1 - i0 < 2) return null;
+  return { t: Math.round((cam.t + i0 / cam.hz) * 1000) / 1000, hz: cam.hz, p: cam.p.slice(i0 * 4, i1 * 4) };
+}
+/** Whether a saved path covers a hit at `t0`. */
+export const covers = (cam, t0) => !!cam && t0 >= cam.t - 0.05 && t0 <= cam.t + (cam.p.length / 4 - 1) / cam.hz;
+
+/**
+ * Watches the clip at `url` from `from` to `to` seconds and works out how the camera moved.
+ * Resolves with { cam, seen, lost }: cam is the path, or null when the camera was still (or nothing could be read).
+ * `opt.onProgress(0 to 1)` is called as it goes, and `opt.host` is where the unseen player is put. The returned
+ * promise has a stop() that ends the watching early.
+ */
+export function watchCamera(url, from, to, opt = {}) {
+  let stop = () => {};
+  const job = new Promise((done) => {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+    v.style.cssText = 'position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+    (opt.host || document.body).appendChild(v);
+    const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+    let F = null, w = 0, h = 0, over = false, last = Date.now(), timer = 0, seekT = from;
+    const end = () => {
+      if (over) return; over = true; clearInterval(timer);
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ }
+      v.remove();
+      let cam = null; try { cam = F ? F.path() : null; } catch (e) { cam = null; }
+      done({ cam, seen: F ? F.count : 0, lost: F ? F.lost : 0 });
+    };
+    stop = end;
+    const grab = (time) => {
+      if (over || !v.videoWidth) return;
+      if (!F) { [w, h] = greySize(v.videoWidth, v.videoHeight); cv.width = w; cv.height = h; F = follower(w, h); }
+      try {
+        ctx.drawImage(v, 0, 0, w, h);
+        const d = ctx.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
+        for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+        F.push(g, time);
+      } catch (e) { /* this picture could not be read */ }
+      last = Date.now();
+      if (opt.onProgress) opt.onProgress(Math.max(0, Math.min(1, (time - from) / Math.max(0.1, to - from))));
+    };
+    timer = setInterval(() => { if (Date.now() - last > 5000) end(); }, 500); // the clip stopped giving pictures: use what there is
+    v.addEventListener('error', end);
+    if (v.requestVideoFrameCallback) { // play it through, faster than life, and read each picture as it is shown
+      const each = (now, meta) => { if (over) return; grab(meta.mediaTime); if (meta.mediaTime >= to - 0.02 || v.ended) return end(); v.requestVideoFrameCallback(each); };
+      v.addEventListener('loadeddata', () => { v.requestVideoFrameCallback(each); v.playbackRate = 2; v.play().catch(() => { v.playbackRate = 1; v.play().catch(end); }); }, { once: true });
+      v.addEventListener('ended', () => setTimeout(end, 60));
+      v.addEventListener('pause', () => { if (!over && v.currentTime < to - 0.1 && !v.ended) v.play().catch(() => {}); });
+    } else { // older browsers: step through it
+      const next = () => { if (over) return; if (seekT > to) return end(); try { v.currentTime = seekT; } catch (e) { end(); } };
+      v.addEventListener('seeked', () => { grab(v.currentTime); seekT += 1 / 10; next(); });
+      v.addEventListener('loadeddata', next, { once: true });
+    }
+    v.src = url + '#t=' + Math.max(0.001, from);
+  });
+  job.stop = () => stop();
+  return job;
+}
