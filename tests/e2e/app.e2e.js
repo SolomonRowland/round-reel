@@ -64,6 +64,16 @@ try {
     if (hole === 0) { await page.click('[data-act=next]'); await page.waitForSelector('#rec'); }
   }
   assert.ok((await page.evaluate(() => localStorage.getItem('round-reel-v1'))).includes('"Player 2"'), 'empty name falls back to its hint');
+  // start timer: tap record, count down 5 seconds, then it records by itself
+  await page.click('[data-act=next]'); await page.waitForSelector('#rec');
+  await page.click('[data-delay="5"]'); await page.click('#rec');
+  await page.waitForSelector('#count'); await shot('09b-countdown');
+  assert.ok(!(await page.isVisible('#badge')), 'not recording during the countdown');
+  await page.click('#rec'); assert.equal(await page.$('#count'), null, 'second tap cancels');
+  await page.click('#rec'); await page.waitForSelector('#badge:not([hidden])', { timeout: 8000 });
+  assert.equal(await page.$('#count'), null, 'countdown is gone once recording');
+  await wait(1200); await page.click('#rec');
+  await page.waitForFunction(() => document.body.textContent.includes('1 clip on this hole'), null, { timeout: 20000 });
   await page.click('[data-go=studio]'); await wait(300);
   await page.setViewportSize({ width: 1280, height: 800 }); await wait(200); await shot('10-studio'); await noSideScroll('studio');
   await page.click('[data-sel="1"]'); await wait(500); await shot('11-studio-clip');
