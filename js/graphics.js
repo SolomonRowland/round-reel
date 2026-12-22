@@ -371,16 +371,66 @@ export function drawCover(ctx, img, W, H) {
 }
 
 export function drawScene(ctx, W, H) {
-  const s = Math.max(W / 800, H / 450);
+  const s = Math.max(W / 800, H / 450), P = (d) => new Path2D(d);
+  const grad = (y0, y1, stops) => { const g = ctx.createLinearGradient(0, y0, 0, y1); stops.forEach(([at, c]) => g.addColorStop(at, c)); return g; };
+  const blob = (x, y, rx, ry, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
+  const pine = (x, y, h, c1, c2) => { // layered evergreen, lit from the left
+    ctx.fillStyle = '#4A3524'; ctx.fillRect(x - h * 0.03, y - h * 0.12, h * 0.06, h * 0.14);
+    for (let i = 0; i < 4; i++) { const w = h * (0.3 - i * 0.055), top = y - h * (0.34 + i * 0.2), base = y - h * (0.08 + i * 0.2);
+      ctx.fillStyle = c1; ctx.fill(P(`M${x} ${top} L${x + w} ${base} L${x - w} ${base}Z`));
+      ctx.fillStyle = c2; ctx.fill(P(`M${x} ${top} L${x - w} ${base} L${x - w * 0.15} ${base}Z`)); }
+  };
+  const oak = (x, y, r, c1, c2) => { // round leafy tree with a soft shadow on the grass
+    blob(x + r * 0.25, y + r * 0.08, r * 1.15, r * 0.2, 'rgba(20,50,30,.28)');
+    ctx.fillStyle = '#4A3524'; ctx.fillRect(x - r * 0.09, y - r * 0.7, r * 0.18, r * 0.75);
+    blob(x, y - r * 1.25, r, r * 0.85, c1); blob(x + r * 0.5, y - r * 0.95, r * 0.7, r * 0.6, c1); blob(x - r * 0.55, y - r * 0.9, r * 0.65, r * 0.55, c1);
+    blob(x - r * 0.3, y - r * 1.45, r * 0.55, r * 0.42, c2); blob(x - r * 0.65, y - r * 1.0, r * 0.35, r * 0.28, c2);
+  };
   ctx.save();
   ctx.translate((W - 800 * s) / 2, (H - 450 * s) / 2); ctx.scale(s, s);
-  ctx.fillStyle = '#9CC7E4'; ctx.fillRect(-400, -400, 1600, 1250);
-  ctx.fillStyle = '#2E5B3C'; ctx.fill(new Path2D('M-400 190 H0 Q120 150 240 185 T480 170 T800 180 H1200 V850 H-400Z'));
-  ctx.fillStyle = '#4E8F4A'; ctx.fill(new Path2D('M-400 230 H0 Q400 200 800 235 H1200 V850 H-400Z'));
-  ctx.fillStyle = '#6DB35A'; ctx.fill(new Path2D('M150 850 L250 450 Q330 300 400 250 Q470 300 620 450 L720 850Z'));
-  ctx.fillStyle = '#8FD071'; ctx.beginPath(); ctx.ellipse(400, 246, 70, 12, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(399, 205, 2, 41);
-  ctx.fillStyle = '#E5484D'; ctx.fill(new Path2D('M401 205 l18 7 -18 7z'));
+  // sky, low sun and clouds
+  ctx.fillStyle = grad(-200, 210, [[0, '#4E9FDB'], [0.6, '#9FD0EE'], [1, '#F6E7C4']]); ctx.fillRect(-400, -400, 1600, 620);
+  const sun = ctx.createRadialGradient(610, 150, 0, 610, 150, 190); sun.addColorStop(0, 'rgba(255,244,205,.95)'); sun.addColorStop(0.18, 'rgba(255,236,180,.55)'); sun.addColorStop(1, 'rgba(255,236,180,0)');
+  ctx.fillStyle = sun; ctx.fillRect(360, -80, 520, 300);
+  [[150, 70, 1], [470, 45, 0.7], [700, 95, 0.85], [-120, 110, 0.9], [960, 60, 1]].forEach(([x, y, k]) => { [[0, 0, 44, 11], [-26, 5, 28, 8], [30, 6, 32, 8], [6, -8, 24, 9]].forEach(([dx, dy, rx, ry]) => blob(x + dx * k, y + dy * k, rx * k, ry * k, 'rgba(255,255,255,.85)')); });
+  // far hills and the tree line behind the green
+  ctx.fillStyle = '#8FB7B5'; ctx.fill(P('M-400 190 Q-200 120 0 165 Q140 110 300 160 Q460 120 600 158 Q760 115 900 160 Q1050 130 1200 170 V260 H-400Z'));
+  ctx.fillStyle = '#5E957F'; ctx.fill(P('M-400 205 Q-150 160 60 190 Q230 165 400 192 Q590 160 780 195 Q980 170 1200 200 V270 H-400Z'));
+  for (let i = 0; i < 46; i++) { const x = -390 + i * 35 + ((i * 53) % 17), h = 30 + ((i * 37) % 22); if (x > 330 && x < 470) continue; pine(x, 226 + ((i * 7) % 5), h, '#2F6B45', '#3F8355'); }
+  // rough, then the fairway running up to the green with mowing stripes
+  ctx.fillStyle = grad(215, 450, [[0, '#5E9E4D'], [1, '#3F7F3C']]); ctx.fill(P('M-400 222 H1200 V850 H-400Z'));
+  const fairway = P('M60 850 L190 450 Q250 330 340 285 Q372 262 352 244 Q400 232 452 244 Q436 264 470 290 Q560 340 640 450 L760 850Z');
+  ctx.fillStyle = grad(235, 450, [[0, '#8ED06A'], [1, '#62B24E']]); ctx.fill(fairway);
+  ctx.save(); ctx.clip(fairway); ctx.fillStyle = 'rgba(255,255,255,.10)';
+  for (let i = 0; i < 9; i++) { const y0 = 250 + i * i * 2.6 + i * 6, h = 5 + i * 2.6; if (i % 2 === 0) ctx.fillRect(-400, y0, 1600, h); }
+  ctx.restore();
+  // the pond, with a bright edge of sky in it and reeds on the bank
+  const pond = P('M92 318 Q70 296 122 286 Q190 274 262 290 Q306 302 286 322 Q250 342 170 338 Q110 336 92 318Z');
+  ctx.fillStyle = '#356E3A'; ctx.save(); ctx.translate(0, 3); ctx.fill(pond); ctx.restore();
+  ctx.fillStyle = grad(280, 340, [[0, '#BFE3F2'], [0.5, '#5FA9D6'], [1, '#2F78B0']]); ctx.fill(pond);
+  ctx.save(); ctx.clip(pond); ctx.fillStyle = 'rgba(47,107,69,.35)'; ctx.fillRect(60, 280, 260, 9);
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; [[130, 304, 44], [196, 316, 58], [150, 326, 36], [236, 302, 26]].forEach(([x, y, w]) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke(); });
+  ctx.restore();
+  ctx.strokeStyle = '#2E6B3A'; ctx.lineWidth = 1.4; for (let i = 0; i < 9; i++) { const x = 84 + i * 4.5; ctx.beginPath(); ctx.moveTo(x, 322); ctx.quadraticCurveTo(x - 2, 310, x + (i % 3) - 1, 300 - (i % 4) * 2); ctx.stroke(); }
+  // bunkers by the green and beside the fairway
+  [['M300 262 Q318 250 344 258 Q352 268 330 272 Q306 274 300 262Z', 0], ['M462 262 Q484 252 506 262 Q508 274 486 275 Q466 274 462 262Z', 0], ['M560 356 Q600 340 650 356 Q664 376 620 382 Q566 380 560 356Z', 1]].forEach(([d, big]) => {
+    ctx.fillStyle = '#3E7C3B'; ctx.save(); ctx.translate(0, big ? -3 : -2); ctx.fill(P(d)); ctx.restore();
+    ctx.fillStyle = '#F2E2B4'; ctx.fill(P(d)); ctx.save(); ctx.clip(P(d)); ctx.fillStyle = 'rgba(190,160,100,.35)'; ctx.fillRect(250, big ? 356 : 258, 450, big ? 7 : 4); ctx.restore();
+  });
+  // the green, the hole and the flag
+  blob(402, 246, 62, 11, '#7CC864'); blob(402, 245, 56, 9, '#A6E07E');
+  blob(418, 247.5, 9, 1.6, 'rgba(20,60,30,.3)'); blob(402, 246.5, 3, 1, '#1E3D24');
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(401.2, 204, 1.8, 42.5);
+  ctx.fillStyle = '#E5484D'; ctx.fill(P('M403 204 q9 2 19 7 q-10 2 -19 8z'));
+  // trees along both sides, larger as they come toward the camera
+  oak(248, 268, 15, '#3C8A49', '#63B463'); oak(540, 272, 16, '#35803F', '#5CAE5B'); pine(214, 276, 52, '#2A6A41', '#3E8A56'); pine(578, 282, 58, '#2A6A41', '#3E8A56');
+  oak(690, 318, 28, '#3C8A49', '#69BA66'); pine(742, 330, 96, '#266038', '#3B8452'); oak(44, 356, 34, '#35803F', '#63B463'); pine(-20, 372, 120, '#245C36', '#397F4F');
+  oak(790, 400, 52, '#2F7A3C', '#5CAE5B'); pine(880, 420, 170, '#225733', '#35794A'); pine(-110, 430, 180, '#225733', '#35794A'); oak(-200, 440, 60, '#2F7A3C', '#5CAE5B'); oak(1010, 430, 70, '#2F7A3C', '#5CAE5B');
+  // tee box in the foreground
+  ctx.fillStyle = '#4F9A45'; ctx.fill(P('M300 450 L326 416 H474 L500 450Z')); ctx.fillStyle = '#74C25C'; ctx.fill(P('M312 450 L334 420 H466 L488 450Z'));
+  blob(352, 436, 3.2, 3.2, '#F4C22F'); blob(448, 436, 3.2, 3.2, '#F4C22F');
+  // soft haze so a scoreboard drawn on top stays easy to read
+  ctx.fillStyle = grad(150, 260, [[0, 'rgba(255,240,205,0)'], [0.7, 'rgba(255,240,205,.16)'], [1, 'rgba(255,240,205,0)']]); ctx.fillRect(-400, 150, 1600, 110);
   ctx.restore();
 }
 
