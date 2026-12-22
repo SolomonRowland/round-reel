@@ -6,7 +6,8 @@ import {
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
 import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts, drawTracer, traceMap, traceProgress, TRACE_COLORS, TRACE_DEFAULT, drawCaption } from './graphics.js';
+import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
+import { shapeOf } from './tracer.js';
 import { captionAt } from './captions.js';
 
 const CARD_CAPTION = 0.7; // on the opening and winner cards the players sit along the bottom, so captions ride above them
@@ -111,6 +112,8 @@ export async function exportRound(r, look, opts) {
     };
   };
 
+  /** Where a clip's own picture sits in the frame at zoom `z`, for placing its tracer. */
+  const tracePlace = (vt) => (z) => traceMap(vt.displayWidth, vt.displayHeight, W, H, look.fit === 'fit' && (vt.displayWidth >= vt.displayHeight) !== (W >= H), z);
   /** A clip filmed with the app's zoom is cropped to the middle by that amount. */
   const zoomed = (put, c) => (c && (c.zk || (c.z || 1) > 1.01) ? (s, at) => {
     put(s);
@@ -183,11 +186,14 @@ export async function exportRound(r, look, opts) {
         const input = blob && new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
         const vt = input && (await input.getPrimaryVideoTrack());
         if (vt && (await vt.canDecode())) {
-          const first = await vt.getFirstTimestamp(), start = Math.max(prev.a, prev.b - it.len), put = zoomed(painter(vt), r.clips[prev.i]);
+          const pc = r.clips[prev.i], first = await vt.getFirstTimestamp(), start = Math.max(prev.a, prev.b - it.len), put = zoomed(painter(vt), pc);
+          const ptr = look.tracer && pc ? pc.tr : null, psh = ptr && shapeOf(ptr, vt.displayHeight > vt.displayWidth), pmap = ptr && tracePlace(vt);
           const frames2 = new VideoSampleSink(vt).samples(first + start, first + prev.b)[Symbol.asyncIterator]();
           let next = await frames2.next();
           advance = async (time) => {
-            while (!next.done && next.value.timestamp <= first + start + time + 0.001) { put(next.value, next.value.timestamp - first); next.value.close(); next = await frames2.next(); }
+            let at = -1;
+            while (!next.done && next.value.timestamp <= first + start + time + 0.001) { at = next.value.timestamp - first; put(next.value, at); next.value.close(); next = await frames2.next(); }
+            if (ptr && at >= 0) drawTrace(bctx, W, H, ptr, at, pmap(zoomAt(pc, at)), look, psh); // the replay keeps the shot's tracer
           };
           done = async () => { if (!next.done) { next.value.close(); if (frames2.return) await frames2.return(); } input.dispose(); };
         } else if (input) input.dispose();
@@ -225,10 +231,8 @@ export async function exportRound(r, look, opts) {
         }
         const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), clip = r.clips[it.i], put = zoomed(painter(vt), clip);
         // a tracer drawn in the studio, moved from the clip's own picture to where the clip sits in this frame
-        const tr = !it.x && look.tracer ? (r.clips[it.i] || {}).tr : null;
-        const tline = (z) => { const tm = traceMap(vt.displayWidth, vt.displayHeight, W, H, look.fit === 'fit' && (vt.displayWidth >= vt.displayHeight) !== (W >= H), z); return [...tm.to(tr.q[0], tr.q[1]), ...tm.to(tr.q[2], tr.q[3]), ...tm.to(tr.q[4], tr.q[5])]; };
-        const moving = !!(clip && clip.zk), tcol = TRACE_COLORS[look.traceColor] || TRACE_COLORS[TRACE_DEFAULT];
-        let tq = tr && tline(zoomAt(clip, it.a));
+        const tr = !it.x && look.tracer ? (clip || {}).tr : null, tsh = tr && shapeOf(tr, vt.displayHeight > vt.displayWidth), tmap = tr && tracePlace(vt), moving = !!(clip && clip.zk);
+        let tm = tr && tmap(zoomAt(clip, it.a));
         let end = 0, prev = -1;
         for await (const s of sink.samples(first + it.a, first + it.b)) {
           let ts = s.timestamp - first - it.a;
@@ -236,8 +240,8 @@ export async function exportRound(r, look, opts) {
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
           const d = s.duration || 1 / 30;
           put(s, it.a + ts); s.close();
-          if (tr && moving) tq = tline(zoomAt(clip, it.a + ts)); // the line stays on the ball's path while the crop moves
-          ctx.drawImage(back, 0, 0); if (tq) drawTracer(ctx, W, tq, traceProgress(tr, it.a + ts), tcol); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts); caption(ts);
+          if (tr && moving) tm = tmap(zoomAt(clip, it.a + ts)); // the line stays on the ball's path while the crop moves
+          ctx.drawImage(back, 0, 0); if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts); caption(ts);
           await vs.add(base + ts, d); frames++; end = ts + d;
           if (frames % 6 === 0) say((base + ts) / total, '');
         }

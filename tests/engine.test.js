@@ -302,17 +302,13 @@ test('handicaps: best ball uses net scores, and a team ball game has none', () =
   assert.equal(E.hcpMode(s), ''); assert.deepEqual(show(s, 1), ['E', 'E']);
 });
 
-test('a wobbly tracer line becomes one smooth arc through its ends', async () => {
+test('a tracer mark keeps its place when a clip is fitted into a frame of another shape', async () => {
   const G = await import('../js/graphics.js').catch(() => null); if (!G) return; // graphics needs a browser for fonts in some setups
-  const pts = []; for (let i = 0; i <= 40; i++) { const t = i / 40; pts.push([0.2 + 0.5 * t + (i % 2 ? 0.006 : -0.006), 0.9 - 1.6 * t * (1 - t) - 0.3 * t + (i % 3 ? 0.005 : -0.005)]); }
-  pts[0] = [0.2, 0.9]; pts[40] = [0.7, 0.6];
-  const q = G.fitArc(pts);
-  assert.deepEqual([q[0], q[1], q[4], q[5]], [0.2, 0.9, 0.7, 0.6]);
-  assert.ok(Math.abs(q[2] - 0.45) < 0.02 && Math.abs(q[3] - -0.05) < 0.03, 'control point ' + q[2] + ',' + q[3]);
-  assert.equal(G.fitArc([[0.5, 0.5], [0.505, 0.5]]), null);
-  assert.equal(G.traceProgress({ t0: 2, dur: 4 }, 1), -1); assert.equal(G.traceProgress({ t0: 2, dur: 4 }, 6), 1);
-  const m = G.traceMap(1920, 1080, 720, 1280, false), back = m.from(...m.to(0.3, 0.4));
-  assert.ok(Math.abs(back[0] - 0.3) < 1e-9 && Math.abs(back[1] - 0.4) < 1e-9);
+  for (const contain of [false, true]) {
+    const m = G.traceMap(1920, 1080, 720, 1280, contain), back = m.from(...m.to(0.3, 0.4));
+    assert.ok(Math.abs(back[0] - 0.3) < 1e-9 && Math.abs(back[1] - 0.4) < 1e-9); assert.equal(m.upright, false);
+  }
+  assert.deepEqual(G.traceMap(1920, 1080, 1280, 720, false).to(0.5, 1), [640, 720]); assert.equal(G.traceMap(1080, 1920, 1280, 720, true).upright, true);
 });
 
 test('a course fills in pars, yardages and hole handicaps for the chosen tees', async () => {

@@ -2,6 +2,7 @@
 // the exported video, so what you see while designing is what ends up in the file.
 
 import { COLORS } from './engine.js';
+import { bez, shapeOf, traceAt, carried } from './tracer.js';
 
 export const FONTS = {
   Broadcast: "'Barlow Condensed','Arial Narrow',sans-serif",
@@ -500,62 +501,93 @@ export async function loadFonts(names = Object.keys(FONTS)) {
 }
 
 /* ---------- ball tracer ----------
- * The path is drawn by hand in the studio and kept as one smooth arc: a quadratic curve from the ball
- * to where it lands, in the clip's own picture (0 to 1 across and down), so it lands in the same place
- * however the clip is cropped into the video.
+ * The line's shape and timing come from tracer.js. Here it is drawn: tapered like a line running
+ * away from the camera, with a glow, a bright ball at its head and a ripple where it lands. Its
+ * points are kept in the clip's own picture (0 to 1 across and down), so the line lands in the same
+ * place however the clip is cropped into the video.
  */
 export const TRACE_COLORS = { Black: '#111111', White: '#FFFFFF', Red: '#FF3B30', Blue: '#3EA6FF', Green: '#34C759', Yellow: '#FFD60A', Orange: '#FF9500', Pink: '#FF2D92' };
 export const TRACE_DEFAULT = 'Black';
-/** Turns a wobbly finger line into the one arc that fits it best. Returns [x0, y0, cx, cy, x1, y1], or null for a tap. */
-export function fitArc(pts) {
-  if (!pts || pts.length < 2) return null;
-  const a = pts[0], b = pts[pts.length - 1], len = [0];
-  for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  const total = len[len.length - 1]; if (total < 0.03) return null;
-  // Least squares for the middle control point, given where along the curve each finger point sits.
-  const solve = (ts) => {
-    let sx = 0, sy = 0, sw = 0;
-    pts.forEach((p, i) => { const t = ts[i], b0 = (1 - t) * (1 - t), b1 = 2 * t * (1 - t), b2 = t * t; sx += b1 * (p[0] - b0 * a[0] - b2 * b[0]); sy += b1 * (p[1] - b0 * a[1] - b2 * b[1]); sw += b1 * b1; });
-    return sw > 1e-6 ? [sx / sw, sy / sw] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  };
-  // Start from distance along the finger line, then a few rounds of moving each point to the nearest spot on the curve and fitting again.
-  let ts = len.map((l) => l / total), c = solve(ts);
-  for (let round = 0; round < 6; round++) {
-    ts = pts.map((p, i) => {
-      if (i === 0) return 0; if (i === pts.length - 1) return 1;
-      let best = 0, bd = Infinity;
-      for (let k = 0; k <= 100; k++) { const t = k / 100, u = 1 - t, x = u * u * a[0] + 2 * t * u * c[0] + t * t * b[0], y = u * u * a[1] + 2 * t * u * c[1] + t * t * b[1], d = (x - p[0]) ** 2 + (y - p[1]) ** 2; if (d < bd) { bd = d; best = t; } }
-      return best;
-    });
-    c = solve(ts);
-  }
-  return [a[0], a[1], c[0], c[1], b[0], b[1]].map((v) => Math.round(v * 10000) / 10000);
-}
+export const TRACE_STYLES = [['line', 'Classic'], ['comet', 'Comet'], ['neon', 'Neon']];
+export const TRACE_WIDTHS = [[0.7, 'Thin'], [1, 'Normal'], [1.5, 'Bold']];
 /** Maps between a clip's own picture and the video frame. `contain` is a clip shown whole; otherwise it fills the frame. */
 export function traceMap(cw, ch, W, H, contain, z = 1) {
   const w = cw || W, h = ch || H, s = (contain ? Math.min : Math.max)(W / w, H / h) * z;
-  return { to: (x, y) => [W / 2 + (x - 0.5) * w * s, H / 2 + (y - 0.5) * h * s], from: (x, y) => [(x - W / 2) / (w * s) + 0.5, (y - H / 2) / (h * s) + 0.5] };
+  return { to: (x, y) => [W / 2 + (x - 0.5) * w * s, H / 2 + (y - 0.5) * h * s], from: (x, y) => [(x - W / 2) / (w * s) + 0.5, (y - H / 2) / (h * s) + 0.5], upright: h > w };
 }
-/** How far along the line is at `time` in the clip: quick off the club, slowing as the ball gets far away. Below 0 means not hit yet. */
-export function traceProgress(tr, time) {
-  if (time < tr.t0) return -1;
-  const x = Math.min(1, (time - tr.t0) / Math.max(0.2, tr.dur || 3));
-  return 1 - (1 - x) * (1 - x);
+/** The outline of a line through `pts` (each [x, y, half its width there]), `k` times as wide, with round ends. */
+function ribbon(ctx, pts, k) {
+  const n = pts.length - 1, nx = [], ny = [];
+  for (let i = 0; i <= n; i++) { const p = pts[Math.max(0, i - 1)], q = pts[Math.min(n, i + 1)], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; nx.push(-dy / l); ny.push(dx / l); }
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) ctx.lineTo(pts[i][0] + nx[i] * pts[i][2] * k, pts[i][1] + ny[i] * pts[i][2] * k);
+  const ah = Math.atan2(ny[n], nx[n]); ctx.arc(pts[n][0], pts[n][1], pts[n][2] * k, ah, ah - Math.PI, true);
+  for (let i = n; i >= 0; i--) ctx.lineTo(pts[i][0] - nx[i] * pts[i][2] * k, pts[i][1] - ny[i] * pts[i][2] * k);
+  const a0 = Math.atan2(-ny[0], -nx[0]); ctx.arc(pts[0][0], pts[0][1], pts[0][2] * k, a0, a0 - Math.PI, true);
+  ctx.closePath();
 }
-/** Draws the arc `q` (frame pixels) up to `p` of its length, with a soft glow, a bright core and a dot for the ball. */
-export function drawTracer(ctx, W, q, p, color) {
-  if (!(p > 0)) return;
-  const L = (a, b, t) => a + (b - a) * t, [x0, y0, cx, cy, x1, y1] = q;
-  const mx = L(x0, cx, p), my = L(y0, cy, p), ex = L(mx, L(cx, x1, p), p), ey = L(my, L(cy, y1, p), p);
-  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const line = (w, style, blur) => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.lineWidth = w; ctx.strokeStyle = style; ctx.shadowColor = color === TRACE_COLORS.Black ? 'rgba(255,255,255,.55)' : color; ctx.shadowBlur = blur; ctx.stroke(); };
-  ctx.globalAlpha = 0.45; line(W * 0.011, color, W * 0.012);
-  ctx.globalAlpha = 1; line(W * 0.0055, color, W * 0.004);
-  // a bright thread down the middle of a coloured line; a black line gets a faint light edge instead, so it shows against dark trees
-  const dark = color === TRACE_COLORS.Black;
-  ctx.shadowBlur = 0; if (!dark) line(W * 0.0018, 'rgba(255,255,255,.85)', 0);
-  if (p < 1) { ctx.beginPath(); ctx.arc(ex, ey, W * 0.005, 0, Math.PI * 2); ctx.fillStyle = dark ? '#111' : '#fff'; ctx.shadowColor = dark ? 'rgba(255,255,255,.7)' : color; ctx.shadowBlur = W * 0.01; ctx.fill(); }
+/**
+ * Draws the tracer `tr` as it is `time` seconds into its clip: nothing before the hit, the line growing
+ * behind the ball while it flies, and the whole line once it is down. `map` is the clip's traceMap for
+ * this frame. The color, style and width come from the look, so every tracer in a video matches.
+ * Returns where the ball is, or null when nothing was drawn.
+ */
+export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.upright)) {
+  const at = traceAt(tr, sh, time);
+  if (!(at.t > 0)) return null;
+  const color = TRACE_COLORS[look.traceColor] || TRACE_COLORS[TRACE_DEFAULT], dark = color === TRACE_COLORS.Black, glow = dark ? 'rgba(255,255,255,.6)' : color;
+  const style = look.traceStyle || 'line', base = W * 0.0055 * (look.traceWidth || 1), landed = at.since >= 0;
+  const A = map.to(sh.a[0], sh.a[1]), C = map.to(sh.c[0], sh.c[1]), B = map.to(sh.b[0], sh.b[1]);
+  const half = (t) => ((sh.far + (1 - sh.far) * (1 - t) ** 1.6) * base) / 2; // thinner the further away it is
+  const run = (from, to) => { const n = Math.max(4, Math.ceil(72 * (to - from))), pts = []; for (let i = 0; i <= n; i++) { const t = from + ((to - from) * i) / n, q = bez(A, C, B, t); pts.push([q[0], q[1], half(t)]); } return pts; };
+  const head = bez(A, C, B, at.t), ball = dark ? '#111111' : '#FFFFFF';
+  const gone = Math.min(B[0], B[1], W - B[0], H - B[1]) < W * 0.025; // the ball flew out of the picture, so there is no landing to mark
+  let show = 1; // a comet fades away once the ball is down
+  ctx.save();
+  if (style === 'comet') {
+    const still = time === Infinity; // a still picture of the whole shot: the tail is shown along all of the line, since there is no moment to fade from
+    show = still ? 1 : landed ? Math.max(0, 1 - at.since / 1.2) : 1;
+    // the tail is the same line drawn several times, each a little shorter, so it builds up towards the ball
+    ctx.fillStyle = color;
+    for (let j = 0; j < 9 && show > 0; j++) { ctx.globalAlpha = 0.24 * show; ribbon(ctx, run(still ? 0.6 * (j / 9) : Math.max(0, at.t - 0.55 * (1 - j / 9)), at.t), 1.15); ctx.fill(); }
+  } else {
+    const pts = run(0, at.t);
+    ctx.fillStyle = color; ctx.shadowColor = glow;
+    if (style === 'neon') {
+      ctx.globalAlpha = 0.9; ctx.shadowBlur = base * 3.2; ribbon(ctx, pts, 1.5); ctx.fill(); ribbon(ctx, pts, 1.1); ctx.fill();
+      ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.fillStyle = dark ? '#2B2B2B' : '#FFFFFF'; ribbon(ctx, pts, 0.55); ctx.fill();
+    } else {
+      ctx.globalAlpha = 0.45; ctx.shadowBlur = base * 2.2; ribbon(ctx, pts, 2); ctx.fill();
+      ctx.globalAlpha = 1; ctx.shadowBlur = base * 0.7; ribbon(ctx, pts, 1); ctx.fill();
+      // a bright thread down the middle of a coloured line; a black line keeps its faint light edge instead, so it shows against dark trees
+      ctx.shadowBlur = 0; if (!dark) { ctx.fillStyle = 'rgba(255,255,255,.85)'; ribbon(ctx, pts, 0.33); ctx.fill(); }
+    }
+  }
+  ctx.shadowColor = dark ? 'rgba(255,255,255,.7)' : color;
+  if (!landed) { // the ball
+    ctx.globalAlpha = 1; ctx.shadowBlur = base * 1.8; ctx.fillStyle = ball;
+    ctx.beginPath(); ctx.arc(head[0], head[1], Math.max(base * 0.55, half(at.t) * 2), 0, 7); ctx.fill();
+  } else if (!gone) {
+    const r0 = Math.max(base * 0.5, half(1) * 1.8);
+    if (at.since < 0.7) { // a ripple on the ground where it comes down
+      const k = at.since / 0.7; ctx.shadowBlur = 0; ctx.globalAlpha = 1 - k; ctx.lineWidth = base * 0.35; ctx.strokeStyle = dark ? '#FFFFFF' : color;
+      ctx.beginPath(); ctx.ellipse(B[0], B[1], r0 * (1 + 5 * k), r0 * (1 + 5 * k) * 0.45, 0, 0, 7); ctx.stroke();
+    }
+    if (show > 0) { ctx.globalAlpha = show; ctx.shadowBlur = base; ctx.fillStyle = ball; ctx.beginPath(); ctx.arc(B[0], B[1], r0, 0, 7); ctx.fill(); }
+  }
+  if (tr.yd > 0 && show > 0) { // the distance, counting up beside the ball
+    const unitName = tr.ft ? ' FT' : ' YDS', n = landed ? tr.yd : Math.round(tr.yd * carried(sh, at.x));
+    const u = unit(W, H), size = 2.5 * u, gap = base * 2 + size * 0.45;
+    pen(ctx, look, 700, size);
+    const bw = ctx.measureText(tr.yd + unitName).width + size, bh = size * 1.5; // sized for the final number, so the box does not twitch as it counts
+    let x = head[0] + gap, y = head[1] - bh - gap * 0.3;
+    if (x + bw > W - u) x = head[0] - gap - bw;
+    x = Math.max(u, Math.min(W - bw - u, x)); y = Math.max(u, Math.min(H - bh - u, y));
+    ctx.shadowBlur = 0; ctx.globalAlpha = show; ctx.fillStyle = 'rgba(8,12,10,.8)'; box(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(n + unitName, x + bw / 2, y + bh / 2 + size * 0.05);
+  }
   ctx.restore();
+  return { head, t: at.t, flying: !landed };
 }
 
 /**

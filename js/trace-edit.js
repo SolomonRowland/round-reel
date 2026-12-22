@@ -1,0 +1,293 @@
+// The tracer editor: one full screen for putting a tracer on a shot.
+//
+// Three taps make a tracer. Move to the hit and tap the ball, move to the landing and tap where the
+// ball comes down, then drag the top of the line until it fits. Everything after that is fine tuning,
+// and the picture always shows the line exactly as it will be in the video.
+//
+// The editor owns its own piece of the page and redraws only what changes, so the clip never reloads
+// while a dot is being dragged.
+
+import { shapeOf, withSync, topFor, airTime, tidy, bez } from './tracer.js';
+import { drawTrace, traceMap, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS } from './graphics.js';
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+const icon = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z', BACK1 = 'M6 6h2v12H6zm12 0v12l-8.500-6z', FWD1 = 'M16 6h2v12h-2zM6 6l8.500 6L6 18z';
+const NAMES = { a: 'Ball', m: 'Top', b: 'Lands' };
+
+/**
+ * Opens the editor inside `root`.
+ *   url      the clip, as an address a <video> can play
+ *   clip     the clip's record: a and b (the part kept), fps, w and vh, club, tr (a tracer it already has)
+ *   look     the video's look: the tracer's color, style and width live there, shared by every shot
+ *   W, H     the size of the picture to draw on, the same shape as the finished video
+ *   contain  true when the clip is shown whole inside the frame instead of filling it
+ *   state    an object the caller keeps, so the editor comes back as it was if the page is drawn again
+ *   heard    a promise of the moment of the hit, found by its sound (seconds, or -1)
+ *   onDone(tracer), onCancel(changed), onLook(changes)
+ * Returns a function that shuts the editor down.
+ */
+export function tracerEditor(root, o) {
+  const s = o.state, c = o.clip, W = o.W, H = o.H, look = o.look;
+  const lo = c.a || 0, hi = Math.max(lo + 0.1, (c.b || c.dur || 1) - 0.02);
+  const fps = c.fps > 5 && c.fps < 130 ? c.fps : 30, frame = 1 / fps, guess = airTime(c.club), putt = c.club === 'putter';
+  if (!s.step) { // first time in
+    if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft }; s.step = 'tune'; s.time = clamp(c.tr.t0, lo, hi); }
+    else { s.d = { t0: 0, dur: 0, sync: [], yd: 0, ft: putt }; s.step = 'hit'; s.time = lo; }
+    s.fold = {}; s.dirty = false; s.touched = false; s.slow = false;
+  }
+
+  root.className = 'trx' + (H > W ? ' up' : '');
+  root.innerHTML = `<div class="bar"><button class="btn" data-tx="cancel">Cancel</button><span class="step">Shot Tracer</span><button class="btn primary" data-tx="done">Done</button></div>
+  <div class="trx-main"><div class="trx-pic">
+    <div class="frame"><video id="trxv" playsinline preload="auto"></video><canvas id="trxcv" width="${W}" height="${H}"></canvas></div>
+    <div class="trx-bar"><button class="btn icon" data-tx="back" aria-label="One frame back">${icon(BACK1)}</button><button class="btn icon" data-tx="play" aria-label="Play">${icon(PLAY)}</button><button class="btn icon" data-tx="fwd" aria-label="One frame on">${icon(FWD1)}</button>
+      <span class="grow" id="trxtime" aria-live="off"></span><button class="chip" data-tx="slow" aria-pressed="${!!s.slow}">Slow</button></div>
+    <div class="trx-scrub"><input type="range" id="trxscrub" min="${lo}" max="${hi}" step="0.01" value="${s.time}" aria-label="Move through the clip"><i id="trxhit" hidden></i><i id="trxland" hidden></i></div>
+  </div><div class="trx-panel col" id="trxpanel"></div></div>`;
+  const $ = (q) => root.querySelector(q), v = $('#trxv'), cv = $('#trxcv'), ctx = cv.getContext('2d'), scrub = $('#trxscrub'), panel = $('#trxpanel');
+  if (o.contain) v.style.objectFit = 'contain';
+  const map = traceMap(c.w, c.vh, W, H, o.contain), to = (q) => map.to(q[0], q[1]);
+  const from = (p, wide) => { const q = map.from(p[0], p[1]), r = wide ? 0.7 : 0.03; return [clamp(q[0], -r, 1 + r), clamp(q[1], -r, 1 + r)]; };
+
+  /* ---------- the clip: where it is, moving through it, playing ---------- */
+  let dead = false, shown = s.time, want = null, sent = null, stopAt = 0, scrubbing = false, px = 1, head = null, headAt = 0;
+  const cur = () => (want != null ? want : shown);
+  // A moment that was read off a picture is the very start of that picture, and a video asked for exactly that can show the
+  // one before. So every move aims a few thousandths of a second later, inside the picture that is meant.
+  const pump = () => { if (want == null || v.seeking) return; if (want === sent) { want = null; return; } sent = want; try { v.currentTime = want + 0.004; } catch (e) { want = null; } };
+  const seek = (t) => { want = clamp(t, lo, hi); pump(); showTime(); paint(); };
+  const showTime = () => { const t = cur(); $('#trxtime').textContent = t.toFixed(2) + ' s'; if (!scrubbing) scrub.value = t; };
+  const tick = () => { // a new picture is on screen
+    if (dead) return;
+    if (!v.paused && ((stopAt && shown >= stopAt) || shown >= hi)) v.pause();
+    showTime(); paint();
+  };
+  // One picture on or back. The aim is a quarter of the way into the next picture, never on the join. A phone does not
+  // always record at the pace it says, so if the same picture is still showing afterwards, the step reaches further.
+  let stepping = null;
+  const step = (dir) => { s.touched = true; if (!v.paused) v.pause(); stepping = { dir, from: shown, tries: 0 }; seek(cur() + dir * frame * (dir > 0 ? 1.25 : 0.75)); };
+  const stepOn = () => {
+    const g = stepping; if (!g || dead || want != null || v.seeking) return;
+    if (Math.abs(shown - g.from) > 1e-4 || ++g.tries > 5 || !v.paused) { stepping = null; return; }
+    const next = clamp((sent != null ? sent : shown) + g.dir * frame, lo, hi); if (next === sent) { stepping = null; return; } // the end of the clip
+    seek(next);
+  };
+  const play = (fromT, until) => {
+    stopAt = until || 0; v.playbackRate = s.slow ? 0.25 : 1;
+    if (fromT != null) seek(fromT); else if (cur() >= hi - 0.05) seek(lo);
+    v.play().catch(() => {});
+  };
+  v.src = o.url + '#t=' + Math.max(0.001, s.time);
+  if (v.requestVideoFrameCallback) { const each = (n, meta) => { if (dead) return; shown = meta.mediaTime; tick(); v.requestVideoFrameCallback(each); }; v.requestVideoFrameCallback(each); }
+  else { // older browsers: follow the clock instead of the pictures
+    const loop = () => { if (dead || v.paused) return; shown = v.currentTime; tick(); requestAnimationFrame(loop); };
+    v.addEventListener('play', loop); v.addEventListener('timeupdate', () => { shown = v.currentTime; tick(); });
+  }
+  v.addEventListener('seeked', () => { if (!v.requestVideoFrameCallback) shown = v.currentTime; pump(); tick(); if (stepping) setTimeout(stepOn, 50); });
+  v.addEventListener('loadeddata', () => { measure(); tick(); });
+  const playBtn = () => { const b = $('[data-tx=play]'); b.innerHTML = icon(v.paused ? PLAY : PAUSE); b.setAttribute('aria-label', v.paused ? 'Play' : 'Pause'); paint(); };
+  v.addEventListener('play', playBtn); v.addEventListener('pause', playBtn); v.addEventListener('ended', playBtn);
+
+  /* ---------- the words and buttons under the picture ---------- */
+  const steps = (n) => `<div class="trx-steps" role="img" aria-label="Step ${n} of 3">${[1, 2, 3].map((i) => `<b class="${i === n ? 'on' : i < n ? 'was' : ''}">${i < n ? '✓' : i}</b>`).join('<i></i>')}</div>`;
+  const panelHTML = () => {
+    const d = s.d;
+    if (s.step === 'hit') return `${steps(1)}<h2>Find the hit</h2>
+      <p>Move to the moment the club meets the ball. Then <b>tap the ball</b> in the picture.</p>
+      ${s.jumped ? '<p class="note">The app listened for the hit and jumped to it. Go a frame either way if it is not quite right.</p>' : s.heard >= 0 ? '<button class="btn" data-tx="hear">Jump To The Sound Of The Hit</button>' : ''}
+      <p class="muted">The arrows beside Play move one frame at a time. Hold one down to keep moving.</p>`;
+    if (s.step === 'land') return `${steps(2)}<h2>Find the landing</h2>
+      <p>The clip has skipped ahead to about where the ball comes down. Move the slider if it lands sooner or later. Then <b>tap where it lands</b>.</p>
+      <p class="muted">If the ball flies out of the picture, tap the spot where it leaves. If you cannot see it land, tap your best guess. Both can be changed afterwards.</p>
+      <button class="btn ghost" data-tx="tohit">Back To The Hit</button>`;
+    const col = look.traceColor || TRACE_DEFAULT, sty = look.traceStyle || 'line', wid = look.traceWidth || 1, n = (d.sync || []).length;
+    return `${steps(3)}<h2>Shape it and watch</h2>
+      <p>${putt ? 'Drag the <b>middle</b> dot onto the path the ball rolled along.' : 'Drag the <b>Top</b> dot to the highest point of the flight. For a putt, drag it onto the path the ball rolled along.'} Any dot can be moved.</p>
+      <button class="btn primary" data-tx="watch">Watch It</button>
+      <div class="card"><div class="prow"><div class="grow">The hit<br><span class="muted">${d.t0.toFixed(2)} seconds into the clip</span></div><button class="stepper" data-tx="t0-" aria-label="The hit, one frame earlier">−</button><button class="stepper" data-tx="t0+" aria-label="The hit, one frame later">+</button></div>
+        <div class="prow"><div class="grow">Time in the air<br><span class="muted">${d.dur.toFixed(1)} seconds</span></div><button class="stepper" data-tx="dur-" aria-label="Less time in the air">−</button><button class="stepper" data-tx="dur+" aria-label="More time in the air">+</button></div></div>
+      ${n ? `<p class="note">You matched the line to the ball at ${n === 1 ? 'one moment' : n + ' moments'}. <button class="btn ghost" data-tx="unsync" style="min-height:32px">Undo The Matching</button></p>`
+    : '<p class="muted">Line ahead of the ball, or behind it? Pause during the flight and drag the ringed dot along the line onto the ball.</p>'}
+      <details class="card pad" data-txfold="look" ${s.fold.look ? 'open' : ''}><summary>Line Color And Style</summary><div class="col" style="margin-top:10px">
+        <div class="opts trc">${Object.entries(TRACE_COLORS).map(([name, hex]) => `<button class="chip" data-txcolor="${name}" aria-pressed="${col === name}"><i style="background:${hex}"></i>${name}</button>`).join('')}</div>
+        <div class="seg">${TRACE_STYLES.map(([id, name]) => `<button data-txstyle="${id}" aria-pressed="${sty === id}">${name}</button>`).join('')}</div>
+        <div class="seg">${TRACE_WIDTHS.map(([w, name]) => `<button data-txwidth="${w}" aria-pressed="${wid === w}">${name}</button>`).join('')}</div>
+        <p class="muted">Every tracer in this video uses the same color and style. Comet leaves a tail that fades behind the ball.</p></div></details>
+      <details class="card pad" data-txfold="dist" ${s.fold.dist || d.yd ? 'open' : ''}><summary>Distance On The Line</summary><div class="col" style="margin-top:10px">
+        <div class="row"><input type="number" inputmode="numeric" min="1" max="999" data-txyd value="${d.yd || ''}" placeholder="How far it went" aria-label="How far the shot went"><div class="seg" style="flex:none"><button data-txunit="yd" aria-pressed="${!d.ft}">Yards</button><button data-txunit="ft" aria-pressed="${!!d.ft}">Feet</button></div></div>
+        <p class="muted">Optional. The number counts up beside the ball as it flies and stops on your distance when it lands. Leave it empty for a plain line.</p></div></details>
+      <button class="btn ghost" data-tx="again">Start Over</button>`;
+  };
+  const marks = () => { // where the hit and the landing sit on the slider
+    const d = s.d, at = (el, t, on) => { el.hidden = !on; if (on) el.style.setProperty('--at', clamp((t - lo) / (hi - lo), 0, 1)); };
+    at($('#trxhit'), d.t0, !!d.a); at($('#trxland'), d.t0 + d.dur, !!d.b && !!d.m);
+  };
+  const refresh = () => { panel.innerHTML = panelHTML(); $('[data-tx=done]').disabled = !(s.d.a && s.d.m && s.d.b); marks(); };
+
+  /* ---------- drawing ---------- */
+  const measure = () => { const w = cv.getBoundingClientRect().width; px = w > 0 ? W / w : 1; }; // picture dots per dot on the screen
+  const pos = (k) => { const q = to(s.d[k]), e = 13 * px; return [clamp(q[0], e, W - e), clamp(q[1], e, H - e)]; }; // a dot dragged out of the picture waits at its edge
+  const live = () => ({ ...s.d, sync: (s.drag && s.drag.sync) || s.d.sync });
+  function dot(k) {
+    const p = pos(k), on = !!(s.drag && s.drag.k === k), r = 9 * px;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.lineWidth = 6 * px; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
+    ctx.lineWidth = 3 * px; ctx.strokeStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.stroke();
+    ctx.fillStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.beginPath(); ctx.arc(p[0], p[1], 2.5 * px, 0, 7); ctx.fill();
+    if (!s.drag) { // its name, out of the way of the line
+      const name = k === 'm' && putt ? 'Middle' : NAMES[k];
+      ctx.font = `700 ${13 * px}px system-ui,sans-serif`; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(name).width, left = p[0] + r + 6 * px + w > W - 4 * px, x = left ? p[0] - r - 6 * px - w : p[0] + r + 6 * px;
+      ctx.lineWidth = 4 * px; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(name, x, p[1]); ctx.fillStyle = '#FFFFFF'; ctx.fillText(name, x, p[1]);
+    }
+    ctx.restore();
+  }
+  /** A magnified view of the spot under the dot, drawn where the finger does not cover it. */
+  function loupe(p, sh) {
+    const r = 58 * px, z = 3.2, gap = 4 * px;
+    let x = p[0], y = p[1] - r * 1.8;
+    if (y - r < gap) { y = p[1]; x = p[0] + (p[0] < W / 2 ? 1 : -1) * r * 2.2; } // no room above: beside it
+    x = clamp(x, r + gap, W - r - gap); y = clamp(y, r + gap, H - r - gap);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
+    ctx.fillStyle = '#0E1512'; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    ctx.translate(x, y); ctx.scale(z, z); ctx.translate(-p[0], -p[1]);
+    if (v.videoWidth) { const k = (o.contain ? Math.min : Math.max)(W / v.videoWidth, H / v.videoHeight); try { ctx.drawImage(v, (W - v.videoWidth * k) / 2, (H - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k); } catch (e) { /* the picture is not ready */ } }
+    if (sh) { const A = to(sh.a), C = to(sh.c), B = to(sh.b); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(C[0], C[1], B[0], B[1]); ctx.lineWidth = 1.2 * px; ctx.strokeStyle = 'rgba(253,200,47,.95)'; ctx.stroke(); }
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = 5 * px; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke(); ctx.lineWidth = 2.5 * px; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+    ctx.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * 5 * px, y + dy * 5 * px); ctx.lineTo(x + dx * 16 * px, y + dy * 16 * px); } // cross hairs, open in the middle so the ball stays visible
+    ctx.lineWidth = 3.5 * px; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke(); ctx.lineWidth = 1.5 * px; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+    ctx.restore();
+  }
+  function paint() {
+    if (dead) return;
+    ctx.clearRect(0, 0, W, H);
+    const d = s.d, t = cur(), sh = d.a && d.m && d.b ? shapeOf(live(), map.upright) : null;
+    head = null;
+    if (sh && !v.paused) drawTrace(ctx, W, H, live(), t, map, look, sh); // playing: exactly what the video will show
+    else if (sh) {
+      const A = to(sh.a), C = to(sh.c), B = to(sh.b), flying = t > d.t0 + 0.004 && t < d.t0 + d.dur - 0.004;
+      // the whole path as a dotted line, then the line itself: all of it, or as far as the ball has got at this moment
+      ctx.save(); ctx.setLineDash([7 * px, 7 * px]); ctx.lineWidth = 2 * px; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 3 * px;
+      ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(C[0], C[1], B[0], B[1]); ctx.stroke(); ctx.restore();
+      const got = drawTrace(ctx, W, H, live(), flying ? t : Infinity, map, look, sh);
+      if (flying && got && s.step === 'tune') { // the ball at this moment, ringed because it can be dragged onto the real one
+        head = got.head; headAt = got.t;
+        ctx.save(); ctx.beginPath(); ctx.arc(head[0], head[1], 13 * px, 0, 7); ctx.lineWidth = 5 * px; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke(); ctx.lineWidth = 2.5 * px; ctx.strokeStyle = s.drag && s.drag.k === 'head' ? '#FDC82F' : '#FFFFFF'; ctx.stroke(); ctx.restore();
+      }
+      if (!(s.drag && s.drag.k === 'head')) ['a', 'b', 'm'].forEach(dot);
+    } else {
+      if (d.a && d.b) { const A = to(d.a), B = to(d.b); ctx.save(); ctx.setLineDash([7 * px, 7 * px]); ctx.lineWidth = 2 * px; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.restore(); }
+      if (d.a) dot('a');
+      if (d.b) dot('b');
+    }
+    if (s.drag && s.drag.loupe && (s.drag.k !== 'head' || head)) loupe(s.drag.k === 'head' ? head : to(d[s.drag.k]), sh);
+  }
+
+  /* ---------- fingers on the picture ---------- */
+  const point = (ev) => { const b = cv.getBoundingClientRect(); return [((ev.clientX - b.left) / b.width) * W, ((ev.clientY - b.top) / b.height) * H]; };
+  // The place on the line nearest the finger, found by sliding along the line from where the dot is. A shot filmed from
+  // straight behind goes up and comes down almost the same path, and the dot must not hop from one side to the other.
+  const slide = (p, sh, at) => {
+    const A = to(sh.a), C = to(sh.c), B = to(sh.b), off = (t) => { const q = bez(A, C, B, t); return (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; };
+    for (let st = 0.02; st > 1e-4; st /= 2) { while (at + st <= 0.99 && off(at + st) < off(at)) at += st; while (at - st >= 0.01 && off(at - st) < off(at)) at -= st; }
+    return at;
+  };
+  const move = (p) => {
+    const g = s.drag, d = s.d; if (!g) return;
+    if (g.k === 'head') { g.at = slide([p[0] + g.dx, p[1] + g.dy], shapeOf(d), g.at); g.sync = withSync(d.sync, cur() - d.t0, g.at); }
+    else d[g.k] = from([p[0] + g.dx, p[1] + g.dy], g.k === 'm');
+    paint();
+  };
+  cv.addEventListener('pointerdown', (ev) => {
+    if (ev.button > 0 || s.drag) return;
+    ev.preventDefault(); measure(); if (!v.paused) v.pause();
+    const p = point(ev), d = s.d, reach = 36 * px, grab = (k) => { const q = to(d[k]); return { k, dx: q[0] - p[0], dy: q[1] - p[1], loupe: true }; };
+    let g = null;
+    if (s.step === 'tune') {
+      const k = ['m', 'b', 'a'].filter((n) => far(pos(n), p) < reach).sort((x, y) => far(pos(x), p) - far(pos(y), p))[0];
+      if (head && far(head, p) < reach && (!k || far(head, p) < far(pos(k), p))) g = { k: 'head', at: clamp(headAt, 0.01, 0.99), dx: head[0] - p[0], dy: head[1] - p[1], loupe: true };
+      else if (k) g = grab(k);
+    } else if (s.step === 'hit') { d.a = from(p); d.t0 = cur(); g = { k: 'a', dx: 0, dy: 0, loupe: true, placing: true }; }
+    else if (d.a && far(pos('a'), p) < reach) g = grab('a'); // on the landing step the ball's dot can still be put right
+    else { d.b = from(p); g = { k: 'b', dx: 0, dy: 0, loupe: true, placing: true }; }
+    if (!g) return;
+    s.drag = g; try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* the pointer has already gone */ }
+    move(p);
+  });
+  cv.addEventListener('pointermove', (ev) => { if (s.drag) move(point(ev)); });
+  const drop = () => {
+    const g = s.drag, d = s.d; if (!g) return;
+    s.drag = null; s.dirty = true; s.touched = true;
+    if (g.k === 'head') { if (g.sync) d.sync = g.sync; }
+    else if (g.placing && g.k === 'a') { s.step = 'land'; s.jumped = false; seek(Math.min(hi, d.t0 + guess)); } // on to the landing, starting from about where it comes down
+    else if (g.placing && g.k === 'b') {
+      const air = cur() - d.t0; d.dur = Math.round((air > 0.25 ? air : Math.max(0.3, Math.min(guess, hi - d.t0))) * 100) / 100;
+      d.m = topFor(d.a, d.b, putt, (c.w || W) / (c.vh || H)); s.step = 'tune';
+    }
+    refresh(); paint();
+  };
+  cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
+
+  /* ---------- buttons ---------- */
+  const nudge = { 't0-': -1, 't0+': 1, 'dur-': -1, 'dur+': 1 };
+  const act = {
+    cancel: () => o.onCancel(s.dirty && !!s.d.a),
+    done: () => { if (s.d.a && s.d.m && s.d.b) o.onDone(tidy(s.d)); },
+    play: () => { s.touched = true; if (v.paused) play(); else v.pause(); },
+    slow: () => { s.slow = !s.slow; v.playbackRate = s.slow ? 0.25 : 1; $('[data-tx=slow]').setAttribute('aria-pressed', s.slow); },
+    hear: () => { s.touched = true; s.jumped = true; seek(s.heard); refresh(); },
+    tohit: () => { s.step = 'hit'; delete s.d.b; delete s.d.m; s.jumped = false; seek(s.d.t0); refresh(); },
+    again: () => { s.d = { t0: 0, dur: 0, sync: [], yd: s.d.yd, ft: s.d.ft }; s.step = 'hit'; s.dirty = true; s.jumped = false; if (s.heard >= lo && s.heard <= hi) { seek(s.heard); s.jumped = true; } refresh(); paint(); },
+    watch: () => { play(Math.max(lo, s.d.t0 - 0.8), Math.min(hi, s.d.t0 + s.d.dur + 1.2)); },
+    unsync: () => { s.d.sync = []; s.dirty = true; refresh(); paint(); },
+  };
+  root.addEventListener('click', (ev) => {
+    const el = ev.target.closest('button'); if (!el || el.disabled || !root.contains(el)) return;
+    const d = el.dataset, t = s.d;
+    if (d.tx === 'back' || d.tx === 'fwd') { if (Date.now() - held > 600) step(d.tx === 'back' ? -1 : 1); return; } // a finger already stepped on the way down; this is for keyboards
+    if (d.tx in nudge) {
+      if (!v.paused) v.pause();
+      if (d.tx[0] === 't') { const land = t.t0 + t.dur; t.t0 = clamp(Math.round((t.t0 + nudge[d.tx] * frame) * 1000) / 1000, lo, Math.min(hi, land - 0.2)); t.dur = Math.round((land - t.t0) * 100) / 100; seek(t.t0); } // the landing stays where it was marked
+      else { t.dur = clamp(Math.round((t.dur + nudge[d.tx] * 0.1) * 100) / 100, 0.2, 20); seek(Math.min(hi, t.t0 + t.dur)); }
+      s.dirty = true; refresh(); return;
+    }
+    if (d.tx && act[d.tx]) return act[d.tx]();
+    if (d.txcolor) { look.traceColor = d.txcolor; o.onLook({ traceColor: d.txcolor }); }
+    else if (d.txstyle) { look.traceStyle = d.txstyle; o.onLook({ traceStyle: d.txstyle }); }
+    else if (d.txwidth) { look.traceWidth = +d.txwidth; o.onLook({ traceWidth: +d.txwidth }); }
+    else if (d.txunit) { t.ft = d.txunit === 'ft'; s.dirty = true; }
+    else return;
+    s.fold.look = true; refresh(); paint();
+  });
+  // the frame arrows step once when pressed and keep stepping while held
+  let held = 0, rep = 0;
+  const release = () => { clearTimeout(rep); clearInterval(rep); rep = 0; };
+  for (const name of ['back', 'fwd']) {
+    const b = $(`[data-tx=${name}]`), dir = name === 'back' ? -1 : 1;
+    b.addEventListener('pointerdown', (ev) => { if (ev.button > 0) return; held = Date.now(); release(); step(dir); rep = setTimeout(() => { rep = setInterval(() => step(dir), 110); }, 380); });
+    for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, release);
+  }
+  scrub.addEventListener('pointerdown', () => { scrubbing = true; });
+  for (const n of ['pointerup', 'pointercancel', 'change']) scrub.addEventListener(n, () => { scrubbing = false; });
+  scrub.addEventListener('input', () => { s.touched = true; if (!v.paused) v.pause(); seek(+scrub.value); });
+  root.addEventListener('input', (ev) => { if ('txyd' in ev.target.dataset) { const n = parseInt(ev.target.value, 10); s.d.yd = n > 0 ? Math.min(999, n) : 0; s.dirty = true; s.fold.dist = true; paint(); } });
+  root.addEventListener('toggle', (ev) => { const id = ev.target.dataset && ev.target.dataset.txfold; if (id) s.fold[id] = ev.target.open; }, true);
+  const keys = (ev) => {
+    if (dead || !root.isConnected || (ev.target.matches && ev.target.matches('input,textarea,select'))) return;
+    if (ev.key === 'ArrowLeft') step(-1); else if (ev.key === 'ArrowRight') step(1); else if (ev.key === ' ' && !(ev.target.matches && ev.target.matches('button'))) act.play(); else return;
+    ev.preventDefault();
+  };
+  document.addEventListener('keydown', keys);
+  window.addEventListener('resize', measure);
+
+  // the hit, found by its sound: a new tracer starts there unless the user has already moved off
+  if (s.heard === undefined && o.heard) o.heard.then((sec) => { if (dead) return; s.heard = sec >= lo && sec <= hi ? sec : -1; if (s.heard >= 0 && s.step === 'hit' && !s.touched) { s.jumped = true; seek(s.heard); } refresh(); }).catch(() => { s.heard = -1; });
+
+  measure(); refresh(); showTime(); paint();
+  return () => { dead = true; release(); s.time = cur(); s.drag = null; document.removeEventListener('keydown', keys); window.removeEventListener('resize', measure); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ } };
+}

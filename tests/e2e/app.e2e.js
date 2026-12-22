@@ -50,7 +50,7 @@ try {
   await page.fill('[data-helpq]', 'zoom'); assert.match(await page.textContent('#helplist'), /How do I zoom\?/, 'search finds an answer'); assert.equal(await page.evaluate(() => document.activeElement.dataset.helpq != null), true, 'and the box keeps the keyboard');
   await page.fill('[data-helpq]', 'qqqq'); assert.match(await page.textContent('#helplist'), /Nothing matches/);
   await page.fill('[data-helpq]', 'tracer'); await page.click('#helplist [data-go="settings/help/tracer"]'); await page.waitForSelector('ol.steps');
-  assert.equal(await page.locator('ol.steps li').count(), 6, 'the tracer guide is six steps'); assert.match(await page.textContent('#app'), /Tap Draw The Tracer.*Tips.*Does the app find the ball by itself\?/s);
+  assert.equal(await page.locator('ol.steps li').count(), 6, 'the tracer guide is six steps'); assert.match(await page.textContent('#app'), /Tap the ball at the hit.*Tap where it lands.*Drag the Top.*Tips.*The line runs ahead of the ball.*Does the app find the ball by itself\?/s);
   await shot('01d-help-tracer'); await noSideScroll('tracer guide');
   await page.click('.srow >> nth=0'); await title('Scores, Games And Handicaps'); // Next goes to the following guide
   await page.click('[data-go="settings/help"]');
@@ -220,16 +220,15 @@ try {
   // music can be set part by part, and the song can be switched in the studio
   await page.click('[data-mlev="2"]'); assert.equal(await page.getAttribute('[data-mlev="2"]', 'aria-pressed'), 'true', 'this part is set to loud');
   await page.click('[data-track=turn]'); assert.equal(await page.getAttribute('[data-track=turn]', 'aria-pressed'), 'true', 'song switched in the studio');
-  // ball tracer: draw a wobbly line over a shot, and it is kept as one smooth arc
-  for (let i = 0; i < await page.locator('[data-sel]').count(); i++) { await page.click(`[data-sel="${i}"]`); await wait(250); if (await page.locator('[data-act=trace-draw]').count()) break; } // the first part that is a golf shot
-  await page.click('[data-act=trace-draw]'); await page.waitForSelector('#cv.draw'); await wait(900); // the picture scrolls into view first
-  const cvb = await page.locator('#cv').boundingBox(), at = (fx, fy) => [cvb.x + cvb.width * fx, cvb.y + cvb.height * fy];
-  await page.mouse.move(...at(0.3, 0.8)); await page.mouse.down();
-  for (let i = 1; i <= 20; i++) { const t = i / 20; await page.mouse.move(...at(0.3 + 0.4 * t + (i % 2 ? 0.012 : -0.012), 0.8 - 1.2 * t * (1 - t) - 0.3 * t)); }
-  await page.mouse.up(); await wait(300);
+  // shot tracer: three taps in its own screen put a line on a shot, and the video is then built with it
+  for (let i = 0; i < await page.locator('[data-sel]').count(); i++) { await page.click(`[data-sel="${i}"]`); await wait(250); if (await page.locator('[data-act=trace-edit]').count()) break; } // the first part that is a golf shot
+  await page.click('[data-act=trace-edit]'); await page.waitForSelector('#trxcv'); await page.waitForFunction(() => document.getElementById('trxv').readyState >= 2, null, { timeout: 15000 }); await wait(500);
+  const tapPic = async (fx, fy) => { const b = await page.locator('#trxcv').boundingBox(); await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy); await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(450); };
+  await tapPic(0.3, 0.8); assert.match(await page.textContent('#trxpanel'), /Find the landing/); await tapPic(0.7, 0.5); assert.match(await page.textContent('#trxpanel'), /Shape it and watch/);
+  await shot('11c-tracer'); await noSideScroll('tracer'); await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(300);
   const tr = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')), r = s.rounds.find((x) => x.id === s.current) || s.rounds[0]; return { tr: r.clips.map((c) => c.tr).filter(Boolean), on: r.look.tracer }; });
-  assert.equal(tr.tr.length, 1, 'the drawn line is saved on the clip'); assert.equal(tr.tr[0].q.length, 6, 'as one smooth arc: a start, a bend and an end'); assert.ok(tr.on, 'and tracers are turned on');
-  assert.match(await page.textContent('body'), /Time in the air/, 'the tracer card now offers its timing'); await shot('11c-studio-tracer');
+  assert.equal(tr.tr.length, 1, 'the tracer is saved on the clip'); assert.ok(tr.tr[0].a && tr.tr[0].m && tr.tr[0].b && tr.tr[0].dur > 0.25, 'as three marks and a time in the air'); assert.ok(tr.on, 'and tracers are turned on');
+  assert.match(await page.textContent('body'), /Change The Tracer/, 'the shot now offers to change its tracer'); await shot('11c-studio-tracer');
   await page.click('[data-size="720"]');
   await page.click('[data-act=export]');
   await page.waitForSelector('.modal.dark', { timeout: 5000 }); await shot('11b-building');

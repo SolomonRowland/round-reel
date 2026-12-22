@@ -2,6 +2,13 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [44, 'December 22, 2026', [
+    'New Shot Tracer. Three taps make the line: the ball, where it lands, and the top of the flight. It opens on its own full screen from the top of the Studio.',
+    'The app listens for the sound of the hit and jumps to it. Arrows move one frame at a time, and a magnifier shows what is under your finger.',
+    'The line moves the way a real ball does when it is filmed from behind: fast off the club, hanging at the top, and down on time. If it runs ahead of the ball, drag its dot onto the ball once.',
+    'Three line styles (Classic, Comet and Neon), three widths, and a distance that counts up beside the ball.',
+    'The line now also shows on the replay behind the hole scorecard. Tracers you drew before are kept.',
+  ]],
   [43, 'December 22, 2026', [
     'The camera starts on the standard 1× lens every time, and the wider 0.5 lens can no longer be used.',
     'Zoom while you film: tap 2×, 3× or 5× on the picture, or spread two fingers, before a clip or while it records.',
@@ -61,26 +68,32 @@ export const HELP = [
     ],
   },
   {
-    id: 'tracer', title: 'Shot Tracer Guide', blurb: 'Draw the ball\u2019s flight on any shot, step by step',
+    id: 'tracer', title: 'Shot Tracer Guide', blurb: 'Put a line on the ball\u2019s flight with three taps',
     steps: [
-      ['Open the shot', 'Open the round on the Studio tab and tap the shot in the timeline.'],
-      ['Find the hit', 'Play the clip and pause it on the moment the club meets the ball.'],
-      ['Tap Draw The Tracer', 'It is in the Ball Tracer box. The picture gets an outline to show it is ready for your finger.'],
-      ['Trace the flight', 'Put your finger on the ball and drag along its path to where it lands, in one go. It does not have to be neat. The app turns it into a smooth arc.'],
-      ['Watch it', 'Play the clip. The line starts on the moment you paused on and flies along your path.'],
-      ['Fine tune', 'Move Time In The Air until the line lands when the ball does. Pick a color. Draw It Again starts over, and Remove takes the tracer off.'],
+      ['Open the shot', 'Open the round on the Studio tab and tap the shot in the timeline. In the Shot Tracer box, tap Add A Tracer. The tracer opens on its own screen.'],
+      ['Tap the ball at the hit', 'The app listens for the sound of the hit and jumps to it. If it is a little off, use the arrows beside Play to move one frame at a time. Then tap the ball. Keep your finger down to see a magnifier, and slide to place the dot exactly.'],
+      ['Tap where it lands', 'The clip skips ahead to about where the ball comes down. Move the slider to the moment it lands, then tap that spot. If the ball leaves the picture, tap where it leaves.'],
+      ['Drag the Top', 'The line appears. Drag the dot named Top to the highest point of the flight. Any of the three dots can be moved, and the line always passes through all three.'],
+      ['Watch it', 'Tap Watch It. The line leaves fast, hangs at the top and comes down the way a ball does when it is filmed from behind. Slow plays it at quarter speed.'],
+      ['Fine tune, then Done', 'The \u2212 and + beside The Hit move the start one frame. Time In The Air moves the landing. Done saves the tracer and takes you back to the Studio.'],
     ],
     tips: [
       'Film from behind the player, looking down the line of the shot, and keep the phone still. Leaning it on the bag or the cart works well.',
       'Leave sky above the player so the ball has room to climb.',
       'Do not zoom or move the phone while the ball is in the air. The line is drawn on the picture, so it would drift off the ball.',
-      'One color is used for every tracer in a video. White or yellow stands out against trees, and black or red against a bright sky.',
+      'White or yellow stands out against trees, and black or red against a bright sky. Comet leaves a tail that fades, and Neon glows.',
+      'After the first tracer, Trace The Next Shot in the Studio takes you straight to the next shot without one.',
     ],
     qa: [
+      ['The line runs ahead of the ball, or behind it', ['Pause the clip while the ball is in the air. The ball on the line has a ring around it. Drag that ring along the line until it sits on the real ball, and the pace around that moment is corrected.', 'You can do this at more than one moment. Undo The Matching takes it all back.', 'It happens most when the phone was a long way behind the player. The app works out the pace from the shape of your line, and cannot tell how far back the phone was.']],
+      ['How do I show the distance?', ['Open Distance On The Line and type how far the shot went, in yards or feet. The number counts up beside the ball as it flies and stops on your distance when it lands.']],
+      ['How do I change the color or the style?', ['Open Line Color And Style in the tracer, or the layout. There are eight colors, three styles and three widths. Every tracer in a video uses the same ones, so the video looks like one piece.']],
       ['The tracer is missing from my video', ['Tracers have to be on for that video. Open a traced shot in the Studio. If it says tracers are turned off, tap Turn Tracers On, then build the video again.']],
-      ['Does the app find the ball by itself?', ['No. You draw the path with one drag, which takes a few seconds, and the line ends exactly where you want it.']],
-      ['Can I trace a chip or a putt?', ['Yes. Drag from the ball to where it stops and set a short Time In The Air.']],
-      ['Can I change a tracer later?', ['Yes, until you delete the round. Open the shot in the Studio, change it, and build the video again.']],
+      ['Does the app find the ball by itself?', ['It finds the moment of the hit by its sound. You show it where the ball went with three taps, which takes a few seconds, and the line ends exactly where you want it.', 'Following a small white ball against trees or cloud is unreliable, and putting a wrong line right takes longer than three taps.']],
+      ['Can I trace a chip or a putt?', ['Yes. For a chip, do the same three taps. For a putt, tap the ball and where it stops, then drag the middle dot onto the path the ball rolled along. The line then rolls out and slows down like a putt.']],
+      ['What if the ball flies out of the picture?', ['Tap the landing where the ball leaves the picture, at the moment it leaves. The line runs to the edge and no landing mark is drawn. A dot can also be dragged past the edge of the picture.']],
+      ['Can I change a tracer later?', ['Yes, until you delete the round. Open the shot in the Studio, tap Change The Tracer, and build the video again. Remove takes the line off and leaves the clip alone.']],
+      ['I drew tracers before this version. Are they gone?', ['No. They are kept, with the same line. Open one with Change The Tracer to adjust it with the new dots.']],
     ],
   },
   {
