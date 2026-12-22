@@ -13,7 +13,7 @@ import { searchCourses, getCourse, applyCourse } from './courses.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 36; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 37; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -204,7 +204,7 @@ function login() {
   const A = (ui.auth = ui.auth || { mode: 'up', name: '', email: '', pw: '', msg: '' }), up = A.mode === 'up';
   const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
   return `<div class="login">
-  <div class="login-logo"><svg viewBox="0 0 512 512" width="112" height="112" role="img" aria-label="Round Reel"><rect width="512" height="512" rx="112" fill="#17694A"/><circle cx="256" cy="256" r="150" fill="none" stroke="#fff" stroke-width="34"/><rect x="226" y="150" width="20" height="200" fill="#fff"/><path d="M246 150l110 46-110 46z" fill="#F2C230"/></svg>
+  <div class="login-logo"><img src="icons/icon-512.png" width="112" height="112" alt="Round Reel">
     <span class="mark big">ROUND<b>REEL</b></span><span class="muted">Film the round. The video builds itself.</span></div>
   <p class="lead">${up ? 'Create your account to start filming.' : 'Welcome back. Sign in to keep going.'}</p>
   ${cloudOn() ? '' : '<p class="note">This is a preview of the sign in page. Accounts are not switched on yet, so nothing is sent.</p>'}
