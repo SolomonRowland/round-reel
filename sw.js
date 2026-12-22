@@ -1,6 +1,6 @@
 // Keeps the app opening on the course with no signal. The network is tried first so updates show
 // up right away; the saved copy is the fallback.
-const CACHE = 'round-reel-shell-v38';
+const CACHE = 'round-reel-shell-v39';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/engine.js', 'js/graphics.js', 'js/store.js', 'js/capture.js', 'js/export.js', 'js/music.js', 'js/courses.js', 'js/account.js', 'js/config.js', 'assets/hole.jpg',
   'vendor/mediabunny.min.mjs', 'vendor/mediabunny-aac-encoder.min.mjs', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
