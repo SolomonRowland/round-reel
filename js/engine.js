@@ -137,7 +137,13 @@ export function strokesGiven(r, id) {
   return Math.round(r.holes === 9 ? d / 2 : d);
 }
 /** The hole's handicap from the scorecard, 1 for the hardest. Until one is entered the holes are taken in order. */
-export const strokeIndex = (r, h) => (r.si && r.si[h]) || h + 1;
+export function strokeIndex(r, h) {
+  const raw = (i) => (r.si && r.si[i]) || i + 1;
+  if (r.holes !== 9) return raw(h);
+  // nine holes of an 18 hole card carry numbers like 1, 3, 5, so they are ranked 1 to 9 among themselves
+  let rank = 1; for (let i = 0; i < 9; i++) if (raw(i) < raw(h) || (raw(i) === raw(h) && i < h)) rank++;
+  return rank;
+}
 export function strokesOnHole(r, id, h) {
   if (hcpMode(r) !== 'holes') return 0;
   const n = strokesGiven(r, id);
