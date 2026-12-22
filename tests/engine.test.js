@@ -120,3 +120,41 @@ test('an empty team is left off the board', () => {
   assert.equal(E.sides(r).length, 1);
   assert.equal(E.fullModel(r, 0).head, 'HOLE 1 COMPLETE');
 });
+
+test('alternate shot is one score per team', () => {
+  const r = round('altshot', true, [[4, 0, 5, 0]]);
+  assert.equal(E.teamEntry(r), true);
+  assert.deepEqual(E.units(r).map((u) => u.id), ['T0', 'T1']);
+  assert.equal(E.calc(r, 1).S[1].toPar, 1);
+});
+
+test('modified stableford can go negative', () => {
+  const r = round('modified', false, [[3, 6, 4, 5]]);
+  assert.deepEqual(E.calc(r, 1).S.map((s) => s.pts), [2, -3, 0, -1]);
+});
+
+test('custom: every ball counts, strokes to par', () => {
+  const r = round('custom', true, [[4, 5, 3, 4]]);
+  r.custom = { name: 'Aggregate', score: 'par', count: 'total', carry: true, points: {} };
+  const { S } = E.calc(r, 1);
+  assert.equal(E.formatName(r), 'Aggregate');
+  assert.deepEqual(S.map((s) => s.strokes), [9, 7]);
+  assert.deepEqual(S.map((s) => s.toPar), [1, -1]);
+});
+
+test('custom: points with your own table, most points takes the hole', () => {
+  const r = round('custom', false, [[3, 4, 5, 4]]);
+  r.custom = { name: 'Birdie hunt', score: 'points', count: 'best', points: { albatross: 10, eagle: 6, birdie: 3, par: 1, bogey: 0, double: -1 } };
+  const { S } = E.calc(r, 1);
+  assert.deepEqual(S.map((s) => s.pts), [3, 1, 0, 1]);
+  assert.equal(E.fullModel(r, 0).head, 'SOLOMON TAKES THE HOLE');
+  assert.equal(E.display(r, S, S[0]), '3 PTS');
+});
+
+test('custom: skins without carry lose a tied hole', () => {
+  const r = round('custom', false, [[4, 4, 5, 5], [3, 4, 4, 4]]);
+  r.custom = { name: 'No carry', score: 'skins', count: 'best', carry: false, points: {} };
+  assert.equal(E.calc(r, 2).S[0].skins, 1);
+  r.custom.carry = true;
+  assert.equal(E.calc(r, 2).S[0].skins, 2);
+});

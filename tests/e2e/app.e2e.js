@@ -29,9 +29,13 @@ try {
 
   await page.goto(URL); await shot('01-home'); await noSideScroll('home');
   await page.click('[data-act=create]');
-  await page.fill('[data-player-name="0"]', 'Solo'); await page.fill('[data-player-name="1"]', 'Riley');
+  assert.equal(await page.inputValue('[data-player-name="0"]'), '', 'name fields start empty');
+  await page.fill('[data-player-name="0"]', 'Solo'); // player 2 is left empty and should become Player 2
   await page.click('[data-act=add-player]'); await page.click('[data-teams="1"]');
   await shot('02-players'); await noSideScroll('players');
+  await page.click('[data-format=custom]'); await page.fill('[data-custom-name]', 'Birdie hunt');
+  await page.click('[data-cscore=points]'); await page.click('[data-cpoint=birdie][data-d="1"]'); await page.click('[data-ccount=total]');
+  await shot('02b-custom'); await noSideScroll('custom');
   await page.click('[data-teams="0"]'); await page.click('[data-holes="9"]');
   await page.click('[data-go=look]');
   for (const s of ['Ticker', 'Classic', 'Minimal', 'Broadcast']) { await page.click(`[data-look-style=${s}]`); await wait(150); await shot('03-look-' + s); }
@@ -53,6 +57,7 @@ try {
     await page.click('[data-act=hole-done]'); await wait(1300); await shot('09-film-recap-' + (hole + 1));
     if (hole === 0) { await page.click('[data-act=next]'); await page.waitForSelector('#rec'); }
   }
+  assert.ok((await page.evaluate(() => localStorage.getItem('round-reel-v1'))).includes('"Player 2"'), 'empty name falls back to its hint');
   await page.click('[data-go=studio]'); await wait(300);
   await page.setViewportSize({ width: 1280, height: 800 }); await wait(200); await shot('10-studio'); await noSideScroll('studio');
   await page.click('[data-sel="1"]'); await wait(500); await shot('11-studio-clip');
