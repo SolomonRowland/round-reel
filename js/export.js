@@ -5,7 +5,7 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { timeline, boardModel, fullModel, introModel, finalCardModel, RECAP_GROW_SECONDS, INTRO_SECONDS } from './engine.js';
+import { timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS } from './engine.js';
 import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts } from './graphics.js';
 
 /** Read a clip's real size, length and frame rate. */
@@ -144,10 +144,13 @@ export async function exportRound(r, look, opts) {
 
   for (const it of items) {
     level(it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k, it.k !== 'clip' || !!it.card);
-    if (it.k === 'final' || it.card === 'final') fadeAt = t + it.len - 1.8;
+    if (it.k === 'winner' || it.card === 'final') fadeAt = t + it.len - 1.8;
     if (it.k === 'intro') {
       say(t / total, 'Opening card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, introModel(r, look), look, opts.photos));
+    } else if (it.k === 'winner') {
+      say(t / total, 'Winner card');
+      await drawn(it.len, 10, () => drawCard(ctx, W, H, finalModel(r), look, opts.photos));
     } else if (it.k === 'final') {
       say(t / total, 'Final card');
       // the closing scorecard grows in over a plain background in the board colour
@@ -188,10 +191,12 @@ export async function exportRound(r, look, opts) {
       if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
       const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who);
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
-      const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null;
+      const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
       const overlay = (ts) => {
         if (im && ts < INTRO_SECONDS) drawCard(ctx, W, H, im, look, opts.photos, Math.min(1, (INTRO_SECONDS - ts) / 0.6));
-        if (fm2) drawFull(ctx, W, H, fm2, look, opts.photos, ts / RECAP_GROW_SECONDS, null);
+        // the full scorecard first, then the winner card fades in for the last few seconds
+        if (fm2 && ts < winAt + 0.5) drawFull(ctx, W, H, fm2, look, opts.photos, ts / RECAP_GROW_SECONDS, null);
+        if (wm && ts >= winAt) drawCard(ctx, W, H, wm, look, opts.photos, Math.min(1, (ts - winAt) / 0.5));
       };
       const vjob = (async () => {
         const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), put = zoomed(painter(vt), it.z || 1);
@@ -224,7 +229,7 @@ export async function exportRound(r, look, opts) {
       const [len] = await Promise.all([vjob, ajob]);
       t = base + len; await silence(aEnd, Math.max(0, t - aEnd)); input.dispose();
       // a short closing video holds on its last picture so the scorecard stays up long enough to read
-      if (fm2 && len < it.len - 0.05) await drawn(it.len - len, 30, () => { ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm2, look, opts.photos, 1, null); });
+      if (fm2 && len < it.len - 0.05) await drawn(it.len - len, 30, (time) => { ctx.drawImage(back, 0, 0); overlay(len + time); });
     }
   }
   say(1, 'Finishing the file');

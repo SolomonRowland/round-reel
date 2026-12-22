@@ -70,7 +70,8 @@ export const DEFAULT_LOOK = {
 export const INTRO_SECONDS = 4;
 export const RECAP_SECONDS = 4.5;
 export const RECAP_GROW_SECONDS = 1;
-export const FINAL_SECONDS = 6;
+export const FINAL_SECONDS = 6; // the full closing scorecard
+export const WINNER_SECONDS = 4; // then the winner card that ends the video
 
 export const fmtPar = (n) => (n === 0 ? 'E' : n > 0 ? '+' + n : '\u2212' + Math.abs(n));
 export const formatName = (r) => rules(r).name;
@@ -364,8 +365,8 @@ export function timeline(r, look) {
   if (r.done) {
     // The closing scorecard plays over a plain colour, or over the closing video when one was filmed and the look asks for it.
     const i = r.clips.findIndex((c) => c.end), c = r.clips[i];
-    if (look.finalBg === 'clip' && c) out.push({ k: 'clip', x: true, card: 'final', group: 'Close', h: c.h, i, id: c.id, shot: 0, who: '', label: 'Final', z: c.z || 1, a: c.a, b: c.b, len: Math.max(FINAL_SECONDS, c.b - c.a) });
-    else out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS });
+    if (look.finalBg === 'clip' && c) out.push({ k: 'clip', x: true, card: 'final', group: 'Close', h: c.h, i, id: c.id, shot: 0, who: '', label: 'Final', z: c.z || 1, a: c.a, b: c.b, len: Math.max(FINAL_SECONDS + WINNER_SECONDS, c.b - c.a) });
+    else out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS }, { k: 'winner', group: 'Close', label: 'Winner', len: WINNER_SECONDS });
   }
   return out;
 }

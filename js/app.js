@@ -2,7 +2,7 @@
 
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
-  boardModel, fullModel, introModel, finalCardModel, timeline, commitHole, setScore, scoreWord, fmtPar,
+  boardModel, fullModel, introModel, finalModel, finalCardModel, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady } from './graphics.js';
@@ -11,7 +11,7 @@ import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 28; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 29; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -230,7 +230,7 @@ function lookScreen() {
   const k = r.look;
   return `${head('Video Layout', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
-  <div class="seg">${[['intro', 'Opening'], ['play', 'Play'], ['recap', 'Hole End'], ['final', 'Final']].map(([id, n]) => `<button data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
+  <div class="seg">${[['intro', 'Opening'], ['play', 'Play'], ['recap', 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:14px;padding:0 2px" data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
   <div class="col"><h2>Video Orientation</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Landscape 16:9</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Portrait 9:16</button></div><p class="muted">${k.shape === 'tall' ? 'Portrait is the vertical shape used by Reels, TikTok and Shorts.' : 'Landscape is the horizontal shape used by YouTube and TVs.'}</p></div>
   <div class="col"><h2>Scoreboard style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
@@ -239,7 +239,7 @@ function lookScreen() {
   <div class="col"><h2>Opening Card</h2><div class="seg"><button data-intro-bg="card" aria-pressed="${k.introBg !== 'clip'}">Plain Card</button><button data-intro-bg="clip" aria-pressed="${k.introBg === 'clip'}">Over Your Intro Video</button></div>
     <p class="muted">${k.introBg === 'clip' ? 'The opening card plays over the start of the intro you film before hole 1, then fades away. If you do not film an intro, the plain card is used.' : 'The opening card plays on a plain background in the board color.'}</p></div>
   <div class="col"><h2>Final Scorecard</h2><div class="seg"><button data-final-bg="color" aria-pressed="${k.finalBg !== 'clip'}">Plain Color</button><button data-final-bg="clip" aria-pressed="${k.finalBg === 'clip'}">Over A Closing Video</button></div>
-    <p class="muted">${k.finalBg === 'clip' ? 'When the round is finished you can film a closing video, such as a view of the course, and the final scorecard plays over it. If you do not film one, the plain color is used.' : 'The final scorecard plays on a plain background in the board color.'}</p></div>
+    <p class="muted">${k.finalBg === 'clip' ? 'When the round is finished you can film a closing video, such as a view of the course, and the final scorecard and winner card play over it. If you do not film one, the plain color is used.' : 'The full scorecard plays first, then the winner card ends the video. Both are on a plain background in the board color.'}</p></div>
   <div class="col"><h2>Board color</h2>${swatches('look-theme', k.theme)}</div>
   <div class="col"><h2>Accent color</h2>${swatches('look-accent', k.accent)}</div>
   <div class="col"><h2>Lettering</h2><div class="opts">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
@@ -417,6 +417,7 @@ function paint(animate) {
   if (v === 'look') {
     const s = sampleFor(r), pic = bgFor(r, k, 2), scene = () => (ui.preview === 'recap' && pic ? drawCover(ctx, pic, W, H) : drawScene(ctx, W, H));
     if (ui.preview === 'intro') { if (k.introBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, introModel(s, k), k, ph, 1); } else drawCard(ctx, W, H, introModel(s, k), k, ph); }
+    else if (ui.preview === 'winner') { s.done = true; if (k.finalBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, finalModel(s), k, ph, 1); } else drawCard(ctx, W, H, finalModel(s), k, ph); }
     else if (ui.preview === 'final') { s.done = true; if (k.finalBg === 'clip') drawScene(ctx, W, H); else drawPlain(ctx, W, H, k); drawFull(ctx, W, H, finalCardModel(s), k, ph, 1, null); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, 2, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, 2), k, ph, 1, null); } }
     else { scene(); drawBoard(ctx, W, H, boardModel(s, 3, k, 2, (s.players[1] || s.players[0]).id), k, ph); }
@@ -430,6 +431,7 @@ function paint(animate) {
     const it = timeline(r, k)[ui.sel];
     if (!it) drawScene(ctx, W, H);
     else if (it.k === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
+    else if (it.k === 'winner') drawCard(ctx, W, H, finalModel(r), k, ph);
     else if (it.k === 'final') { backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
     else if (it.k === 'recap') { const pic = bgFor(r, k, it.h); if (pic) drawCover(ctx, pic, W, H); else drawScene(ctx, W, H); drawFull(ctx, W, H, fullModel(r, it.h), k, ph, 1, null); }
     else if (it.card === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph, 1);

@@ -153,7 +153,7 @@ try {
   const dur = +probe.format.duration;
   // intro 4 + two clips of about 2 + two recaps of 4.5 = about 17 seconds (round not finished, so no final card)
   assert.ok(a, 'no audio stream');
-  assert.ok(dur > 22 && dur < 32, 'unexpected length ' + dur);
+  assert.ok(dur > 26 && dur < 36, 'unexpected length ' + dur);
   console.log('video', v.codec_name, v.width + 'x' + v.height, '| audio', a ? a.codec_name + ' ' + a.sample_rate : 'none', '| seconds', dur.toFixed(1));
   // the opening card has no clip sound, so anything heard there is the music
   const heard = spawnSync('ffmpeg', ['-hide_banner', '-t', '3', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr.match(/mean_volume: (-?[\d.]+) dB/);
