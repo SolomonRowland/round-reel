@@ -6,7 +6,7 @@ import {
   BufferTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
 import { timeline, boardModel, fullModel, introModel, finalModel, RECAP_GROW_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, boardRect, loadFonts } from './graphics.js';
+import { drawBoard, drawFull, drawCard, drawCover, boardRect, loadFonts } from './graphics.js';
 
 /** Read a clip's real size, length and frame rate. */
 export async function measure(blob) {
@@ -78,7 +78,24 @@ export async function exportRound(r, look, opts) {
   if (acodec) { as = new AudioSampleSource({ codec: acodec, bitrate: QUALITY_HIGH }); output.addAudioTrack(as); }
   await output.start();
 
+  // A clip filmed the other way round (upright into a wide video, or the reverse) either fills the
+  // frame and loses its edges, or is shown whole over a soft blurred copy of itself.
+  const tiny = document.createElement('canvas'); tiny.width = Math.max(8, Math.round(W / 48)); tiny.height = Math.max(8, Math.round(H / 48));
+  const tctx = tiny.getContext('2d'), whole = document.createElement('canvas'), wctx = whole.getContext('2d');
+  const painter = (vt) => {
+    const cw = vt.displayWidth, ch = vt.displayHeight;
+    if (look.fit !== 'fit' || (cw >= ch) === (W >= H)) return (s) => s.drawWithFit(bctx, { fit: 'cover' });
+    const k = Math.min(W / cw, H / ch); whole.width = Math.round(cw * k); whole.height = Math.round(ch * k);
+    return (s) => {
+      s.drawWithFit(tctx, { fit: 'cover' }); s.drawWithFit(wctx, { fit: 'fill' });
+      bctx.imageSmoothingQuality = 'high'; bctx.drawImage(tiny, 0, 0, W, H);
+      bctx.fillStyle = 'rgba(0,0,0,.35)'; bctx.fillRect(0, 0, W, H);
+      bctx.drawImage(whole, Math.round((W - whole.width) / 2), Math.round((H - whole.height) / 2));
+    };
+  };
+
   let t = 0, aEnd = 0, frames = 0;
+  const lastClip = {};
   const started = performance.now();
   const silence = async (from, secs) => {
     if (!as) return;
@@ -94,7 +111,7 @@ export async function exportRound(r, look, opts) {
   /** Add `secs` of drawn frames. `draw(time)` is called for each one. */
   const drawn = async (secs, fps, draw) => {
     const from = t, n = Math.round(secs * fps);
-    await Promise.all([(async () => { for (let i = 0; i < n; i++) { draw(i / fps); await vs.add(from + i / fps, 1 / fps); frames++; } })(), silence(from, secs)]);
+    await Promise.all([(async () => { for (let i = 0; i < n; i++) { await draw(i / fps); await vs.add(from + i / fps, 1 / fps); frames++; } })(), silence(from, secs)]);
     t = from + secs; say(t / total, '');
   };
 
@@ -108,7 +125,28 @@ export async function exportRound(r, look, opts) {
     } else if (it.k === 'recap') {
       say(t / total, 'Hole ' + (it.h + 1) + ' scoreboard');
       const fm = fullModel(r, it.h), from = boardRect(W, H, boardModel(r, it.h, look, 0), look);
-      await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm, look, opts.photos, time / RECAP_GROW_SECONDS, from); });
+      // what plays behind the card: one of the user's photos, or a replay of the hole's last shot
+      let advance = null, done = () => {};
+      const bgs = (look.between === 'photo' && r.bgs) || [], prev = lastClip[it.h];
+      if (bgs.length) {
+        const pic = await opts.getClip(bgs[it.h % bgs.length]).then((b) => (b ? createImageBitmap(b) : null)).catch(() => null);
+        if (pic) { drawCover(bctx, pic, W, H); pic.close(); }
+      } else if (prev) {
+        const blob = await opts.getClip(prev.id);
+        const input = blob && new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+        const vt = input && (await input.getPrimaryVideoTrack());
+        if (vt && (await vt.canDecode())) {
+          const first = await vt.getFirstTimestamp(), start = Math.max(prev.a, prev.b - it.len), put = painter(vt);
+          const frames2 = new VideoSampleSink(vt).samples(first + start, first + prev.b)[Symbol.asyncIterator]();
+          let next = await frames2.next();
+          advance = async (time) => {
+            while (!next.done && next.value.timestamp <= first + start + time + 0.001) { put(next.value); next.value.close(); next = await frames2.next(); }
+          };
+          done = async () => { if (!next.done) { next.value.close(); if (frames2.return) await frames2.return(); } input.dispose(); };
+        } else if (input) input.dispose();
+      }
+      await drawn(it.len, 30, async (time) => { if (advance) await advance(time); ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm, look, opts.photos, time / RECAP_GROW_SECONDS, from); });
+      await done();
     } else if (it.len > 0.05) {
       say(t / total, 'Hole ' + (it.h + 1) + ', clip ' + it.shot);
       const blob = await opts.getClip(it.id);
@@ -116,16 +154,17 @@ export async function exportRound(r, look, opts) {
       const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
       const vt = await input.getPrimaryVideoTrack(), at = await input.getPrimaryAudioTrack();
       if (!vt || !(await vt.canDecode())) { input.dispose(); continue; }
+      lastClip[it.h] = it;
       const base = t, bm = boardModel(r, it.h, look, it.shot, it.who);
       const vjob = (async () => {
-        const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp();
+        const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), put = painter(vt);
         let end = 0, prev = -1;
         for await (const s of sink.samples(first + it.a, first + it.b)) {
           let ts = s.timestamp - first - it.a;
           if (ts < -0.0005) { s.close(); continue; }
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
           const d = s.duration || 1 / 30;
-          s.drawWithFit(bctx, { fit: 'cover' }); s.close();
+          put(s); s.close();
           ctx.drawImage(back, 0, 0); drawBoard(ctx, W, H, bm, look, opts.photos);
           await vs.add(base + ts, d); frames++; end = ts + d;
           if (frames % 6 === 0) say((base + ts) / total, '');

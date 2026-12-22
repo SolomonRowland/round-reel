@@ -54,6 +54,10 @@ try {
   await page.click('[data-preview=intro]'); await shot('05-look-intro');
   await page.click('[data-preview=final]'); await shot('06-look-final');
   await page.click('[data-preview=play]'); await page.click('[data-glass="1"]'); await page.click('[data-look-toggle=photoBoard]'); await wait(150); await shot('06b-look-glass');
+  // between holes: add a transition photo, then go back to the replay for the export below
+  await page.click('[data-between=photo]'); await page.setInputFiles('[data-bgs]', path.join(out, 'face.png'));
+  await page.waitForSelector('.thumb'); await wait(400); await shot('06c-look-between-photo');
+  if (process.env.BETWEEN !== 'photo') await page.click('[data-between=replay]');
   await page.fill('[data-look-label]', 'Sunday skins'); await noSideScroll('look');
   await page.click('[data-act=start]');
   await shot('07-film-intro');

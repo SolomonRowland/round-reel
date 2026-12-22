@@ -136,3 +136,6 @@ video.result{width:100%;border-radius:10px;background:#000}
 /* no pinch or double tap zoom; scrolling still works */
 html,body{touch-action:pan-x pan-y}
 input,select,textarea{font-size:16px}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.thumb{width:84px;height:48px;border-radius:8px;border:1px solid var(--line);background:var(--soft) center/cover;position:relative;padding:0}
+.thumb span{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:10px;background:rgba(19,35,28,.8);color:#fff;font-size:12px;line-height:20px}

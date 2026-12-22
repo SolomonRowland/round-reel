@@ -5,7 +5,7 @@ import {
   boardModel, fullModel, introModel, finalModel, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, boardRect, loadFonts } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawCover, boardRect, loadFonts } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
 
@@ -45,6 +45,30 @@ function photosOf(r) {
   });
   return out;
 }
+/* Transition photos: full screen pictures shown behind the scorecard between holes. Stored with the clips. */
+const bgCache = new Map(); // id -> { url, img }
+function bgOf(id) {
+  let e = bgCache.get(id);
+  if (!e) {
+    e = { url: '', img: null }; bgCache.set(id, e);
+    getClip(id).then((blob) => { if (!blob) return; e.url = URL.createObjectURL(blob); const im = new Image(); im.onload = () => { e.img = im; redraw(); }; im.src = e.url; }).catch(() => {});
+  }
+  return e;
+}
+/** The photo that goes behind hole `h`'s card, when the look uses photos and it has loaded. */
+function bgFor(r, k, h) { const ids = (k.between === 'photo' && r.bgs) || []; return ids.length ? bgOf(ids[h % ids.length]).img : null; }
+async function addBgs(r, files) {
+  for (const f of files) {
+    const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(f));
+    const s = Math.min(1, 1920 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.88));
+    const id = 'bg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await putClip(id, blob); (r.bgs = r.bgs || []).push(id);
+  }
+}
+
 /* Cropping: the chosen photo opens in a square you can drag and zoom, and the square is what gets saved. */
 const CROP = 300;
 async function openCrop(id, file) {
@@ -149,6 +173,8 @@ function lookScreen() {
   <div class="seg">${[['play', 'Play'], ['recap', 'Hole end'], ['intro', 'Opening'], ['final', 'Final']].map(([id, n]) => `<button data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
   <div class="col"><h2>Start from a template</h2><div class="opts">${tpls.map((t) => `<button class="chip" data-tpl="${t.id}">${esc(t.name)}</button>`).join('')}</div></div>
   <div class="col"><h2>Video shape</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Wide, for YouTube</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Tall, for Reels</button></div></div>
+  <div class="col"><h2>Clips Filmed The Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill The Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
+    <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
   <div class="col"><h2>Scoreboard style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
   <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div>
@@ -162,6 +188,12 @@ function lookScreen() {
     ${toggle('full', 'Full size scoreboard', k.full, 'Off makes the board smaller')}
     ${toggle('par', 'Par for the hole', k.par)}${toggle('dist', 'Yardage', k.dist)}${toggle('shots', 'Shot counter', k.shots)}
     ${toggle('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
+    ${k.recap ? `<div class="pad col" style="border-top:1px solid var(--line)"><span>Behind the scorecard, between holes</span>
+      <div class="seg"><button data-between="replay" aria-pressed="${k.between !== 'photo'}">Replay Last Shot</button><button data-between="photo" aria-pressed="${k.between === 'photo'}">Your Photos</button></div>
+      ${k.between === 'photo' ? `<div class="thumbs">${(r.bgs || []).map((id, i) => `<button class="thumb" data-act="del-bg" data-id="${id}" aria-label="Remove photo ${i + 1}" style="background-image:url(${bgOf(id).url})"><span>✕</span></button>`).join('')}
+        <label class="btn">Add Photos<input type="file" accept="image/*" multiple data-bgs></label></div>
+        <p class="muted">${(r.bgs || []).length ? 'Photos take turns, one per hole, in this order. Tap a photo to remove it.' : 'Add course or group photos. Until you add one, the replay is used.'}</p>`
+    : '<p class="muted">The last shot of the hole plays again behind the scorecard.</p>'}</div>` : ''}
     ${toggle('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
     ${toggle('photoCards', 'Player photos on the cards', k.photoCards)}
     ${toggle('tracer', 'Ball tracer', k.tracer, 'Not built yet. The setting is saved for when it is.')}</div></div>
@@ -194,7 +226,7 @@ function film() {
     <button class="btn" data-act="replay">Replay the card</button>
     <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish the round' : 'Go to hole ' + (h + 2)}</button>`;
   }
-  return `${top}${fr}${message()}${camOn ? `<p class="warn" id="turn" ${turned(k) ? '' : 'hidden'}>${k.shape === 'tall' ? 'Turn your phone upright. This video is tall, so a sideways clip gets its sides cropped.' : 'Turn your phone sideways. This video is wide, so an upright clip gets its top and bottom cropped.'}</p>` : ''}
+  return `${top}${fr}${message()}${camOn ? `<p class="warn" id="turn" ${turned(k) ? '' : 'hidden'}>${k.shape === 'tall' ? 'Turn your phone upright for the best picture. This video is tall.' : 'Turn your phone sideways for the best picture. This video is wide.'}</p>` : ''}
   <div class="row between"><div class="col" style="gap:2px"><b>${n} ${n === 1 ? 'clip' : 'clips'} on this hole</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
     ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
   ${camOn ? `<div class="col"><h2>Start Timer</h2><div class="seg">${DELAYS.map(([n, t]) => `<button data-delay="${n}" aria-pressed="${(r.delay || 0) === n}">${t}</button>`).join('')}</div>
@@ -286,7 +318,7 @@ function paint(animate) {
   const k = lookOf(r), W = cv.width, H = cv.height, ctx = cv.getContext('2d'), ph = photosOf(r);
   ctx.clearRect(0, 0, W, H);
   if (v === 'look') {
-    const s = sampleFor(r), scene = () => drawScene(ctx, W, H);
+    const s = sampleFor(r), pic = bgFor(r, k, 2), scene = () => (ui.preview === 'recap' && pic ? drawCover(ctx, pic, W, H) : drawScene(ctx, W, H));
     if (ui.preview === 'intro') drawCard(ctx, W, H, introModel(s, k), k, ph);
     else if (ui.preview === 'final') { s.done = true; drawCard(ctx, W, H, finalModel(s), k, ph); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, 2, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, 2), k, ph, 1, null); } }
@@ -301,7 +333,7 @@ function paint(animate) {
     if (!it) drawScene(ctx, W, H);
     else if (it.k === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
     else if (it.k === 'final') drawCard(ctx, W, H, finalModel(r), k, ph);
-    else if (it.k === 'recap') { drawScene(ctx, W, H); drawFull(ctx, W, H, fullModel(r, it.h), k, ph, 1, null); }
+    else if (it.k === 'recap') { const pic = bgFor(r, k, it.h); if (pic) drawCover(ctx, pic, W, H); else drawScene(ctx, W, H); drawFull(ctx, W, H, fullModel(r, it.h), k, ph, 1, null); }
     else drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who), k, ph);
   }
 }
@@ -457,9 +489,11 @@ const ACT = {
     if (ui.confirm !== d.id) { ui.confirm = d.id; return redraw(); }
     const r = S.rounds.find((x) => x.id === d.id);
     for (const c of r.clips) await deleteClip(c.id).catch(() => {});
+    for (const id of r.bgs || []) await deleteClip(id).catch(() => {});
     S.rounds = S.rounds.filter((x) => x.id !== d.id); if (S.current === d.id) S.current = null; ui.confirm = ''; change();
   },
   ccarry() { S.draft.custom.carry = S.draft.custom.carry === false; change(); },
+  async 'del-bg'(d) { const r = S.draft; r.bgs = (r.bgs || []).filter((x) => x !== d.id); await deleteClip(d.id).catch(() => {}); change(); },
   'crop-cancel'() { ui.crop = null; redraw(); },
   'crop-save'() { S.draft.photos[ui.crop.id] = saveCrop(); ui.crop = null; change(); },
   'del-photo'(d) { delete S.draft.photos[d.id]; change(); },
@@ -512,6 +546,8 @@ app.addEventListener('click', (ev) => {
   if (d.teams) { r.teams = d.teams === '1'; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
   if (d.tpl) { const t = [...PRESETS, ...S.templates].find((x) => x.id === d.tpl); r.look = { ...DEFAULT_LOOK, ...t.look, label: k.label, tracer: false }; return change(); }
+  if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
+  if (d.fit) { k.fit = d.fit; return change(); }
   if (d.glass) { k.glass = d.glass === '1'; return change(); }
   if (d.lookToggle) { k[d.lookToggle] = !k[d.lookToggle]; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; return change(); }
   for (const key of ['shape', 'style', 'corner', 'theme', 'accent', 'font', 'icon']) {
@@ -550,6 +586,7 @@ app.addEventListener('change', async (ev) => {
   const el = ev.target, d = el.dataset, r = subject();
   if (d.playerTeam != null) { r.players[+d.playerTeam].team = +el.value; return change(); }
   if (d.photo && el.files[0]) { try { await openCrop(d.photo, el.files[0]); } catch (e) { ui.msg = 'That photo could not be read.'; } return redraw(); }
+  if ('bgs' in d && el.files.length) { try { await addBgs(r, [...el.files]); } catch (e) { ui.msg = 'A photo could not be read.'; } return change(); }
   if ('import' in d && el.files.length) return importFiles([...el.files]);
   if (d.trim || d.playerName != null || d.teamName != null) redraw();
 });
