@@ -65,8 +65,9 @@ function drawFaces(ctx, look, faces, photos, x, cy, d) {
   faces.forEach((f, i) => {
     const cx = x + d / 2 + i * step, img = photos && photos[f.id];
     ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
-    ctx.beginPath(); ctx.arc(cx, cy, d / 2 - d * 0.07, 0, Math.PI * 2); ctx.clip();
+    // the ring is the colour of the player's side, so a face can be matched to a team at a glance
+    ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.fillStyle = img && img.width ? f.color : '#FFFFFF'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, d / 2 - d * (img && img.width ? 0.1 : 0.07), 0, Math.PI * 2); ctx.clip();
     if (img && img.width) {
       const m = Math.min(img.width, img.height);
       ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, cx - d / 2, cy - d / 2, d, d);

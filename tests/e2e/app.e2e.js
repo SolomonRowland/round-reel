@@ -58,6 +58,9 @@ try {
   await page.click('[data-between=photo]'); await page.setInputFiles('[data-bgs]', path.join(out, 'face.png'));
   await page.waitForSelector('.thumb'); await wait(400); await shot('06c-look-between-photo');
   if (process.env.BETWEEN !== 'photo') await page.click('[data-between=replay]');
+  // turning the tracer on explains that it needs a steady camera
+  await page.click('[data-look-toggle=tracer]'); assert.match(await page.textContent('.modal'), /tripod/, 'the tracer notice explains the steady camera');
+  await shot('06f-tracer-notice'); await page.click('[data-act=note-ok]'); await page.click('[data-look-toggle=tracer]'); assert.equal(await page.locator('.modal').count(), 0, 'turning it off shows nothing');
   // music: off by default, turn it on, play a sample, choose a track
   assert.equal(await page.getAttribute('[data-act=music-on]', 'aria-pressed'), 'false', 'music is off by default');
   await page.click('[data-act=music-on]'); await page.click('[data-act=sample][data-id=bounce]'); await wait(900);

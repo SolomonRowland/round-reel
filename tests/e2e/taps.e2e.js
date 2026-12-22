@@ -30,6 +30,7 @@ try {
       await before.asElement().scrollIntoViewIfNeeded();
       await before.asElement().tap(); taps++;
       const after = await page.evaluate((k) => { const b = [...document.querySelectorAll('#app button')].find((x) => JSON.stringify(x.dataset) === k); return b ? { pressed: b.getAttribute('aria-pressed'), lit: b.classList.contains('lit') } : null; }, key);
+      if (await page.locator('[data-act=note-ok]').count()) { await page.tap('[data-act=note-ok]'); taps++; } // a notice, such as the tracer one
       if (!after) continue; // the tap removed the button, for example by leaving the screen
       assert.equal(after.pressed, 'true', `${name}: one tap did not select ${key}`);
       assert.ok(after.lit, `${name}: ${key} did not light up`);
