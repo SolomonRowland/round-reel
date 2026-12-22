@@ -370,7 +370,19 @@ export function drawCover(ctx, img, W, H) {
   ctx.drawImage(img.el || img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
 }
 
+// The sample golf hole shown behind previews before there is a clip. A photo is used when it has loaded;
+// the drawn hole below is the fallback, so previews never show an empty frame.
+let scenePhoto = null;
+export const sceneReady = typeof Image === 'undefined' ? Promise.resolve() : new Promise((done) => {
+  const img = new Image(); img.onload = () => { scenePhoto = img; done(); }; img.onerror = () => done(); img.src = new URL('../assets/hole.jpg', import.meta.url).href;
+});
 export function drawScene(ctx, W, H) {
+  if (!scenePhoto) return drawnScene(ctx, W, H);
+  // a wide photo in a tall frame is cropped around the green, which sits a little left of centre
+  const iw = scenePhoto.naturalWidth, ih = scenePhoto.naturalHeight, k = Math.max(W / iw, H / ih), w = iw * k, h = ih * k;
+  ctx.save(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(scenePhoto, (W - w) * 0.5, (H - h) * 0.5, w, h); ctx.restore();
+}
+function drawnScene(ctx, W, H) {
   const s = Math.max(W / 800, H / 450), P = (d) => new Path2D(d);
   const grad = (y0, y1, stops) => { const g = ctx.createLinearGradient(0, y0, 0, y1); stops.forEach(([at, c]) => g.addColorStop(at, c)); return g; };
   const blob = (x, y, rx, ry, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
