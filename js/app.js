@@ -199,7 +199,7 @@ function film() {
     ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
   ${camOn ? `<div class="col"><h2>Start Timer</h2><div class="seg">${DELAYS.map(([n, t]) => `<button data-delay="${n}" aria-pressed="${(r.delay || 0) === n}">${t}</button>`).join('')}</div>
     <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. It beeps for the last 3 seconds and when it starts.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}
-  ${r.players.length > 1 ? `<div class="col"><h2>Who Is Hitting</h2>${whoPicker(r, who(r), 'who')}<p class="muted">The next clip is shot ${nextShot(r, h, who(r))} for ${esc(whoName(r, who(r)))} on this hole.</p></div>` : ''}
+  ${r.players.length > 1 ? `<div class="col"><h2>Who Is Hitting</h2>${whoPicker(r, who(r), 'who', h)}<p class="muted">The next clip is <b>shot ${nextShot(r, h, who(r))} for ${esc(whoName(r, who(r)))}</b> on this hole. Each player's shots are counted separately, in any order.</p></div>` : ''}
   <label class="btn">Add clips from this phone<input type="file" accept="video/*" multiple data-import></label>
   <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
     <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div></div>
@@ -210,7 +210,8 @@ function film() {
 /** The player picked as hitting. It stays picked until you change it. */
 const who = (r) => (r.players.some((p) => p.id === r.who) ? r.who : r.players[0].id);
 const whoName = (r, id) => { const p = r.players.find((x) => x.id === id); return p ? p.name : ''; };
-const whoPicker = (r, cur, attr) => `<div class="opts">${r.players.map((p) => `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(p.name)}</button>`).join('')}</div>`;
+/** `hole` adds each player's shot count on that hole under their name. */
+const whoPicker = (r, cur, attr, hole) => `<div class="opts">${r.players.map((p) => { const n = hole == null ? 0 : nextShot(r, hole, p.id) - 1; return `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(p.name)}${hole == null ? '' : `<br><span class="tally">${n} ${n === 1 ? 'shot' : 'shots'} filmed</span>`}</button>`; }).join('')}</div>`;
 /** True on a phone held the wrong way for the chosen video shape. */
 const turned = (k) => matchMedia('(pointer: coarse)').matches && (k.shape === 'tall') === (innerWidth > innerHeight);
 const camLine = () => { const i = cam.info(); return i.w ? `Camera is on at ${i.w} × ${i.h}` : 'Camera is on'; };
