@@ -143,6 +143,11 @@ function musicPanel(r, k) {
     <p class="muted">Tap play to hear a sample. Music from Spotify or Apple Music cannot be used, because those apps do not allow their songs to be copied into a video. A file you own works.</p>` : ''}`;
 }
 /** A small confirm screen before anything is deleted for good. */
+/** While the video is being built the page is covered, so a stray touch cannot stop it, and the screen is kept on. */
+const building = () => (ui.exp && ui.exp.running ? `<div class="modal dark" role="alertdialog" aria-label="Building your video"><div class="col" style="align-items:stretch;gap:14px;max-width:340px;width:100%;color:#fff">
+  <h2 style="color:#fff;font-size:26px">Building Your Video</h2>
+  <div class="prog" style="margin:0"><i id="progbar" style="width:${Math.round((ui.exp.p || 0) * 100)}%"></i></div><span id="proglabel">${esc(ui.exp.label || 'Starting')}</span>
+  <p style="color:#B9C4BE">The screen is locked to touches and will stay on by itself until the video is done. Set the phone down and leave this page open. Do not switch apps or press the side button, because the phone pauses the build when the screen is off.</p></div></div>` : '');
 const asker = () => (ui.ask ? `<div class="modal" role="alertdialog" aria-label="${esc(ui.ask.title)}"><div class="sheet col" style="align-items:stretch">
   <h2 style="color:var(--ink);font-size:24px">${esc(ui.ask.title)}</h2><p>${esc(ui.ask.text)}</p>
   <div class="row"><button class="btn grow" data-act="ask-no">Cancel</button><button class="btn grow solid-danger" data-act="ask-yes">Delete</button></div></div></div>` : '');
@@ -275,6 +280,7 @@ function film() {
   const recorder = (label) => `${message()}${turn}
   <div class="row between"><div class="col" style="gap:2px"><b>${label}</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
     ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn On Camera</button>' : ''}</div>
+  ${ui.lastClip && ui.lastClip.at === spot(r) && !cam.recording() && !counting() && r.clips.some((c) => c.id === ui.lastClip.id) ? `<div class="note row between"><span><b>Saved.</b> Not happy with it?</span><button class="btn" data-act="redo">Redo</button></div>` : ''}
   ${camOn ? `<div class="col"><h2>Start Timer</h2><div class="seg">${DELAYS.map(([n, t]) => `<button data-delay="${n}" aria-pressed="${(r.delay || 0) === n}">${t}</button>`).join('')}</div>
     <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. You hear beep, beep, ding, and recording starts right after the ding.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}`;
   const addFiles = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload Video<input type="file" accept="video/*" multiple data-import></label><p class="muted">Use a video you already filmed with your phone's camera. You can pick several at once.</p>`;
@@ -358,7 +364,7 @@ function studio() {
     <details class="card pad" ${musicOf(k).on || ui.musOpen ? 'open' : ''}><summary><b>Music</b></summary><div class="col" style="margin-top:10px">${musicPanel(r, k)}</div></details>
     <div class="card pad col"><h2>Export</h2>
       <div class="seg">${[[1080, 'Full HD'], [720, 'Smaller, faster']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
-      ${e && e.running ? `<div class="prog"><i id="progbar"></i></div><p class="muted" id="proglabel">Starting</p><p class="muted">Keep this screen open until it finishes.</p>`
+      ${e && e.running ? `<p class="muted">Building your video.</p>`
     : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build The Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
       ${e && e.error ? `<p class="warn">${esc(e.error)}</p>` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
@@ -439,7 +445,7 @@ function render() {
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
   app.className = v === 'studio' ? 'wide' : '';
-  app.innerHTML = html + cropper() + asker();
+  app.innerHTML = html + cropper() + asker() + building();
   paintCrop();
   if (v === 'film') {
     if (cam.cameraOpen() && liveVideo.paused) liveVideo.play().catch(() => {});
@@ -472,6 +478,8 @@ async function loadClipPreview() {
 }
 
 /* ---------- clips ---------- */
+/** Where filming is right now. Redo is only offered while you are still on the shot you just filmed. */
+const spot = (r) => [r.stage, r.hole, r.stage === 'play' || !r.stage ? (r.extra ? 'x' : who(r)) : ''].join('|');
 async function addClip(blob, seconds) {
   const r = round(), { measure } = await import('./export.js');
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -484,6 +492,7 @@ async function addClip(blob, seconds) {
   else if (r.stage === 'recap') { clip.x = true; clip.after = true; } // an extra after the hole's scorecard
   else if (r.extra) clip.x = true;
   r.clips.push(clip);
+  ui.lastClip = { id, at: spot(r) };
   if (!m.ok) ui.msg = 'A clip was saved, but this browser may not be able to put it in the video: ' + (m.error || 'unknown format') + '.';
   save();
 }
@@ -515,6 +524,7 @@ async function stayAwake(on) {
 }
 function beginRecording() {
   const show = () => { const b = document.getElementById('badge'); if (b) b.querySelector('span').textContent = 'REC ' + time(cam.elapsed()); };
+  ui.msg = '';
   try { cam.startRecording(); } catch (e) { ui.msg = 'Recording could not start: ' + (e.message || e); return redraw(); }
   clearInterval(tick); tick = setInterval(show, 250);
   redraw();
@@ -550,12 +560,15 @@ function progress(p, label) {
   if (bar) bar.style.width = Math.round((p || 0) * 100) + '%';
   if (lab && label) lab.textContent = label + ' · ' + Math.round((p || 0) * 100) + '%';
 }
+let exportLock = null; // the phone drops the keep-awake when the page is hidden, so it is asked for again on return
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && exportLock) exportLock(); });
 async function runExport() {
   const r = round(), k = lookOf(r);
   if (ui.exp && ui.exp.url) URL.revokeObjectURL(ui.exp.url);
   ui.exp = { running: true, p: 0, label: 'Starting' }; redraw();
   let lock = null;
-  try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not supported */ }
+  const keepOn = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not supported */ } };
+  await keepOn(); exportLock = keepOn;
   try {
     const { exportRound } = await import('./export.js');
     const out = await exportRound(r, k, {
@@ -569,6 +582,7 @@ async function runExport() {
     ui.exp = { error: 'The video could not be built: ' + (e.message || e) };
   }
   if (lock) lock.release().catch(() => {});
+  exportLock = null;
   redraw();
 }
 
@@ -590,6 +604,11 @@ const ACT = {
       if (r.musicFile) await deleteClip(r.musicFile.id).catch(() => {});
       S.rounds = S.rounds.filter((x) => x.id !== d.id); if (S.current === d.id) S.current = null; save(); measureStorage();
     });
+  },
+  async redo() {
+    const r = round(), id = ui.lastClip && ui.lastClip.id; ui.lastClip = null; if (!id) return;
+    r.clips = r.clips.filter((c) => c.id !== id); await deleteClip(id).catch(() => {});
+    ui.msg = 'That take was deleted. Tap record to film it again.'; change();
   },
   'ask-no'() { ui.ask = null; redraw(); },
   async 'ask-yes'() { if (!ui.ask) return; const run = ui.ask.run; ui.ask = null; await run(); change(); },

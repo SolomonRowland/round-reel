@@ -88,9 +88,12 @@ export function boardRect(W, H, m, look) {
   if (style === 'Ticker') { const h = 6.4 * u; return { x: pad, y: top ? pad : H - pad - h, w: W - 2 * pad, h }; }
   const dense = m.rows.length > 5, compact = !look.full;
   const w = (style === 'Minimal' ? (compact ? 23 : 28) : compact ? 26 : 33) * u;
-  const rh = (dense ? 3.3 : compact ? 4.8 : style === 'Minimal' ? 5 : 6.2) * u;
-  const h = (m.label ? 2.9 * u : 0) + 3.7 * u + (m.now ? 3 * u : 0) + m.rows.length * rh + (m.footer ? 3 * u : 0);
-  return { x: left ? pad : W - pad - w, y: top ? pad : H - pad - h, w, h, rh, dense, compact };
+  const tight = style === 'Broadcast'; // the Broadcast board is kept low so it covers less of the picture
+  const two = look.full && !dense && m.rows.some((r) => r.sub); // rows with a second line need the room
+  const rh = (dense ? 3.3 : tight ? (two ? 5.2 : compact ? 3.7 : 4.2) : compact ? 4.8 : style === 'Minimal' ? 5 : 6.2) * u;
+  const hh = (tight ? 3.1 : 3.7) * u, nh = (tight ? 2.5 : 3) * u, lh = (tight ? 2.5 : 2.9) * u;
+  const h = (m.label ? lh : 0) + hh + (m.now ? nh : 0) + m.rows.length * rh + (m.footer ? 3 * u : 0);
+  return { x: left ? pad : W - pad - w, y: top ? pad : H - pad - h, w, h, rh, dense, compact, tight, hh, nh, lh };
 }
 
 export function drawBoard(ctx, W, H, m, look, photos) {
@@ -109,11 +112,11 @@ export function drawBoard(ctx, W, H, m, look, photos) {
   let y = R.y;
   if (m.label) {
     pen(ctx, look, 700, 1.7 * u); ctx.fillStyle = sub; ctx.textAlign = 'left';
-    ctx.fillText(clipText(ctx, spaced(m.label), R.w - 2.8 * u), R.x + (minimal ? 0 : 1.4 * u), y + 1.6 * u);
-    y += 2.9 * u;
+    ctx.fillText(clipText(ctx, spaced(m.label), R.w - 2.8 * u), R.x + (minimal ? 0 : 1.4 * u), y + R.lh * 0.55);
+    y += R.lh;
   }
   // header: hole chip, then par, yards and shot
-  const hh = 3.7 * u, hs = (R.compact || R.dense ? 1.7 : 2) * u;
+  const hh = R.hh, hs = (R.compact || R.dense || R.tight ? 1.7 : 2) * u;
   pen(ctx, look, 700, hs);
   const holeText = 'HOLE ' + m.hole, iconW = ICONS[look.icon] ? hs * 1.35 : 0;
   if (classic) {
@@ -138,8 +141,8 @@ export function drawBoard(ctx, W, H, m, look, photos) {
   }
   y += hh;
   if (m.now) { // who is hitting, and which shot
-    const nh = 3 * u;
-    pen(ctx, look, 700, 1.8 * u);
+    const nh = R.nh;
+    pen(ctx, look, 700, (R.tight ? 1.6 : 1.8) * u);
     if (!minimal && !classic) { ctx.fillStyle = t.sh; ctx.fillRect(R.x, y, R.w, nh); }
     ctx.fillStyle = minimal ? '#FFFFFF' : classic ? t.fg : lum(t.bg) < 0.6 === lum(t.ac) < 0.6 ? t.fg : t.ac;
     ctx.textAlign = classic ? 'center' : 'left';
@@ -148,8 +151,8 @@ export function drawBoard(ctx, W, H, m, look, photos) {
     y += nh;
   }
   // rows
-  const rh = R.rh, nameSize = (R.dense ? 2.2 : R.compact ? 2.6 : 3) * u, scoreSize = (R.dense ? 2.4 : R.compact ? 3 : 3.6) * u;
-  const scW = minimal ? 0 : (R.dense ? 6.2 : R.compact ? 7 : 8.4) * u;
+  const rh = R.rh, nameSize = (R.dense ? 2.2 : R.tight ? 2.4 : R.compact ? 2.6 : 3) * u, scoreSize = (R.dense ? 2.4 : R.tight ? 2.7 : R.compact ? 3 : 3.6) * u;
+  const scW = minimal ? 0 : (R.dense ? 6.2 : R.tight ? 6.8 : R.compact ? 7 : 8.4) * u;
   m.rows.forEach((row, i) => {
     let x = R.x;
     if (!minimal && (i > 0 || !classic)) { ctx.fillStyle = classic ? t.fg : t.ln; ctx.fillRect(R.x, y, R.w, Math.max(1, 0.08 * u)); }
@@ -164,7 +167,7 @@ export function drawBoard(ctx, W, H, m, look, photos) {
       x += 2.2 * u;
     } else { ctx.fillStyle = row.color; ctx.fillRect(x, y, 0.9 * u, rh); x += 0.9 * u; }
     x += 1.2 * u;
-    if (look.photoBoard) { ctx.save(); ctx.shadowColor = 'transparent'; x += drawFaces(ctx, look, row.faces, photos, x, y + rh / 2, (R.dense ? 2.7 : 3.6) * u) + 0.9 * u; ctx.restore(); }
+    if (look.photoBoard) { ctx.save(); ctx.shadowColor = 'transparent'; x += drawFaces(ctx, look, row.faces, photos, x, y + rh / 2, (R.dense ? 2.7 : R.tight ? 3.1 : 3.6) * u) + 0.9 * u; ctx.restore(); }
     const right = R.x + R.w - scW, showSub = look.full && row.sub && !R.dense;
     // score block
     if (!minimal) {
