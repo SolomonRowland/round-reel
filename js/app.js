@@ -5,7 +5,7 @@ import {
   boardModel, fullModel, introModel, finalModel, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawCover, boardRect, loadFonts } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawCover, boardRect, loadFonts, sceneReady } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
@@ -742,6 +742,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });
 
 loadFonts().then(() => paint());
+sceneReady.then(() => paint());
 measureStorage();
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
