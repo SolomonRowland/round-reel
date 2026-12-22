@@ -216,15 +216,15 @@ function film() {
   const k = lookOf(r), h = r.hole, n = r.clips.filter((c) => c.h === h).length, lastHole = h === r.holes - 1;
   const camOn = cam.cameraOpen();
   const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'Opening' : 'Hole ' + (h + 1) + ' of ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
-  const fr = `<div class="sticky">${frame(k, `<video id="live" playsinline muted autoplay></video>${camOn || (r.stage !== 'play' && !ui.side) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Add clips from your phone instead.'}</div>`}${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
+  const fr = `<div class="sticky">${frame(k, `<canvas id="camcv" width="${size(k)[0]}" height="${size(k)[1]}"></canvas>${camOn || (r.stage !== 'play' && !ui.side) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Use Upload Video instead.'}</div>`}${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
   // The camera controls, shared by golf shots, the filmed intro and extras.
-  const turn = camOn ? `<p class="warn" id="turn" ${turned(k) ? '' : 'hidden'}>${k.shape === 'tall' ? 'Turn your phone upright for the best picture. This video is tall.' : 'Turn your phone sideways for the best picture. This video is wide.'}</p>` : '';
+  const turn = '';
   const recorder = (label) => `${message()}${turn}
   <div class="row between"><div class="col" style="gap:2px"><b>${label}</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
     ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
   ${camOn ? `<div class="col"><h2>Start Timer</h2><div class="seg">${DELAYS.map(([n, t]) => `<button data-delay="${n}" aria-pressed="${(r.delay || 0) === n}">${t}</button>`).join('')}</div>
-    <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. It beeps for the last 3 seconds and when it starts.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}`;
-  const addFiles = '<label class="btn">Add clips from this phone<input type="file" accept="video/*" multiple data-import></label>';
+    <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. You hear beep, beep, ding, and recording starts right after the ding.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}`;
+  const addFiles = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload Video<input type="file" accept="video/*" multiple data-import></label><p class="muted">Use a video you already filmed with your phone's camera. You can pick several at once.</p>`;
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   if (r.stage === 'intro') {
     const ni = r.clips.filter((c) => c.h < 0).length;
@@ -267,8 +267,6 @@ const whoName = (r, id) => { const p = r.players.find((x) => x.id === id); retur
 /** `hole` adds each player's shot count on that hole under their name. */
 const whoPicker = (r, cur, attr, hole) => { const nx = hole == null ? 0 : r.clips.filter((c) => c.h === hole && c.x && !c.after).length; return `<div class="opts">${r.players.map((p) => { const n = hole == null ? 0 : nextShot(r, hole, p.id) - 1; return `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(r.players.length === 1 && hole != null ? 'Golf Shot' : p.name)}${hole == null ? '' : `<br><span class="tally">${n} ${n === 1 ? 'shot' : 'shots'} filmed</span>`}</button>`; }).join('')}
   <button class="chip" data-${attr}="extra" aria-pressed="${cur === 'extra'}">Extra${hole == null ? '' : `<br><span class="tally">${nx ? nx + ' filmed, ' : ''}no scoreboard</span>`}</button></div>`; };
-/** True on a phone held the wrong way for the chosen video shape. */
-const turned = (k) => matchMedia('(pointer: coarse)').matches && (k.shape === 'tall') === (innerWidth > innerHeight);
 const camLine = () => { const i = cam.info(); return i.w ? `Camera is on at ${i.w} × ${i.h}` : 'Camera is on'; };
 
 function finalScreen() {
@@ -363,8 +361,20 @@ function paint(animate) {
 }
 
 /* ---------- render ---------- */
+// The camera's own <video> stays off screen. What you see is a canvas that the app paints itself,
+// always cropped the same way the finished video will be, so the picture never jumps between
+// zoomed in and letterboxed.
 const liveVideo = document.createElement('video');
-liveVideo.id = 'live'; liveVideo.muted = true; liveVideo.playsInline = true; liveVideo.autoplay = true; liveVideo.setAttribute('playsinline', '');
+liveVideo.muted = true; liveVideo.playsInline = true; liveVideo.autoplay = true; liveVideo.setAttribute('playsinline', '');
+liveVideo.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+document.body.appendChild(liveVideo);
+let camLoop = 0;
+function paintCamera() {
+  camLoop = requestAnimationFrame(paintCamera);
+  const cv = document.getElementById('camcv');
+  if (!cv || !cam.cameraOpen() || !liveVideo.videoWidth) return;
+  drawCover(cv.getContext('2d'), { width: liveVideo.videoWidth, height: liveVideo.videoHeight, el: liveVideo }, cv.width, cv.height);
+}
 let clipUrl = '', clipFor = '', tick = 0;
 
 function render() {
@@ -376,8 +386,8 @@ function render() {
   app.innerHTML = html + cropper();
   paintCrop();
   if (v === 'film') {
-    const ph = document.getElementById('live');
-    if (ph) { ph.replaceWith(liveVideo); if (cam.cameraOpen() && liveVideo.paused) liveVideo.play().catch(() => {}); }
+    if (cam.cameraOpen() && liveVideo.paused) liveVideo.play().catch(() => {});
+    if (!camLoop) paintCamera();
   }
   if (v === 'studio') loadClipPreview();
   paint();
@@ -436,7 +446,8 @@ function beep(high) {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     const o = audio.createOscillator(), g = audio.createGain();
     o.frequency.value = high ? 1320 : 880; g.gain.value = 0.25;
-    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + (high ? 0.45 : 0.12));
+    g.gain.setValueAtTime(0.25, audio.currentTime); if (high) g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.6);
+    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + (high ? 0.6 : 0.12));
   } catch (e) { /* no sound on this device */ }
 }
 function stopCount() { clearInterval(countTick); countEnd = 0; }
@@ -464,8 +475,9 @@ async function toggleRecord() {
     countTick = setInterval(() => {
       const left = countLeft(), el = document.getElementById('count');
       if (el) el.textContent = left;
-      if (left <= 3 && left > 0 && left < lastBeep) { lastBeep = left; beep(false); }
-      if (left <= 0) { stopCount(); beep(true); beginRecording(); }
+      // beep, beep, ding on 3, 2, 1. Recording starts a second after the ding, in silence, so no sound from the timer lands in the clip.
+      if (left <= 3 && left > 0 && left < lastBeep) { lastBeep = left; beep(left === 1); }
+      if (left <= 0) { stopCount(); beginRecording(); }
     }, 100);
     return redraw();
   }
@@ -544,7 +556,7 @@ const ACT = {
   async camera() {
     const r = round();
     try { await cam.openCamera(liveVideo, lookOf(r).shape); ui.msg = ''; stayAwake(true); }
-    catch (e) { ui.msg = e && e.name === 'NotAllowedError' ? 'Camera access was turned down. Allow the camera for this site in your browser settings, or add clips from this phone.' : 'The camera could not start: ' + (e.message || e); }
+    catch (e) { ui.msg = e && e.name === 'NotAllowedError' ? 'Camera access was turned down. Allow the camera for this site in your browser settings, or use Upload Video.' : 'The camera could not start: ' + (e.message || e); }
     redraw();
   },
   rec() { toggleRecord(); },
@@ -641,7 +653,6 @@ app.addEventListener('pointercancel', () => { dragAt = null; });
 // The app does not zoom. Safari ignores the viewport setting for pinch, so the gesture is stopped here too.
 ['gesturestart', 'gesturechange'].forEach((n) => document.addEventListener(n, (ev) => ev.preventDefault(), { passive: false }));
 window.addEventListener('hashchange', () => { ui.side = false; ui.msg = ''; ui.confirm = ''; render(); });
-window.addEventListener('resize', () => { const el = document.getElementById('turn'), r = round(); if (el && r) el.hidden = !turned(lookOf(r)); });
 // the screen lock is dropped when the app goes to the background, so take it again on return
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cam.cameraOpen()) stayAwake(true); });
 window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });
