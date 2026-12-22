@@ -1,0 +1,371 @@
+// Draws every graphic on a canvas. The same code paints the previews in the app and the frames of
+// the exported video, so what you see while designing is what ends up in the file.
+
+import { COLORS } from './engine.js';
+
+export const FONTS = {
+  Broadcast: "'Barlow Condensed','Arial Narrow',sans-serif",
+  Bold: "'Oswald','Arial Narrow',sans-serif",
+  Classic: "'Bitter',Georgia,serif",
+  Friendly: "'Fredoka','Trebuchet MS',sans-serif",
+};
+/** Wider typefaces are set a little smaller so the same boxes hold them. */
+const FONT_SCALE = { Broadcast: 1, Bold: 0.94, Classic: 0.8, Friendly: 0.84 };
+
+const ICONS = {
+  Flag: ['M6 2h2v20H6z', 'M9 3l11 4.5L9 12z'],
+  Ball: ['M12 2a7 7 0 1 0 0 14a7 7 0 1 0 0-14z', 'M9 18h6l-1 5h-4z'],
+  Trophy: ['M7 2h10v3h4v3a5 5 0 0 1-5 5 5 5 0 0 1-3 2v3h3v3H8v-3h3v-3a5 5 0 0 1-3-2 5 5 0 0 1-5-5V5h4zm-2 5v1a3 3 0 0 0 2 2.8V7zm14 0h-2v3.8A3 3 0 0 0 19 8z'],
+  Star: ['M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.5 5.7 21.1l1.500-7L2 9.3l7-.8z'],
+};
+export const ICON_NAMES = ['None', 'Flag', 'Ball', 'Trophy', 'Star'];
+export const iconPaths = (name) => ICONS[name] || [];
+
+const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+
+export function theme(look) {
+  const bg = COLORS[look.theme] || COLORS.Black, dark = lum(bg) < 0.6, ac = COLORS[look.accent] || COLORS.Yellow;
+  return {
+    bg, fg: dark ? '#FFFFFF' : '#13231C',
+    sub: dark ? 'rgba(255,255,255,.82)' : 'rgba(19,35,28,.78)',
+    ln: dark ? 'rgba(255,255,255,.2)' : 'rgba(19,35,28,.16)',
+    sh: dark ? 'rgba(255,255,255,.1)' : 'rgba(19,35,28,.07)',
+    ac, acf: lum(ac) < 0.6 ? '#FFFFFF' : '#13231C',
+  };
+}
+
+/** One layout unit. A wide frame is 100 units across; a tall frame uses bigger graphics. */
+const unit = (W, H) => (W >= H ? W / 100 : (W / 100) * 1.85);
+
+function pen(ctx, look, weight, size) {
+  ctx.font = weight + ' ' + size * (FONT_SCALE[look.font] || 1) + 'px ' + (FONTS[look.font] || FONTS.Broadcast);
+}
+function clipText(ctx, text, max) {
+  if (max <= 0) return '';
+  if (ctx.measureText(text).width <= max) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(t + '\u2026').width > max) t = t.slice(0, -1);
+  return t + '\u2026';
+}
+function box(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function icon(ctx, name, x, cy, size, color) {
+  const paths = ICONS[name];
+  if (!paths) return 0;
+  ctx.save(); ctx.translate(x, cy - size / 2); ctx.scale(size / 24, size / 24); ctx.fillStyle = color;
+  paths.forEach((d) => ctx.fill(new Path2D(d)));
+  ctx.restore();
+  return size * 1.3;
+}
+
+/** Player faces: a photo when there is one, otherwise the first letter on the side's color. */
+function drawFaces(ctx, look, faces, photos, x, cy, d) {
+  const step = d * 0.78;
+  faces.forEach((f, i) => {
+    const cx = x + d / 2 + i * step, img = photos && photos[f.id];
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, d / 2 - d * 0.07, 0, Math.PI * 2); ctx.clip();
+    if (img && img.width) {
+      const m = Math.min(img.width, img.height);
+      ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, cx - d / 2, cy - d / 2, d, d);
+    } else {
+      ctx.fillStyle = f.color; ctx.fillRect(cx - d / 2, cy - d / 2, d, d);
+      ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '700 ' + d * 0.52 + 'px ' + FONTS.Broadcast; ctx.fillText(f.initial, cx, cy + d * 0.03);
+    }
+    ctx.restore();
+  });
+  return faces.length ? d + (faces.length - 1) * step : 0;
+}
+
+function styleOf(look, m) { return look.style === 'Ticker' && m.rows.length > 5 ? 'Broadcast' : look.style || 'Broadcast'; }
+
+/** Where the corner scoreboard sits. The end of hole card grows out of this box. */
+export function boardRect(W, H, m, look) {
+  const u = unit(W, H), style = styleOf(look, m), top = look.corner[0] === 't', left = look.corner[1] === 'l', pad = 3 * u;
+  if (style === 'Ticker') { const h = 6.4 * u; return { x: pad, y: top ? pad : H - pad - h, w: W - 2 * pad, h }; }
+  const dense = m.rows.length > 5, compact = !look.full;
+  const w = (style === 'Minimal' ? (compact ? 23 : 28) : compact ? 26 : 33) * u;
+  const rh = (dense ? 3.3 : compact ? 4.8 : style === 'Minimal' ? 5 : 6.2) * u;
+  const h = (m.label ? 2.9 * u : 0) + 3.7 * u + m.rows.length * rh + (m.footer ? 3 * u : 0);
+  return { x: left ? pad : W - pad - w, y: top ? pad : H - pad - h, w, h, rh, dense, compact };
+}
+
+export function drawBoard(ctx, W, H, m, look, photos) {
+  const t = theme(look), u = unit(W, H), style = styleOf(look, m), R = boardRect(W, H, m, look);
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  if (style === 'Ticker') { ticker(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
+  const minimal = style === 'Minimal', classic = style === 'Classic';
+  const fg = minimal ? '#FFFFFF' : t.fg, sub = minimal ? '#FFFFFF' : t.sub;
+  if (minimal) { ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 0.9 * u; ctx.shadowOffsetY = 0.15 * u; }
+  else {
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2.2 * u; ctx.shadowOffsetY = 0.5 * u;
+    ctx.fillStyle = t.bg; box(ctx, R.x, R.y, R.w, R.h, (classic ? 0.5 : 0.9) * u); ctx.fill(); ctx.restore();
+    box(ctx, R.x, R.y, R.w, R.h, (classic ? 0.5 : 0.9) * u); ctx.clip();
+  }
+  let y = R.y;
+  if (m.label) {
+    pen(ctx, look, 700, 1.7 * u); ctx.fillStyle = sub; ctx.textAlign = 'left';
+    ctx.fillText(clipText(ctx, spaced(m.label), R.w - 2.8 * u), R.x + (minimal ? 0 : 1.4 * u), y + 1.6 * u);
+    y += 2.9 * u;
+  }
+  // header: hole chip, then par, yards and shot
+  const hh = 3.7 * u, hs = (R.compact || R.dense ? 1.7 : 2) * u;
+  pen(ctx, look, 700, hs);
+  const holeText = 'HOLE ' + m.hole, iconW = ICONS[look.icon] ? hs * 1.35 : 0;
+  if (classic) {
+    const parts = [holeText, ...m.meta], gap = 1.1 * u;
+    const total = iconW + parts.reduce((a, p) => a + ctx.measureText(p).width, 0) + gap * (parts.length - 1);
+    let x = R.x + Math.max(0.8 * u, (R.w - total) / 2);
+    x += icon(ctx, look.icon, x, y + hh / 2, hs * 1.05, fg) && iconW;
+    ctx.fillStyle = fg; ctx.textAlign = 'left';
+    parts.forEach((p) => { ctx.fillText(p, x, y + hh / 2 + 0.05 * u); x += ctx.measureText(p).width + gap; });
+    ctx.fillRect(R.x, y + hh - 0.3 * u, R.w, 0.3 * u);
+  } else {
+    const chipW = (minimal ? 0 : 1.3 * u) + iconW + ctx.measureText(holeText).width + 1.3 * u;
+    if (!minimal) { ctx.fillStyle = t.sh; ctx.fillRect(R.x, y, R.w, hh); ctx.fillStyle = t.ac; ctx.fillRect(R.x, y, chipW, hh); }
+    const chipInk = minimal ? '#FFFFFF' : t.acf;
+    let x = R.x + (minimal ? 0 : 1.3 * u);
+    if (iconW) { icon(ctx, look.icon, x, y + hh / 2, hs * 1.05, chipInk); x += iconW; }
+    ctx.fillStyle = chipInk; ctx.textAlign = 'left'; ctx.fillText(holeText, x, y + hh / 2 + 0.05 * u);
+    x = R.x + chipW + (minimal ? 0 : 1.2 * u);
+    ctx.fillStyle = sub;
+    m.meta.forEach((p) => { if (x + ctx.measureText(p).width <= R.x + R.w - 0.6 * u) ctx.fillText(p, x, y + hh / 2 + 0.05 * u); x += ctx.measureText(p).width + 1.2 * u; });
+    if (minimal) { ctx.fillStyle = t.ac; ctx.fillRect(R.x, y + hh - 0.4 * u, R.w, 0.4 * u); }
+  }
+  y += hh;
+  // rows
+  const rh = R.rh, nameSize = (R.dense ? 2.2 : R.compact ? 2.6 : 3) * u, scoreSize = (R.dense ? 2.4 : R.compact ? 3 : 3.6) * u;
+  const scW = minimal ? 0 : (R.dense ? 6.2 : R.compact ? 7 : 8.4) * u;
+  m.rows.forEach((row, i) => {
+    let x = R.x;
+    if (!minimal && (i > 0 || !classic)) { ctx.fillStyle = classic ? t.fg : t.ln; ctx.fillRect(R.x, y, R.w, Math.max(1, 0.08 * u)); }
+    if (classic) {
+      const pw = 4.6 * u; pen(ctx, look, 700, 2.3 * u); ctx.fillStyle = t.fg; ctx.textAlign = 'center';
+      ctx.fillText(String(i + 1), x + pw / 2, y + rh / 2 + 0.05 * u);
+      ctx.fillRect(x + pw, y, Math.max(1, 0.08 * u), rh); x += pw;
+    }
+    if (minimal) {
+      ctx.beginPath(); ctx.arc(x + 1.1 * u, y + rh / 2, 1.1 * u, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 1.1 * u, y + rh / 2, 0.85 * u, 0, Math.PI * 2); ctx.fillStyle = row.color; ctx.fill();
+      x += 2.2 * u;
+    } else { ctx.fillStyle = row.color; ctx.fillRect(x, y, 0.9 * u, rh); x += 0.9 * u; }
+    x += 1.2 * u;
+    if (look.photoBoard) { ctx.save(); ctx.shadowColor = 'transparent'; x += drawFaces(ctx, look, row.faces, photos, x, y + rh / 2, (R.dense ? 2.7 : 3.6) * u) + 0.9 * u; ctx.restore(); }
+    const right = R.x + R.w - scW, showSub = look.full && row.sub && !R.dense;
+    // score block
+    if (!minimal) {
+      ctx.fillStyle = classic ? t.bg : row.lead ? t.ac : t.sh; ctx.fillRect(right, y + (i > 0 || !classic ? Math.max(1, 0.08 * u) : 0), scW, rh);
+      if (classic) { ctx.fillStyle = t.fg; ctx.fillRect(right, y, Math.max(1, 0.08 * u), rh); }
+    }
+    pen(ctx, look, 700, scoreSize);
+    ctx.fillStyle = minimal ? '#FFFFFF' : classic ? t.fg : row.lead ? t.acf : t.fg;
+    const scoreW = ctx.measureText(row.score).width;
+    if (minimal) { ctx.textAlign = 'right'; ctx.fillText(row.score, R.x + R.w, y + rh / 2 + 0.05 * u); }
+    else { ctx.textAlign = 'center'; ctx.fillText(row.score, right + scW / 2, y + rh / 2 + 0.05 * u); }
+    const maxName = (minimal ? R.x + R.w - scoreW - 1.2 * u : right - 1.2 * u) - x;
+    pen(ctx, look, 700, nameSize); ctx.fillStyle = fg; ctx.textAlign = 'left';
+    ctx.fillText(clipText(ctx, row.name, maxName), x, y + rh / 2 + (showSub ? -1.05 * u : 0.05 * u));
+    if (showSub) { pen(ctx, look, 500, 1.7 * u); ctx.fillStyle = sub; ctx.fillText(clipText(ctx, row.sub, maxName), x, y + rh / 2 + 1.55 * u); }
+    y += rh;
+  });
+  if (m.footer) {
+    if (!minimal) { ctx.fillStyle = classic ? t.fg : t.ln; ctx.fillRect(R.x, y, R.w, Math.max(1, 0.08 * u)); }
+    pen(ctx, look, 600, 1.7 * u); ctx.fillStyle = sub; ctx.textAlign = 'left';
+    ctx.fillText(clipText(ctx, m.footer, R.w - 2.8 * u), R.x + (minimal ? 0 : 1.4 * u), y + 1.55 * u);
+  }
+  ctx.restore();
+  if (classic) { ctx.save(); ctx.strokeStyle = t.fg; ctx.lineWidth = 0.45 * u; box(ctx, R.x + 0.22 * u, R.y + 0.22 * u, R.w - 0.45 * u, R.h - 0.45 * u, 0.4 * u); ctx.stroke(); ctx.restore(); }
+  return R;
+}
+const spaced = (s) => s;
+
+function ticker(ctx, m, look, t, u, R, photos) {
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2.2 * u; ctx.shadowOffsetY = 0.5 * u;
+  ctx.fillStyle = t.bg; box(ctx, R.x, R.y, R.w, R.h, 0.9 * u); ctx.fill(); ctx.restore();
+  box(ctx, R.x, R.y, R.w, R.h, 0.9 * u); ctx.clip();
+  const cy = R.y + R.h / 2 + 0.05 * u;
+  pen(ctx, look, 700, 2.5 * u);
+  const holeText = 'HOLE ' + m.hole, iconW = ICONS[look.icon] ? 3.2 * u : 0;
+  const chipW = 1.6 * u + iconW + ctx.measureText(holeText).width + 1.6 * u;
+  ctx.fillStyle = t.ac; ctx.fillRect(R.x, R.y, chipW, R.h);
+  let x = R.x + 1.6 * u;
+  if (iconW) { icon(ctx, look.icon, x, R.y + R.h / 2, 2.5 * u, t.acf); x += iconW; }
+  ctx.fillStyle = t.acf; ctx.textAlign = 'left'; ctx.fillText(holeText, x, cy);
+  x = R.x + chipW;
+  if (m.meta.length) {
+    pen(ctx, look, 600, 1.9 * u);
+    const text = m.meta.join(' \u00b7 '), mw = ctx.measureText(text).width + 2.8 * u;
+    ctx.fillStyle = t.sh; ctx.fillRect(x, R.y, mw, R.h);
+    ctx.fillStyle = t.sub; ctx.fillText(text, x + 1.4 * u, cy); x += mw;
+  }
+  const each = (R.x + R.w - x) / m.rows.length, scW = Math.min(7.4 * u, each * 0.36);
+  m.rows.forEach((row) => {
+    ctx.fillStyle = t.ln; ctx.fillRect(x, R.y, Math.max(1, 0.08 * u), R.h);
+    ctx.fillStyle = row.color; ctx.fillRect(x, R.y, 0.9 * u, R.h);
+    let nx = x + 1.9 * u;
+    if (look.photoBoard) nx += drawFaces(ctx, look, row.faces, photos, nx, R.y + R.h / 2, 2.7 * u) + 0.8 * u;
+    ctx.fillStyle = row.lead ? t.ac : t.sh; ctx.fillRect(x + each - scW, R.y, scW, R.h);
+    pen(ctx, look, 700, 3.1 * u); ctx.fillStyle = row.lead ? t.acf : t.fg; ctx.textAlign = 'center';
+    ctx.fillText(row.score, x + each - scW / 2, cy);
+    pen(ctx, look, 700, 2.6 * u); ctx.fillStyle = t.fg; ctx.textAlign = 'left';
+    ctx.fillText(clipText(ctx, row.name, x + each - scW - 0.8 * u - nx), nx, cy);
+    x += each;
+  });
+}
+
+const ease = (k) => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
+
+/**
+ * The end of hole card. `k` runs from 0 to 1: at 0 it sits where the corner scoreboard was,
+ * at 1 it is centered and full size, with the picture behind it dimmed.
+ */
+export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
+  const t = theme(look), e = ease(k), dense = m.rows.length > 5;
+  const PW = W * 0.92, pu = PW / 92;
+  const fh = (dense ? 4 : 5.2) * pu, hrow = (dense ? 2.4 : 3.4) * pu, prow = (dense ? 2.4 : 3.6) * pu, row = (dense ? 2.75 : 5.2) * pu, foot = m.foot ? 4 * pu : 0;
+  const PH = fh + hrow + prow + m.rows.length * row + foot;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,' + 0.55 * e + ')'; ctx.fillRect(0, 0, W, H);
+  const start = from ? { cx: from.x + from.w / 2, cy: from.y + from.h / 2, s: Math.min(from.w / PW, 1) } : { cx: W / 2, cy: H / 2, s: 0.34 };
+  const s = start.s + (1 - start.s) * e;
+  ctx.translate(start.cx + (W / 2 - start.cx) * e, start.cy + (H / 2 - start.cy) * e); ctx.scale(s, s);
+  ctx.globalAlpha = 0.35 + 0.65 * e;
+  const x0 = -PW / 2, y0 = -PH / 2;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 4 * pu; ctx.shadowOffsetY = pu;
+  ctx.fillStyle = t.bg; box(ctx, x0, y0, PW, PH, 1.2 * pu); ctx.fill(); ctx.restore();
+  box(ctx, x0, y0, PW, PH, 1.2 * pu); ctx.clip();
+  ctx.textBaseline = 'middle';
+  // header
+  ctx.fillStyle = t.sh; ctx.fillRect(x0, y0, PW, fh);
+  pen(ctx, look, 700, 2.3 * pu);
+  const chip = 'HOLE ' + m.hole + ' \u00b7 PAR ' + m.par, iconW = ICONS[look.icon] ? 3 * pu : 0;
+  const chipW = 1.8 * pu + iconW + ctx.measureText(chip).width + 1.8 * pu;
+  ctx.fillStyle = t.ac; ctx.fillRect(x0, y0, chipW, fh);
+  let x = x0 + 1.8 * pu;
+  if (iconW) { icon(ctx, look.icon, x, y0 + fh / 2, 2.3 * pu, t.acf); x += iconW; }
+  ctx.fillStyle = t.acf; ctx.textAlign = 'left'; ctx.fillText(chip, x, y0 + fh / 2 + 0.05 * pu);
+  pen(ctx, look, 600, 1.9 * pu); ctx.fillStyle = t.sub; ctx.textAlign = 'right';
+  const leadW = ctx.measureText(m.lead).width; ctx.fillText(m.lead, x0 + PW - 1.8 * pu, y0 + fh / 2 + 0.05 * pu);
+  pen(ctx, look, 700, 3.3 * pu); ctx.fillStyle = t.fg; ctx.textAlign = 'left';
+  ctx.fillText(clipText(ctx, m.head, PW - chipW - leadW - 5.4 * pu), x0 + chipW + 1.8 * pu, y0 + fh / 2 + 0.05 * pu);
+  // grid
+  const nameFr = look.photoCards ? 5.2 : 4.2, fr = PW / (nameFr + m.cols.length + 1.7), nameW = nameFr * fr, totW = 1.7 * fr;
+  const colX = (i) => x0 + nameW + i * fr, totX = x0 + PW - totW;
+  const cur = m.cols.findIndex((c) => c.cur);
+  let y = y0 + fh;
+  if (cur >= 0) { ctx.fillStyle = t.sh; ctx.fillRect(colX(cur), y, fr, hrow + prow + m.rows.length * row); }
+  ctx.fillStyle = t.sh; ctx.fillRect(totX, y + hrow + prow, totW, m.rows.length * row);
+  pen(ctx, look, 600, (dense ? 1.5 : 1.8) * pu); ctx.fillStyle = t.sub;
+  ctx.textAlign = 'left'; ctx.fillText('HOLE', x0 + 1.9 * pu, y + hrow / 2);
+  ctx.textAlign = 'center'; m.cols.forEach((c, i) => ctx.fillText(String(c.n), colX(i) + fr / 2, y + hrow / 2));
+  ctx.fillText(m.totLabel, totX + totW / 2, y + hrow / 2);
+  y += hrow;
+  ctx.fillStyle = t.ln; ctx.fillRect(x0, y, PW, Math.max(1, 0.08 * pu));
+  pen(ctx, look, 600, (dense ? 1.5 : 2.1) * pu); ctx.fillStyle = t.sub;
+  ctx.textAlign = 'left'; ctx.fillText('PAR', x0 + 1.9 * pu, y + prow / 2);
+  ctx.textAlign = 'center'; m.cols.forEach((c, i) => ctx.fillText(String(c.par), colX(i) + fr / 2, y + prow / 2));
+  y += prow;
+  m.rows.forEach((r) => {
+    ctx.fillStyle = t.ln; ctx.fillRect(x0, y, PW, Math.max(1, 0.08 * pu));
+    ctx.fillStyle = r.color; ctx.fillRect(x0, y, 0.9 * pu, row);
+    let nx = x0 + 1.9 * pu;
+    if (look.photoCards) nx += drawFaces(ctx, look, r.faces, photos, nx, y + row / 2, (dense ? 2.2 : 3.4) * pu) + 0.9 * pu;
+    pen(ctx, look, 700, (dense ? 1.9 : 2.7) * pu); ctx.fillStyle = t.fg; ctx.textAlign = 'left';
+    ctx.fillText(clipText(ctx, r.name, x0 + nameW - nx - 0.8 * pu), nx, y + row / 2 + 0.05 * pu);
+    pen(ctx, look, 600, (dense ? 1.8 : 2.6) * pu); ctx.textAlign = 'center';
+    r.cells.forEach((c, i) => {
+      if (!c) return;
+      const cx = colX(i) + fr / 2, cy = y + row / 2, d = (dense ? 2.2 : 3.5) * pu;
+      ctx.fillStyle = t.fg; ctx.fillText(String(c.v), cx, cy + 0.05 * pu);
+      ctx.strokeStyle = t.fg; ctx.lineWidth = (dense ? 0.2 : 0.28) * pu;
+      // golf card marks: circle for a birdie, two for an eagle, square for a bogey, two for worse
+      if (c.d < 0) { ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.stroke(); if (c.d < -1) { ctx.beginPath(); ctx.arc(cx, cy, d / 2 + 0.5 * pu, 0, Math.PI * 2); ctx.stroke(); } }
+      if (c.d > 0) { ctx.strokeRect(cx - d / 2, cy - d / 2, d, d); if (c.d > 1) ctx.strokeRect(cx - d / 2 - 0.5 * pu, cy - d / 2 - 0.5 * pu, d + pu, d + pu); }
+    });
+    if (r.lead) { ctx.fillStyle = t.ac; ctx.fillRect(totX, y + Math.max(1, 0.08 * pu), totW, row); }
+    pen(ctx, look, 700, (dense ? 2.1 : 3.2) * pu); ctx.fillStyle = r.lead ? t.acf : t.fg; ctx.textAlign = 'center';
+    ctx.fillText(r.total, totX + totW / 2, y + row / 2 + 0.05 * pu);
+    y += row;
+  });
+  if (m.foot) {
+    ctx.fillStyle = t.ln; ctx.fillRect(x0, y, PW, Math.max(1, 0.08 * pu));
+    pen(ctx, look, 500, 1.9 * pu); ctx.fillStyle = t.sub; ctx.textAlign = 'left';
+    ctx.fillText(clipText(ctx, m.foot, PW - 3.8 * pu), x0 + 1.9 * pu, y + foot / 2);
+  }
+  ctx.restore();
+}
+
+function wrap(ctx, text, max, maxLines) {
+  const words = text.split(' '), lines = [];
+  let line = '';
+  words.forEach((w) => {
+    const next = line ? line + ' ' + w : w;
+    if (ctx.measureText(next).width <= max || !line) line = next; else { lines.push(line); line = w; }
+  });
+  if (line) lines.push(line);
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = clipText(ctx, lines[maxLines - 1] + ' \u2026', max); }
+  return lines.map((l) => clipText(ctx, l, max));
+}
+
+/** The opening and final cards: a label chip, a headline, one line under it, and the sides along the bottom. */
+export function drawCard(ctx, W, H, m, look, photos) {
+  const t = theme(look), u = unit(W, H), tall = H > W, pad = 5 * u, many = m.sides.length > 6;
+  ctx.save();
+  ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  let y = tall ? H * 0.16 : (many ? 3.4 : 5) * u;
+  pen(ctx, look, 700, 2.1 * u);
+  const eye = clipText(ctx, m.eye, W - 2 * pad - 3 * u), ew = ctx.measureText(eye).width + 3 * u;
+  ctx.fillStyle = t.ac; box(ctx, pad, y, ew, 3.6 * u, 0.5 * u); ctx.fill();
+  ctx.fillStyle = t.acf; ctx.fillText(eye, pad + 1.5 * u, y + 1.85 * u);
+  y += 3.6 * u + (many ? 1.6 : 2.6) * u;
+  const ts = (many ? 5 : 7) * u; pen(ctx, look, 700, ts); ctx.fillStyle = t.fg;
+  const lineH = ts * (FONT_SCALE[look.font] || 1) * 1.02;
+  wrap(ctx, m.title, W - 2 * pad, tall ? 4 : 2).forEach((l) => { ctx.fillText(l, pad, y + lineH / 2); y += lineH; });
+  y += (many ? 0.8 : 1.6) * u;
+  if (m.sub) { pen(ctx, look, 500, 2.5 * u); ctx.fillStyle = t.sub; wrap(ctx, m.sub, W - 2 * pad, tall ? 4 : 2).forEach((l) => { ctx.fillText(l, pad, y + 1.6 * u); y += 3.3 * u; }); }
+  // sides, anchored to the bottom
+  const n = m.sides.length, cols = tall ? (n > 4 ? 2 : 1) : n > 8 ? 4 : n > 4 ? Math.ceil(n / 2) : Math.max(n, 2);
+  const rows = Math.ceil(n / cols), gap = 1.4 * u, cw = (W - 2 * pad - gap * (cols - 1)) / cols, ch = (many ? 4 : 7.4) * u;
+  const y0 = H - (tall ? H * 0.1 : (many ? 3.4 : 5) * u) - rows * ch - (rows - 1) * gap;
+  m.sides.forEach((s, i) => {
+    const x = pad + (i % cols) * (cw + gap), cy0 = y0 + Math.floor(i / cols) * (ch + gap);
+    ctx.fillStyle = t.sh; box(ctx, x, cy0, cw, ch, u); ctx.fill();
+    ctx.fillStyle = s.color; box(ctx, x + 1.2 * u, cy0 + (many ? 0.7 : 1.2) * u, u, ch - (many ? 1.4 : 2.4) * u, 0.5 * u); ctx.fill();
+    let nx = x + 3.6 * u;
+    if (look.photoCards) nx += drawFaces(ctx, look, s.faces, photos, nx, cy0 + ch / 2, (many ? 2.9 : 5) * u) + 1.2 * u;
+    let right = x + cw - 1.6 * u;
+    if (s.value) { pen(ctx, look, 700, (many ? 2.8 : 4.2) * u); ctx.fillStyle = t.fg; ctx.textAlign = 'right'; ctx.fillText(s.value, right, cy0 + ch / 2 + 0.05 * u); right -= ctx.measureText(s.value).width + 1.2 * u; }
+    ctx.textAlign = 'left';
+    const showSub = s.sub && !many;
+    pen(ctx, look, 700, (many ? 2.4 : 3.2) * u); ctx.fillStyle = t.fg;
+    ctx.fillText(clipText(ctx, s.name, right - nx), nx, cy0 + ch / 2 + (showSub ? -1.2 * u : 0.05 * u));
+    if (showSub) { pen(ctx, look, 500, 2 * u); ctx.fillStyle = t.sub; ctx.fillText(clipText(ctx, s.sub, right - nx), nx, cy0 + ch / 2 + 1.7 * u); }
+  });
+  ctx.restore();
+}
+
+/** A simple painted golf hole, used wherever there is no real footage yet. */
+export function drawScene(ctx, W, H) {
+  const s = Math.max(W / 800, H / 450);
+  ctx.save();
+  ctx.translate((W - 800 * s) / 2, (H - 450 * s) / 2); ctx.scale(s, s);
+  ctx.fillStyle = '#9CC7E4'; ctx.fillRect(-400, -400, 1600, 1250);
+  ctx.fillStyle = '#2E5B3C'; ctx.fill(new Path2D('M-400 190 H0 Q120 150 240 185 T480 170 T800 180 H1200 V850 H-400Z'));
+  ctx.fillStyle = '#4E8F4A'; ctx.fill(new Path2D('M-400 230 H0 Q400 200 800 235 H1200 V850 H-400Z'));
+  ctx.fillStyle = '#6DB35A'; ctx.fill(new Path2D('M150 850 L250 450 Q330 300 400 250 Q470 300 620 450 L720 850Z'));
+  ctx.fillStyle = '#8FD071'; ctx.beginPath(); ctx.ellipse(400, 246, 70, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(399, 205, 2, 41);
+  ctx.fillStyle = '#E5484D'; ctx.fill(new Path2D('M401 205 l18 7 -18 7z'));
+  ctx.restore();
+}
+
+/** Make sure the chosen typeface is ready before drawing with it. */
+export async function loadFonts(names = Object.keys(FONTS)) {
+  if (typeof document === 'undefined' || !document.fonts) return;
+  const jobs = [];
+  names.forEach((n) => { const fam = FONTS[n].split(',')[0]; ['500', '600', '700'].forEach((w) => jobs.push(document.fonts.load(w + ' 40px ' + fam).catch(() => {}))); });
+  await Promise.all(jobs);
+}

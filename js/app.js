@@ -1,0 +1,453 @@
+// The screens. State lives in one object, every change saves it and redraws the current screen.
+
+import {
+  FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
+  boardModel, fullModel, introModel, finalModel, timeline, commitHole, setScore, scoreWord, fmtPar,
+} from './engine.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, boardRect, loadFonts } from './graphics.js';
+import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
+import * as cam from './capture.js';
+
+const PRESETS = [
+  { id: 'b1', name: 'Broadcast', look: { ...DEFAULT_LOOK } },
+  { id: 'b2', name: 'Ticker', look: { ...DEFAULT_LOOK, style: 'Ticker', corner: 'bl', theme: 'Navy', accent: 'Sky' } },
+  { id: 'b3', name: 'Clubhouse', look: { ...DEFAULT_LOOK, style: 'Classic', theme: 'Cream', accent: 'Pine', font: 'Classic', corner: 'tl' } },
+  { id: 'b4', name: 'Clean', look: { ...DEFAULT_LOOK, style: 'Minimal', theme: 'White', accent: 'Green', font: 'Bold', full: false } },
+];
+
+const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
+const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, tplName: '' };
+const app = document.getElementById('app');
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const view = () => (location.hash || '#home').slice(1);
+const go = (v) => { if (view() === v) render(); else location.hash = v; };
+const save = () => { if (!saveState(S)) ui.msg = 'This device is out of room for saved data. Delete an old round to free some.'; };
+const round = () => S.rounds.find((r) => r.id === S.current) || null;
+const subject = () => (view() === 'players' || view() === 'look' ? S.draft : round());
+const lookOf = (r) => (r && r.look) || DEFAULT_LOOK;
+const size = (look) => (look.shape === 'tall' ? [720, 1280] : [1280, 720]);
+const time = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const mb = (n) => (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB';
+
+/* ---------- player photos ---------- */
+const imgCache = new Map();
+function photosOf(r) {
+  const out = {};
+  Object.entries((r && r.photos) || {}).forEach(([id, url]) => {
+    let img = imgCache.get(url);
+    if (!img) { img = new Image(); img.onload = () => paint(); img.src = url; imgCache.set(url, img); }
+    if (img.complete && img.naturalWidth) out[id] = img;
+  });
+  return out;
+}
+async function shrinkPhoto(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file));
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const s = Math.min(bmp.width, bmp.height);
+  c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 256, 256);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
+/* ---------- small pieces of markup ---------- */
+const svg = (paths, extra = '') => `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" ${extra}>${paths.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
+const CAMERA = ['M4 6h10a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z'];
+const BACK = ['M15 4l-8 8 8 8 1.6-1.6L10.2 12l6.4-6.4z'];
+const head = (title, back, step) => `<div class="bar"><button class="btn icon" data-go="${back}" aria-label="Back">${svg(BACK)}</button><span class="step">${step || ''}</span><span style="width:48px"></span></div><h1>${title}</h1>`;
+const toggle = (key, label, on, note) => `<button class="toggle" data-look-toggle="${key}" aria-pressed="${!!on}"><span>${label}${note ? `<br><span class="muted">${note}</span>` : ''}</span><span class="track"><i></i></span></button>`;
+const chips = (attr, list, cur) => list.map((x) => `<button class="chip" data-${attr}="${esc(x.id ?? x)}" aria-pressed="${(x.id ?? x) === cur}">${esc(x.name ?? x)}</button>`).join('');
+const swatches = (attr, cur) => `<div class="sws">${Object.entries(COLORS).map(([n, c]) => `<button class="sw" style="background:${c}" data-${attr}="${n}" aria-pressed="${n === cur}" aria-label="${n}" title="${n}"></button>`).join('')}</div>`;
+const frame = (look, inner = '') => `<div class="frame ${look.shape === 'tall' ? 'tall' : ''}" id="frame">${inner}<canvas id="cv" class="over" width="${size(look)[0]}" height="${size(look)[1]}"></canvas></div>`;
+const message = () => (ui.msg ? `<p class="warn" role="status">${esc(ui.msg)}</p>` : '');
+
+/* ---------- screens ---------- */
+function home() {
+  const rounds = [...S.rounds].sort((a, b) => b.created - a.created);
+  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span></div>
+  <div class="col"><h1>Film the round. The video builds itself.</h1>
+  <p class="muted">Record each shot, tap in the scores, and export one video with a scoreboard on it.</p></div>
+  <button class="btn primary big" data-act="create">${svg(CAMERA)} Create a video</button>
+  ${message()}
+  <div class="col"><h2>Your rounds</h2>
+  ${rounds.length ? `<div class="card">${rounds.map((r) => `<div class="prow"><div class="grow"><b>${esc(formatName(r))}</b>, ${r.players.length} ${r.players.length === 1 ? 'player' : 'players'}<br>
+    <span class="muted">${new Date(r.created).toLocaleDateString()} · ${r.done ? 'Finished' : 'On hole ' + (r.hole + 1)} · ${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'}</span></div>
+    <button class="btn" data-act="open" data-id="${r.id}">${r.done ? 'Open' : 'Resume'}</button>
+    <button class="btn ghost danger" data-act="del-round" data-id="${r.id}">${ui.confirm === r.id ? 'Tap again' : 'Delete'}</button></div>`).join('')}</div>`
+    : '<p class="note">No rounds yet. Your first one will show up here.</p>'}</div>
+  <p class="note">Clips stay on this device and nothing is uploaded. Export the finished video, save it, then delete the round to get the space back.</p>`;
+}
+
+function players() {
+  const r = S.draft; if (!r) return go('home'), '';
+  const f = FORMATS.find((x) => x.id === r.format);
+  return `${head('Who is playing?', 'home', 'Step 1 of 2')}
+  <div class="col"><h2>Format</h2><div class="row wrap">${chips('format', FORMATS, r.format)}</div><p class="muted">${esc(f.note)}</p></div>
+  <div class="col"><h2>Holes</h2><div class="seg">${[9, 18].map((n) => `<button data-holes="${n}" aria-pressed="${r.holes === n}">${n} holes</button>`).join('')}</div></div>
+  <div class="col"><h2>Sides</h2><div class="seg"><button data-teams="0" aria-pressed="${!r.teams}">Every player solo</button><button data-teams="1" aria-pressed="${r.teams}">Teams</button></div></div>
+  ${r.teams ? `<div class="col"><h2>Teams</h2>${r.teamDefs.map((t, i) => `<div class="card pad col"><div class="row"><span class="dot" style="background:${COLORS[t.color]}"></span>
+    <input type="text" aria-label="Team ${i + 1} name" value="${esc(t.name)}" data-team-name="${i}" maxlength="18">
+    ${r.teamDefs.length > 2 ? `<button class="btn ghost danger" data-act="del-team" data-i="${i}">Remove</button>` : ''}</div>
+    ${swatches('team-color-' + i, t.color)}</div>`).join('')}
+    ${r.teamDefs.length < 6 ? '<button class="btn" data-act="add-team">Add a team</button>' : ''}</div>` : ''}
+  <div class="col"><h2>Players, ${r.players.length} of 12</h2><div class="card">${r.players.map((p, i) => `<div class="prow">
+    <label class="av photo ${r.photos && r.photos[p.id] ? 'has' : ''}" style="${r.photos && r.photos[p.id] ? `background-image:url(${r.photos[p.id]})` : ''}" title="Add a photo">
+      ${r.photos && r.photos[p.id] ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(p.name)}"></label>
+    <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" data-player-name="${i}" maxlength="16">
+    ${r.teams ? `<select aria-label="Team for ${esc(p.name)}" data-player-team="${i}" style="width:auto;max-width:120px">${r.teamDefs.map((t, j) => `<option value="${j}" ${p.team === j ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}
+    ${r.players.length > 1 ? `<button class="btn ghost danger" data-act="del-player" data-i="${i}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}</div>`).join('')}</div>
+    ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a player</button>' : ''}
+    <p class="muted">Tap a circle to add a face. Photos can show on the scoreboard and on the opening and final cards.</p></div>
+  <button class="btn primary big" data-go="look">Next: design the video</button>`;
+}
+
+function lookScreen() {
+  const r = S.draft; if (!r) return go('home'), '';
+  const k = r.look, tpls = [...PRESETS, ...S.templates];
+  return `${head('Design the video', 'players', 'Step 2 of 2')}
+  <div class="sticky col">${frame(k)}
+  <div class="seg">${[['play', 'Play'], ['recap', 'Hole end'], ['intro', 'Opening'], ['final', 'Final']].map(([id, n]) => `<button data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
+  <div class="col"><h2>Start from a template</h2><div class="row wrap">${tpls.map((t) => `<button class="chip" data-tpl="${t.id}">${esc(t.name)}</button>`).join('')}</div></div>
+  <div class="col"><h2>Video shape</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Wide, for YouTube</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Tall, for Reels</button></div></div>
+  <div class="col"><h2>Scoreboard style</h2><div class="row wrap">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal'], k.style)}</div></div>
+  <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
+  <div class="col"><h2>Board color</h2>${swatches('look-theme', k.theme)}</div>
+  <div class="col"><h2>Accent color</h2>${swatches('look-accent', k.accent)}</div>
+  <div class="col"><h2>Lettering</h2><div class="row wrap">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
+  <div class="col"><h2>Icon</h2><div class="row wrap icons">${ICON_NAMES.map((n) => `<button data-look-icon="${n}" aria-pressed="${k.icon === n}" aria-label="${n}">${n === 'None' ? 'None' : svg(iconPaths(n))}</button>`).join('')}</div></div>
+  <div class="col"><h2>Label</h2><input type="text" data-look-label maxlength="22" value="${esc(k.label)}" placeholder="Course or event name, optional" aria-label="Label"></div>
+  <div class="col"><h2>Show on the video</h2><div class="card">
+    ${toggle('full', 'Full size scoreboard', k.full, 'Off makes the board smaller')}
+    ${toggle('par', 'Par for the hole', k.par)}${toggle('dist', 'Yardage', k.dist)}${toggle('shots', 'Shot counter', k.shots)}
+    ${toggle('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
+    ${toggle('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
+    ${toggle('photoCards', 'Player photos on the cards', k.photoCards)}
+    ${toggle('tracer', 'Ball tracer', k.tracer, 'Not built yet. The setting is saved for when it is.')}</div></div>
+  <div class="col"><h2>Save this look as a template</h2><div class="row"><input type="text" data-tpl-name maxlength="20" placeholder="Template name" aria-label="Template name" value="${esc(ui.tplName)}"><button class="btn" data-act="save-tpl">Save</button></div>
+    ${S.templates.length ? `<div class="row wrap">${S.templates.map((t) => `<button class="btn ghost danger" data-act="del-tpl" data-id="${t.id}">Remove ${esc(t.name)}</button>`).join('')}</div>` : ''}</div>
+  ${message()}
+  <button class="btn primary big" data-act="start">${svg(CAMERA)} Start filming</button>`;
+}
+
+function scoreEntry(r, h) {
+  return `<div class="card">${units(r).map((u) => { const v = got(r, h, u.id); return `<div class="prow"><span class="dot" style="background:${u.color}"></span>
+    <div class="grow"><b>${esc(u.name)}</b><br><span class="muted">${scoreWord(v - parOf(r, h))}</span></div>
+    <button class="stepper" data-score="${esc(u.id)}" data-d="-1" data-h="${h}" aria-label="One less for ${esc(u.name)}">−</button><span class="num">${v}</span>
+    <button class="stepper" data-score="${esc(u.id)}" data-d="1" data-h="${h}" aria-label="One more for ${esc(u.name)}">+</button></div>`; }).join('')}</div>`;
+}
+
+function film() {
+  const r = round(); if (!r) return go('home'), '';
+  if (r.done) return go('final'), '';
+  const k = lookOf(r), h = r.hole, n = r.clips.filter((c) => c.h === h).length, lastHole = h === r.holes - 1;
+  const camOn = cam.cameraOpen();
+  const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'OPENING' : 'HOLE ' + (h + 1) + ' OF ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
+  const fr = `<div class="sticky">${frame(k, `<video id="live" playsinline muted autoplay></video>${camOn || r.stage !== 'play' ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Add clips from your phone instead.'}</div>`}<div class="badge" id="badge" hidden><i></i><span></span></div>`)}</div>`;
+  if (r.stage === 'intro') {
+    return `${top}${fr}<p class="muted">This opening card starts your video. The scoreboard is added to your clips when you export, so the footage itself stays clean.</p>
+    <button class="btn primary big" data-act="tee">Start hole 1</button>`;
+  }
+  if (r.stage === 'recap') {
+    return `${top}${fr}<p class="muted">This card plays for a few seconds after the hole. Scores can still be fixed in the studio.</p>
+    <button class="btn" data-act="replay">Replay the card</button>
+    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish the round' : 'Go to hole ' + (h + 2)}</button>`;
+  }
+  return `${top}${fr}${message()}
+  <div class="row between"><div class="col" style="gap:2px"><b>${n} ${n === 1 ? 'clip' : 'clips'} on this hole</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
+    ${camOn ? '<button class="recbtn" id="rec" data-act="rec" aria-pressed="false" aria-label="Record"><i></i></button>' : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
+  <label class="btn">Add clips from this phone<input type="file" accept="video/*" multiple data-import></label>
+  <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
+    <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div></div>
+  <div class="col"><h2>Scores for hole ${h + 1}</h2>${scoreEntry(r, h)}</div>
+  <button class="btn primary big" data-act="hole-done">Finish hole ${h + 1}</button>
+  <button class="btn ghost" data-act="finish">End the round here</button>`;
+}
+const camLine = () => { const i = cam.info(); return i.w ? `Camera is on at ${i.w} × ${i.h}` : 'Camera is on'; };
+
+function finalScreen() {
+  const r = round(); if (!r) return go('home'), '';
+  const k = lookOf(r), st = stats(r), aw = awards(r);
+  const canResume = !(r.hole === r.holes - 1 && r.stage === 'recap');
+  return `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">ROUND COMPLETE</span><span style="width:48px"></span></div>
+  ${frame(k)}
+  ${aw.length ? `<div class="row wrap">${aw.map((a) => `<div class="award"><span class="muted">${a.t}</span><b>${esc(a.n)}</b><span class="muted">${a.d}</span></div>`).join('')}</div>` : ''}
+  ${played(r) ? `<div class="card scroll"><table><tr><th>${teamEntry(r) ? 'Team' : 'Player'}</th><th>Strokes</th><th>To par</th><th>Birdies</th><th>Pars</th><th>Bogeys+</th></tr>
+    ${st.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.st}</td><td>${fmtPar(x.toPar)}</td><td>${x.b}</td><td>${x.p}</td><td>${x.bo}</td></tr>`).join('')}</table></div>` : '<p class="note">No holes were scored.</p>'}
+  <button class="btn primary big" data-go="studio">Review and export the video</button>
+  ${canResume ? '<button class="btn" data-act="resume">Keep playing this round</button>' : ''}`;
+}
+
+function studio() {
+  const r = round(); if (!r) return go('home'), '';
+  const k = lookOf(r), T = timeline(r, k), total = T.reduce((a, x) => a + x.len, 0);
+  ui.sel = Math.min(ui.sel, Math.max(0, T.length - 1));
+  const it = T[ui.sel], clip = it && it.k === 'clip' ? r.clips[it.i] : null;
+  const groups = []; T.forEach((x, i) => { let g = groups[groups.length - 1]; if (!g || g.name !== x.group) groups.push(g = { name: x.group, items: [] }); g.items.push([x, i]); });
+  const e = ui.exp, nclips = T.filter((x) => x.k === 'clip').length;
+  return `<div class="bar"><button class="btn icon" data-go="${r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">STUDIO · ${time(total)}</span><span style="width:48px"></span></div>
+  <h1>Review and export</h1>${message()}
+  <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}
+    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name.toUpperCase()}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? 'Shot ' + x.shot : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
+  <div class="insp col">
+    ${clip ? `<div class="card pad col"><h2>Trim this clip</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
+      <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
+      <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
+      <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${ui.confirm === clip.id ? 'Tap again to delete this clip' : 'Delete this clip'}</button></div>` : ''}
+    ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${it.h + 1}</h2>${scoreEntry(r, it.h)}<p class="muted">Changing a score updates every scoreboard after it.</p></div>` : ''}
+    <div class="card pad col"><h2>Export</h2>
+      <div class="seg">${[[1080, 'Full HD'], [720, 'Smaller, faster']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
+      ${e && e.running ? `<div class="prog"><i id="progbar"></i></div><p class="muted" id="proglabel">Starting</p><p class="muted">Keep this screen open until it finishes.</p>`
+    : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
+      ${e && e.error ? `<p class="warn">${esc(e.error)}</p>` : ''}
+      ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
+        <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · built in ${Math.round(e.took)} seconds. ${esc(e.note)}</p>
+        ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to this phone</button>' : ''}
+        <a class="btn" href="${e.url}" download="${e.name}">Download the file</a>
+        ${e.mp4 ? '' : '<p class="muted">This browser made a WebM file. Safari on iPhone makes MP4.</p>'}` : ''}</div>
+    <p class="note">${r.clips.length} ${r.clips.length === 1 ? 'clip is' : 'clips are'} stored on this device. Delete the round from the home screen once your video is saved.</p>
+  </div></div>`;
+}
+
+/* ---------- drawing the canvases ---------- */
+let raf = 0;
+function sampleFor(r) { // look previews use a few made-up holes so the board has something to show
+  const s = JSON.parse(JSON.stringify(r)); s.scores = {}; s.yards = { 0: 385, 1: 164, 2: 512, 3: 402 };
+  const us = units(s); [[4, 5, 4, 6], [3, 3, 2, 4], [5, 4, 6, 5]].forEach((row, h) => { s.scores[h] = {}; us.forEach((u, i) => { s.scores[h][u.id] = row[(i + h) % 4] - (s.pars[h] === 4 ? 0 : 4 - s.pars[h]); }); });
+  s.started = true; s.hole = 3; return s;
+}
+function animateFull(ctx, W, H, r, k, h, under) {
+  const fm = fullModel(r, h), from = boardRect(W, H, boardModel(r, h, k, 0), k), ph = photosOf(r), t0 = performance.now();
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const step = (now) => {
+    const p = still ? 1 : Math.min(1, (now - t0) / 1000 / RECAP_GROW_SECONDS);
+    ctx.clearRect(0, 0, W, H); if (under) under();
+    drawFull(ctx, W, H, fm, k, ph, p, from);
+    if (p < 1) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+function paint(animate) {
+  const cv = document.getElementById('cv'), v = view(), r = subject();
+  if (!cv || !r) return;
+  cancelAnimationFrame(raf);
+  const k = lookOf(r), W = cv.width, H = cv.height, ctx = cv.getContext('2d'), ph = photosOf(r);
+  ctx.clearRect(0, 0, W, H);
+  if (v === 'look') {
+    const s = sampleFor(r), scene = () => drawScene(ctx, W, H);
+    if (ui.preview === 'intro') drawCard(ctx, W, H, introModel(s, k), k, ph);
+    else if (ui.preview === 'final') { s.done = true; drawCard(ctx, W, H, finalModel(s), k, ph); }
+    else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, 2, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, 2), k, ph, 1, null); } }
+    else { scene(); drawBoard(ctx, W, H, boardModel(s, 3, k, 2), k, ph); }
+  } else if (v === 'film') {
+    if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
+    else if (r.stage === 'recap') { if (animate) animateFull(ctx, W, H, r, k, r.hole); else drawFull(ctx, W, H, fullModel(r, r.hole), k, ph, 1, null); }
+    else drawBoard(ctx, W, H, boardModel(r, r.hole, k, r.clips.filter((c) => c.h === r.hole).length + 1), k, ph);
+  } else if (v === 'final') drawCard(ctx, W, H, finalModel(r), k, ph);
+  else if (v === 'studio') {
+    const it = timeline(r, k)[ui.sel];
+    if (!it) drawScene(ctx, W, H);
+    else if (it.k === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
+    else if (it.k === 'final') drawCard(ctx, W, H, finalModel(r), k, ph);
+    else if (it.k === 'recap') { drawScene(ctx, W, H); drawFull(ctx, W, H, fullModel(r, it.h), k, ph, 1, null); }
+    else drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot), k, ph);
+  }
+}
+
+/* ---------- render ---------- */
+const liveVideo = document.createElement('video');
+liveVideo.id = 'live'; liveVideo.muted = true; liveVideo.playsInline = true; liveVideo.autoplay = true; liveVideo.setAttribute('playsinline', '');
+let clipUrl = '', clipFor = '', tick = 0;
+
+function render() {
+  const v = view(), screens = { home, players, look: lookScreen, film, final: finalScreen, studio };
+  if (v !== 'film' && cam.cameraOpen() && !cam.recording()) cam.closeCamera();
+  const y = window.scrollY, html = (screens[v] || home)();
+  if (view() !== v) return; // the screen sent us somewhere else
+  app.className = v === 'studio' ? 'wide' : '';
+  app.innerHTML = html;
+  if (v === 'film') {
+    const ph = document.getElementById('live');
+    if (ph) { ph.replaceWith(liveVideo); if (cam.cameraOpen() && liveVideo.paused) liveVideo.play().catch(() => {}); }
+  }
+  if (v === 'studio') loadClipPreview();
+  paint();
+  if (ui.exp && ui.exp.running) progress(ui.exp.p, ui.exp.label);
+  window.scrollTo(0, ui.keepScroll ? y : 0); ui.keepScroll = false;
+}
+const redraw = () => { ui.keepScroll = true; render(); };
+const change = () => { save(); redraw(); };
+
+async function loadClipPreview() {
+  const r = round(), it = timeline(r, lookOf(r))[ui.sel], el = document.getElementById('clipv');
+  if (!el || !it || it.k !== 'clip') return;
+  if (clipFor !== it.id) {
+    if (clipUrl) URL.revokeObjectURL(clipUrl);
+    clipUrl = ''; clipFor = it.id;
+    const blob = await getClip(it.id).catch(() => null);
+    if (clipFor !== it.id) return;
+    if (blob) clipUrl = URL.createObjectURL(blob);
+  }
+  const now = document.getElementById('clipv');
+  if (!now) return;
+  if (!clipUrl) { ui.msg = 'This clip is missing from this device.'; return; }
+  now.src = clipUrl + '#t=' + (it.a || 0.001);
+  now.ontimeupdate = () => { const c = r.clips[it.i]; if (c && now.currentTime >= c.b) now.pause(); };
+}
+
+/* ---------- clips ---------- */
+async function addClip(blob, seconds) {
+  const r = round(), { measure } = await import('./export.js');
+  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await putClip(id, blob);
+  const m = await measure(blob);
+  const dur = Math.round((m.dur > 0 ? m.dur : seconds || 0) * 100) / 100;
+  if (!dur) { await deleteClip(id); throw new Error('That file could not be read as a video.'); }
+  r.clips.push({ id, h: r.hole, a: 0, b: dur, dur, w: m.w, vh: m.h, fps: m.fps });
+  if (!m.ok) ui.msg = 'A clip was saved, but this browser may not be able to put it in the video: ' + (m.error || 'unknown format') + '.';
+  save();
+}
+async function importFiles(files) {
+  ui.busy = 'Adding ' + files.length + (files.length === 1 ? ' clip' : ' clips') + '…'; ui.msg = ''; redraw();
+  for (const f of files) { try { await addClip(f, 0); } catch (e) { ui.msg = String(e.message || e); } }
+  ui.busy = ''; redraw();
+}
+async function toggleRecord() {
+  const btn = document.getElementById('rec'), badge = document.getElementById('badge');
+  if (!cam.recording()) {
+    try { cam.startRecording(); } catch (e) { ui.msg = 'Recording could not start: ' + (e.message || e); return redraw(); }
+    btn.setAttribute('aria-pressed', 'true'); btn.setAttribute('aria-label', 'Stop recording');
+    badge.hidden = false; badge.classList.add('on');
+    clearInterval(tick); tick = setInterval(() => { badge.querySelector('span').textContent = 'REC ' + time(cam.elapsed()); }, 250);
+    badge.querySelector('span').textContent = 'REC 0:00';
+    return;
+  }
+  clearInterval(tick);
+  const got1 = await cam.stopRecording();
+  ui.busy = 'Saving the clip…'; redraw();
+  try { if (got1) await addClip(got1.blob, got1.seconds); else ui.msg = 'Nothing was recorded.'; } catch (e) { ui.msg = String(e.message || e); }
+  ui.busy = ''; redraw();
+}
+
+/* ---------- export ---------- */
+function progress(p, label) {
+  const bar = document.getElementById('progbar'), lab = document.getElementById('proglabel');
+  if (bar) bar.style.width = Math.round((p || 0) * 100) + '%';
+  if (lab && label) lab.textContent = label + ' · ' + Math.round((p || 0) * 100) + '%';
+}
+async function runExport() {
+  const r = round(), k = lookOf(r);
+  if (ui.exp && ui.exp.url) URL.revokeObjectURL(ui.exp.url);
+  ui.exp = { running: true, p: 0, label: 'Starting' }; redraw();
+  let lock = null;
+  try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not supported */ }
+  try {
+    const { exportRound } = await import('./export.js');
+    const out = await exportRound(r, k, {
+      size: ui.size, getClip, photos: photosOf(r),
+      onProgress: (p, label) => { ui.exp.p = p; if (label) ui.exp.label = label; progress(p, ui.exp.label); },
+    });
+    const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + '.' + out.ext;
+    ui.exp = { ...out, url: URL.createObjectURL(out.blob), name, file: new File([out.blob], name, { type: out.blob.type }) };
+  } catch (e) {
+    console.error(e);
+    ui.exp = { error: 'The video could not be built: ' + (e.message || e) };
+  }
+  if (lock) lock.release().catch(() => {});
+  redraw();
+}
+
+/* ---------- events ---------- */
+const ACT = {
+  create() { S.draft = newRound(S.draft ? { ...S.draft } : {}); S.draft.look = { ...((S.draft && S.draft.look) || lastLook()) }; S.draft.photos = S.draft.photos || {}; save(); go('players'); },
+  open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; save(); go(round().done ? 'final' : 'film'); },
+  async 'del-round'(d) {
+    if (ui.confirm !== d.id) { ui.confirm = d.id; return redraw(); }
+    const r = S.rounds.find((x) => x.id === d.id);
+    for (const c of r.clips) await deleteClip(c.id).catch(() => {});
+    S.rounds = S.rounds.filter((x) => x.id !== d.id); if (S.current === d.id) S.current = null; ui.confirm = ''; change();
+  },
+  'add-player'() { const r = S.draft, n = r.players.length; r.players.push({ id: 'p' + Date.now().toString(36) + n, name: 'Player ' + (n + 1), team: n % r.teamDefs.length }); change(); },
+  'del-player'(d) { const r = S.draft, [p] = r.players.splice(+d.i, 1); delete r.photos[p.id]; change(); },
+  'add-team'() { const r = S.draft, free = ['Green', 'Orange', 'Purple', 'Teal'].find((c) => !r.teamDefs.some((t) => t.color === c)) || 'Gold'; r.teamDefs.push({ name: 'Team ' + free, color: free }); change(); },
+  'del-team'(d) { const r = S.draft, i = +d.i; r.teamDefs.splice(i, 1); r.players.forEach((p) => { if (p.team === i) p.team = 0; else if (p.team > i) p.team--; }); change(); },
+  'save-tpl'() { const name = ui.tplName.trim() || 'My look ' + (S.templates.length + 1); S.templates.push({ id: 't' + Date.now().toString(36), name, look: { ...S.draft.look } }); ui.tplName = ''; change(); },
+  'del-tpl'(d) { S.templates = S.templates.filter((t) => t.id !== d.id); change(); },
+  start() {
+    const r = S.draft;
+    if (r.teams && r.teamDefs.some((t, i) => !r.players.some((p) => p.team === i))) { ui.msg = 'Every team needs at least one player. Go back a step to fix the teams.'; return redraw(); }
+    r.started = true; r.created = Date.now(); r.look = { ...r.look, tracer: r.look.tracer }; S.rounds.push(r); S.current = r.id;
+    S.lastLook = { ...r.look, tracer: false }; // the tracer is off for every new round
+    S.draft = null; ui.msg = ''; save(); keepStorage(); go('film');
+  },
+  tee() { round().stage = 'play'; change(); },
+  async camera() {
+    const r = round();
+    try { await cam.openCamera(liveVideo, lookOf(r).shape); ui.msg = ''; }
+    catch (e) { ui.msg = e && e.name === 'NotAllowedError' ? 'Camera access was turned down. Allow the camera for this site in your browser settings, or add clips from this phone.' : 'The camera could not start: ' + (e.message || e); }
+    redraw();
+  },
+  rec() { toggleRecord(); },
+  'hole-done'() { const r = round(); if (cam.recording()) return; commitHole(r, r.hole); r.stage = 'recap'; save(); render(); paint(true); },
+  replay() { paint(true); },
+  next() { const r = round(); r.hole++; r.stage = 'play'; save(); render(); },
+  finish() { const r = round(); if (cam.recording()) return; r.done = true; save(); cam.closeCamera(); go('final'); },
+  resume() { const r = round(); r.done = false; save(); go('film'); },
+  async 'del-clip'(d) {
+    if (ui.confirm !== d.id) { ui.confirm = d.id; return redraw(); }
+    const r = round(); r.clips = r.clips.filter((c) => c.id !== d.id); await deleteClip(d.id).catch(() => {}); ui.confirm = ''; change();
+  },
+  export() { runExport(); },
+  async share() { try { await navigator.share({ files: [ui.exp.file] }); } catch (e) { /* closed without saving */ } },
+};
+const lastLook = () => ({ ...DEFAULT_LOOK, ...(S.lastLook || {}), tracer: false });
+
+app.addEventListener('click', (ev) => {
+  const el = ev.target.closest('button,a,[data-go]'); if (!el || el.disabled) return;
+  const d = el.dataset, r = subject(), k = r && r.look;
+  if (d.act !== 'del-round' && d.act !== 'del-clip') ui.confirm = '';
+  if (d.go) return go(d.go);
+  if (d.act) return ACT[d.act] && ACT[d.act](d);
+  if (d.format) { r.format = d.format; return change(); }
+  if (d.holes) { r.holes = +d.holes; return change(); }
+  if (d.teams) { r.teams = d.teams === '1'; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
+  if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
+  if (d.tpl) { const t = [...PRESETS, ...S.templates].find((x) => x.id === d.tpl); r.look = { ...DEFAULT_LOOK, ...t.look, label: k.label, tracer: false }; return change(); }
+  if (d.lookToggle) { k[d.lookToggle] = !k[d.lookToggle]; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; return change(); }
+  for (const key of ['shape', 'style', 'corner', 'theme', 'accent', 'font', 'icon']) {
+    const val = d['look' + key[0].toUpperCase() + key.slice(1)];
+    if (val) { k[key] = val; if (key === 'font') loadFonts([val]).then(() => paint()); return change(); }
+  }
+  const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
+  if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
+  if (d.par) { r.pars[r.hole] = +d.par; return change(); }
+  if (d.score) { setScore(r, +d.h, d.score, +d.d); return change(); }
+  if (d.sel) { ui.sel = +d.sel; return redraw(); }
+  if (d.size) { ui.size = +d.size; return redraw(); }
+});
+app.addEventListener('input', (ev) => {
+  const el = ev.target, d = el.dataset, r = subject();
+  if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
+  else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
+  else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
+  else if ('tplName' in d) ui.tplName = el.value;
+  else if ('yards' in d) { const n = parseInt(el.value, 10); if (n > 0) r.yards[r.hole] = Math.min(999, n); else delete r.yards[r.hole]; save(); paint(); }
+  else if (d.trim) {
+    const it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (!c) return;
+    const val = +el.value;
+    if (d.trim === 'a') c.a = Math.min(val, c.b - 0.2); else c.b = Math.max(val, c.a + 0.2);
+    c.a = Math.max(0, c.a); c.b = Math.min(c.dur, c.b);
+    const vid = document.getElementById('clipv'); if (vid) { try { vid.currentTime = d.trim === 'a' ? c.a : Math.max(c.a, c.b - 0.05); } catch (e) { /* not loaded yet */ } }
+    save();
+  }
+});
+app.addEventListener('change', async (ev) => {
+  const el = ev.target, d = el.dataset, r = subject();
+  if (d.playerTeam != null) { r.players[+d.playerTeam].team = +el.value; return change(); }
+  if (d.photo && el.files[0]) { try { r.photos[d.photo] = await shrinkPhoto(el.files[0]); } catch (e) { ui.msg = 'That photo could not be read.'; } return change(); }
+  if ('import' in d && el.files.length) return importFiles([...el.files]);
+  if (d.trim || d.playerName != null || d.teamName != null) redraw();
+});
+window.addEventListener('hashchange', () => { ui.msg = ''; ui.confirm = ''; render(); });
+window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });
+
+loadFonts().then(() => paint());
+render();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});

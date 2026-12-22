@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../js/engine.js';
+
+function round(format, teams, scores, pars) {
+  const r = E.newRound({
+    format, teams, holes: 18, pars,
+    players: [{ id: 'p1', name: 'Solomon', team: 0 }, { id: 'p2', name: 'John', team: 0 }, { id: 'p3', name: 'Nathaniel', team: 1 }, { id: 'p4', name: 'Ben', team: 1 }],
+  });
+  scores.forEach((row, h) => { r.scores[h] = { p1: row[0], p2: row[1], p3: row[2], p4: row[3], T0: row[0], T1: row[2] }; });
+  r.started = true; r.hole = scores.length;
+  return r;
+}
+const show = (r, upTo) => { const { S } = E.calc(r, upTo); return S.map((s) => E.display(r, S, s)); };
+
+test('best ball takes the lower score of each team', () => {
+  const r = round('bestball', true, [[4, 5, 4, 4], [3, 4, 5, 4], [4, 6, 4, 6]]);
+  assert.deepEqual(show(r, 3), ['\u22121', 'E']);
+});
+
+test('stroke play without teams ranks every player to par', () => {
+  const r = round('stroke', false, [[3, 4, 5, 6]]);
+  assert.deepEqual(show(r, 1), ['\u22121', 'E', '+1', '+2']);
+  const { S } = E.calc(r, 1);
+  assert.equal(E.ranked(r, S)[0].name, 'Solomon');
+  assert.equal(E.leadLine(r, S), 'Solomon leads');
+});
+
+test('match play shows holes up, and all square when level', () => {
+  const r = round('match', true, [[3, 4, 4, 4], [4, 4, 5, 5], [5, 5, 4, 4]]);
+  assert.deepEqual(show(r, 2), ['2 UP', '']);
+  assert.deepEqual(show(r, 1), ['1 UP', '']);
+  const level = round('match', true, [[3, 4, 4, 4], [5, 5, 4, 4]]);
+  assert.deepEqual(show(level, 2), ['AS', 'AS']);
+  assert.equal(E.leadLine(level, E.calc(level, 2).S), 'All square');
+});
+
+test('skins carry over when a hole is tied', () => {
+  const r = round('skins', false, [[4, 4, 5, 5], [4, 4, 4, 4], [3, 4, 4, 4]]);
+  const { S, carry } = E.calc(r, 3);
+  assert.equal(S[0].skins, 3);
+  assert.equal(carry, 0);
+  assert.equal(E.calc(r, 2).carry, 2);
+  assert.equal(E.boardModel(r, 2, E.DEFAULT_LOOK, 0).footer, '3 SKINS ON THIS HOLE');
+});
+
+test('stableford points: eagle 4, birdie 3, par 2, bogey 1, worse 0', () => {
+  const r = round('stableford', false, [[2, 3, 4, 5], [4, 4, 4, 7]]);
+  assert.deepEqual(show(r, 2), ['6 PTS', '5 PTS', '4 PTS', '1 PTS']);
+});
+
+test('a scramble is entered and scored once per team', () => {
+  const r = round('scramble', true, [[3, 9, 4, 9]]);
+  assert.deepEqual(E.units(r).map((u) => u.id), ['T0', 'T1']);
+  assert.deepEqual(show(r, 1), ['\u22121', 'E']);
+});
+
+test('pars set per hole change the score to par', () => {
+  const pars = Array(18).fill(4); pars[0] = 3; pars[1] = 5;
+  const r = round('stroke', false, [[3, 3, 3, 3], [4, 5, 6, 7]], pars);
+  assert.deepEqual(show(r, 2), ['\u22121', 'E', '+1', '+2']);
+});
+
+test('the board for a hole shows standings through the holes before it', () => {
+  const r = round('bestball', true, [[3, 4, 4, 4], [4, 4, 4, 4]]);
+  r.yards[2] = 385;
+  const m = E.boardModel(r, 2, E.DEFAULT_LOOK, 3);
+  assert.equal(m.hole, 3);
+  assert.deepEqual(m.meta, ['PAR 4', '385 YDS', 'SHOT 3']);
+  assert.deepEqual(m.rows.map((x) => [x.name, x.score, x.lead]), [['TEAM BLUE', '\u22121', true], ['TEAM RED', 'E', false]]);
+  assert.equal(m.rows[0].sub, 'SOLOMON \u00b7 JOHN');
+  assert.deepEqual(E.boardModel(r, 0, E.DEFAULT_LOOK, 0).rows.map((x) => x.lead), [false, false]);
+});
+
+test('the full card marks the hole winner and fills cells up to that hole', () => {
+  const r = round('bestball', true, [[3, 4, 4, 4], [4, 4, 5, 4], [5, 5, 4, 6]]);
+  const m = E.fullModel(r, 1);
+  assert.equal(m.head, 'HOLE 2 IS HALVED');
+  assert.equal(m.cols.length, 9);
+  assert.deepEqual(m.rows[0].cells.slice(0, 3), [{ v: 3, d: -1 }, { v: 4, d: 0 }, null]);
+  assert.equal(E.fullModel(r, 2).head, 'TEAM RED TAKES THE HOLE');
+  assert.equal(E.fullModel(round('stroke', false, Array(12).fill([4, 4, 4, 4])), 10).cols[0].n, 10);
+});
+
+test('the timeline runs intro, clips by hole, recaps, then the final card', () => {
+  const r = round('bestball', true, [[3, 4, 4, 4], [4, 4, 4, 4]]);
+  r.clips = [{ id: 'a', h: 0, a: 0, b: 10 }, { id: 'b', h: 1, a: 2, b: 9 }, { id: 'c', h: 0, a: 0, b: 5 }];
+  r.hole = 2; r.stage = 'play';
+  let t = E.timeline(r, E.DEFAULT_LOOK);
+  assert.deepEqual(t.map((x) => x.k + (x.id || '')), ['intro', 'clipa', 'clipc', 'recap', 'clipb', 'recap']);
+  assert.deepEqual(t.filter((x) => x.k === 'clip').map((x) => x.shot), [1, 2, 1]);
+  assert.equal(t[4].len, 7);
+  r.done = true;
+  t = E.timeline(r, { ...E.DEFAULT_LOOK, recap: false });
+  assert.deepEqual(t.map((x) => x.k), ['intro', 'clip', 'clip', 'clip', 'final']);
+  assert.deepEqual(E.timeline(E.newRound(), E.DEFAULT_LOOK), []);
+});
+
+test('stats and awards count birdies, pars and bogeys per player', () => {
+  const r = round('stroke', false, [[3, 4, 5, 4], [4, 4, 4, 6], [3, 4, 4, 4]]);
+  const st = E.stats(r);
+  assert.deepEqual([st[0].b, st[0].p, st[0].bo, st[0].toPar], [2, 1, 0, -2]);
+  const a = E.awards(r);
+  assert.equal(a[0].n, 'Solomon');
+  assert.equal(a[2].n, 'John');
+  assert.deepEqual(E.awards(E.newRound()), []);
+});
+
+test('setScore fills the hole with pars first and stays within 1 to 15', () => {
+  const r = round('stroke', false, []);
+  E.setScore(r, 0, 'p1', -1);
+  assert.deepEqual(r.scores[0], { p1: 3, p2: 4, p3: 4, p4: 4 });
+  for (let i = 0; i < 9; i++) E.setScore(r, 0, 'p1', -1);
+  assert.equal(r.scores[0].p1, 1);
+});
+
+test('an empty team is left off the board', () => {
+  const r = round('bestball', true, [[4, 4, 4, 4]]);
+  r.players.forEach((p) => { p.team = 0; });
+  assert.equal(E.sides(r).length, 1);
+  assert.equal(E.fullModel(r, 0).head, 'HOLE 1 COMPLETE');
+});

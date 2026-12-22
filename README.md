@@ -1,2 +1,45 @@
-# round-reel
-Film a golf round, keep score, export one video with a scoreboard
+# Round Reel
+
+Film a golf round on your phone, tap in the scores as you go, and export one video with a broadcast style scoreboard, an opening card, a full scorecard after every hole, and a final card.
+
+Everything happens on the device. Clips are stored in the browser, the video is built in the browser, and nothing is uploaded.
+
+## How it works
+
+1. **Create a video.** Pick the format (stroke play, match play, best ball, scramble, shamble, skins or Stableford), 9 or 18 holes, solo or teams, and up to 12 players with optional photos.
+2. **Design the video.** Four scoreboard styles, 20 board colors, 20 accent colors, four typefaces, icons, a label, and switches for par, yardage, shot counter, photos and the end of hole card. Looks can be saved as templates.
+3. **Film.** Record with the in-app camera or add clips already on the phone. Set par and yardage, enter scores, finish the hole.
+4. **Studio.** Review the timeline, trim clips, fix scores, then build the video and save it.
+
+The footage is never changed. The scoreboard is drawn from the scores when the video is built, so a score fixed later updates every graphic after it.
+
+## Run it
+
+There is no build step.
+
+```
+npm start          # serves the folder at http://localhost:8766
+npm test           # scoring and graphics data tests
+npm run test:app   # full walk through in a browser with a fake camera (needs Playwright and ffprobe)
+```
+
+The camera only works on `https` or `localhost`.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `js/engine.js` | Scoring rules for every format and the data behind each graphic. No DOM, fully tested. |
+| `js/graphics.js` | Draws the scoreboard and cards on a canvas. Used by the previews and by the export, so they match. |
+| `js/capture.js` | The in-app camera and recorder. |
+| `js/export.js` | Builds the MP4 with [Mediabunny](https://mediabunny.dev) (WebCodecs). |
+| `js/store.js` | Rounds in localStorage, clips in IndexedDB. |
+| `js/app.js` | The screens. |
+| `sw.js` | Lets the app open with no signal. |
+| `vendor/` | Mediabunny 1.66.5 and its AAC encoder (MPL-2.0), copied in so the app has no install step. |
+
+## Known limits
+
+- Camera quality in a web app is set by the browser, and on iPhone it is lower than the Camera app. For the best picture today, film in the Camera app and use **Add clips from this phone**. A native iPhone build (Capacitor) is the plan once the design is settled.
+- The ball tracer switch is saved with the look but the tracer itself is not built yet.
+- Rounds live on one device. There is no account or sync yet.

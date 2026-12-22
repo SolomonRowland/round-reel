@@ -1,0 +1,12 @@
+{
+  "name": "round-reel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Film a golf round, keep score as you go, and export one video with a broadcast style scoreboard.",
+  "scripts": {
+    "start": "python3 -m http.server 8766",
+    "test": "node --test tests/*.test.js",
+    "test:app": "node tests/e2e/app.e2e.js"
+  }
+}
