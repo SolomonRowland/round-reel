@@ -3,6 +3,7 @@
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, fullModel, introModel, finalModel, timeline, commitHole, setScore, scoreWord, fmtPar,
+  SCORINGS, COUNTS, POINT_ROWS, newCustom, rules,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, boardRect, loadFonts } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
@@ -27,6 +28,10 @@ const subject = () => (view() === 'players' || view() === 'look' ? S.draft : rou
 const lookOf = (r) => (r && r.look) || DEFAULT_LOOK;
 const size = (look) => (look.shape === 'tall' ? [720, 1280] : [1280, 720]);
 const time = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const pName = (p, i) => p.name.trim() || 'Player ' + (i + 1);
+const tName = (t) => t.name.trim() || 'Team ' + t.color;
+/** Empty name fields fall back to their hints. */
+function named(r) { r.players.forEach((p, i) => { p.name = pName(p, i); }); r.teamDefs.forEach((t) => { t.name = tName(t); }); return r; }
 const mb = (n) => (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB';
 
 /* ---------- player photos ---------- */
@@ -78,22 +83,30 @@ function home() {
 
 function players() {
   const r = S.draft; if (!r) return go('home'), '';
-  const f = FORMATS.find((x) => x.id === r.format);
+  const f = rules(r), c = r.custom;
   return `${head('Who is playing?', 'home', 'Step 1 of 2')}
-  <div class="col"><h2>Format</h2><div class="row wrap">${chips('format', FORMATS, r.format)}</div><p class="muted">${esc(f.note)}</p></div>
+  <div class="col"><h2>Format</h2><div class="opts">${chips('format', FORMATS, r.format)}</div><p class="muted">${esc(f.note)}</p></div>
+  ${r.format === 'custom' && c ? `<div class="card pad col"><h2>Design Your Game</h2>
+    <label class="col" style="gap:4px">Name<input type="text" data-custom-name maxlength="22" value="${esc(c.name)}"></label>
+    <div class="col" style="gap:6px"><span>How it is scored</span><div class="opts">${chips('cscore', SCORINGS, c.score)}</div><p class="muted">${SCORINGS.find((x) => x.id === c.score).note}</p></div>
+    ${c.score === 'points' ? `<div class="col" style="gap:6px"><span>Points for each result</span><div class="card">${POINT_ROWS.map(([k, n]) => `<div class="prow"><span class="grow">${n}</span>
+      <button class="stepper" data-cpoint="${k}" data-d="-1" aria-label="One less point for ${n}">−</button><span class="num">${String(c.points[k]).replace('-', '−')}</span>
+      <button class="stepper" data-cpoint="${k}" data-d="1" aria-label="One more point for ${n}">+</button></div>`).join('')}</div></div>` : ''}
+    ${c.score === 'skins' ? `<div class="card"><button class="toggle" data-act="ccarry" aria-pressed="${c.carry !== false}"><span>Tied holes carry over<br><span class="muted">Off means a tied hole is worth nothing</span></span><span class="track"><i></i></span></button></div>` : ''}
+    <div class="col" style="gap:6px"><span>How a team scores a hole</span><div class="opts">${chips('ccount', COUNTS, c.count)}</div><p class="muted">${COUNTS.find((x) => x.id === c.count).note}${r.teams ? '' : ' This only matters when you play in teams.'}</p></div></div>` : ''}
   <div class="col"><h2>Holes</h2><div class="seg">${[9, 18].map((n) => `<button data-holes="${n}" aria-pressed="${r.holes === n}">${n} holes</button>`).join('')}</div></div>
   <div class="col"><h2>Sides</h2><div class="seg"><button data-teams="0" aria-pressed="${!r.teams}">Every player solo</button><button data-teams="1" aria-pressed="${r.teams}">Teams</button></div></div>
   ${r.teams ? `<div class="col"><h2>Teams</h2>${r.teamDefs.map((t, i) => `<div class="card pad col"><div class="row"><span class="dot" style="background:${COLORS[t.color]}"></span>
-    <input type="text" aria-label="Team ${i + 1} name" value="${esc(t.name)}" data-team-name="${i}" maxlength="18">
+    <input type="text" aria-label="Team ${i + 1} name" value="${esc(t.name)}" placeholder="${esc(tName(t))}" data-team-name="${i}" maxlength="18">
     ${r.teamDefs.length > 2 ? `<button class="btn ghost danger" data-act="del-team" data-i="${i}">Remove</button>` : ''}</div>
     ${swatches('team-color-' + i, t.color)}</div>`).join('')}
     ${r.teamDefs.length < 6 ? '<button class="btn" data-act="add-team">Add a team</button>' : ''}</div>` : ''}
   <div class="col"><h2>Players, ${r.players.length} of 12</h2><div class="card">${r.players.map((p, i) => `<div class="prow">
     <label class="av photo ${r.photos && r.photos[p.id] ? 'has' : ''}" style="${r.photos && r.photos[p.id] ? `background-image:url(${r.photos[p.id]})` : ''}" title="Add a photo">
-      ${r.photos && r.photos[p.id] ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(p.name)}"></label>
-    <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" data-player-name="${i}" maxlength="16">
-    ${r.teams ? `<select aria-label="Team for ${esc(p.name)}" data-player-team="${i}" style="width:auto;max-width:120px">${r.teamDefs.map((t, j) => `<option value="${j}" ${p.team === j ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}
-    ${r.players.length > 1 ? `<button class="btn ghost danger" data-act="del-player" data-i="${i}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}</div>`).join('')}</div>
+      ${r.photos && r.photos[p.id] ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(pName(p, i))}"></label>
+    <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" placeholder="Player ${i + 1}" autocapitalize="words" data-player-name="${i}" maxlength="16">
+    ${r.teams ? `<select aria-label="Team for ${esc(pName(p, i))}" data-player-team="${i}" style="width:auto;max-width:120px">${r.teamDefs.map((t, j) => `<option value="${j}" ${p.team === j ? 'selected' : ''}>${esc(tName(t))}</option>`).join('')}</select>` : ''}
+    ${r.players.length > 1 ? `<button class="btn ghost danger" data-act="del-player" data-i="${i}" aria-label="Remove ${esc(pName(p, i))}">✕</button>` : ''}</div>`).join('')}</div>
     ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a player</button>' : ''}
     <p class="muted">Tap a circle to add a face. Photos can show on the scoreboard and on the opening and final cards.</p></div>
   <button class="btn primary big" data-go="look">Next: design the video</button>`;
@@ -105,13 +118,13 @@ function lookScreen() {
   return `${head('Design the video', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
   <div class="seg">${[['play', 'Play'], ['recap', 'Hole end'], ['intro', 'Opening'], ['final', 'Final']].map(([id, n]) => `<button data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
-  <div class="col"><h2>Start from a template</h2><div class="row wrap">${tpls.map((t) => `<button class="chip" data-tpl="${t.id}">${esc(t.name)}</button>`).join('')}</div></div>
+  <div class="col"><h2>Start from a template</h2><div class="opts">${tpls.map((t) => `<button class="chip" data-tpl="${t.id}">${esc(t.name)}</button>`).join('')}</div></div>
   <div class="col"><h2>Video shape</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Wide, for YouTube</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Tall, for Reels</button></div></div>
-  <div class="col"><h2>Scoreboard style</h2><div class="row wrap">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal'], k.style)}</div></div>
+  <div class="col"><h2>Scoreboard style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
   <div class="col"><h2>Board color</h2>${swatches('look-theme', k.theme)}</div>
   <div class="col"><h2>Accent color</h2>${swatches('look-accent', k.accent)}</div>
-  <div class="col"><h2>Lettering</h2><div class="row wrap">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
+  <div class="col"><h2>Lettering</h2><div class="opts">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
   <div class="col"><h2>Icon</h2><div class="row wrap icons">${ICON_NAMES.map((n) => `<button data-look-icon="${n}" aria-pressed="${k.icon === n}" aria-label="${n}">${n === 'None' ? 'None' : svg(iconPaths(n))}</button>`).join('')}</div></div>
   <div class="col"><h2>Label</h2><input type="text" data-look-label maxlength="22" value="${esc(k.label)}" placeholder="Course or event name, optional" aria-label="Label"></div>
   <div class="col"><h2>Show on the video</h2><div class="card">
@@ -139,7 +152,7 @@ function film() {
   if (r.done) return go('final'), '';
   const k = lookOf(r), h = r.hole, n = r.clips.filter((c) => c.h === h).length, lastHole = h === r.holes - 1;
   const camOn = cam.cameraOpen();
-  const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'OPENING' : 'HOLE ' + (h + 1) + ' OF ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
+  const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'Opening' : 'Hole ' + (h + 1) + ' of ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
   const fr = `<div class="sticky">${frame(k, `<video id="live" playsinline muted autoplay></video>${camOn || r.stage !== 'play' ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Add clips from your phone instead.'}</div>`}<div class="badge" id="badge" hidden><i></i><span></span></div>`)}</div>`;
   if (r.stage === 'intro') {
     return `${top}${fr}<p class="muted">This opening card starts your video. The scoreboard is added to your clips when you export, so the footage itself stays clean.</p>
@@ -166,7 +179,7 @@ function finalScreen() {
   const r = round(); if (!r) return go('home'), '';
   const k = lookOf(r), st = stats(r), aw = awards(r);
   const canResume = !(r.hole === r.holes - 1 && r.stage === 'recap');
-  return `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">ROUND COMPLETE</span><span style="width:48px"></span></div>
+  return `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">Round Complete</span><span style="width:48px"></span></div>
   ${frame(k)}
   ${aw.length ? `<div class="row wrap">${aw.map((a) => `<div class="award"><span class="muted">${a.t}</span><b>${esc(a.n)}</b><span class="muted">${a.d}</span></div>`).join('')}</div>` : ''}
   ${played(r) ? `<div class="card scroll"><table><tr><th>${teamEntry(r) ? 'Team' : 'Player'}</th><th>Strokes</th><th>To par</th><th>Birdies</th><th>Pars</th><th>Bogeys+</th></tr>
@@ -182,10 +195,10 @@ function studio() {
   const it = T[ui.sel], clip = it && it.k === 'clip' ? r.clips[it.i] : null;
   const groups = []; T.forEach((x, i) => { let g = groups[groups.length - 1]; if (!g || g.name !== x.group) groups.push(g = { name: x.group, items: [] }); g.items.push([x, i]); });
   const e = ui.exp, nclips = T.filter((x) => x.k === 'clip').length;
-  return `<div class="bar"><button class="btn icon" data-go="${r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">STUDIO · ${time(total)}</span><span style="width:48px"></span></div>
+  return `<div class="bar"><button class="btn icon" data-go="${r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
   <h1>Review and export</h1>${message()}
   <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}
-    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name.toUpperCase()}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? 'Shot ' + x.shot : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
+    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? 'Shot ' + x.shot : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
   <div class="insp col">
     ${clip ? `<div class="card pad col"><h2>Trim this clip</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
@@ -209,7 +222,7 @@ function studio() {
 /* ---------- drawing the canvases ---------- */
 let raf = 0;
 function sampleFor(r) { // look previews use a few made-up holes so the board has something to show
-  const s = JSON.parse(JSON.stringify(r)); s.scores = {}; s.yards = { 0: 385, 1: 164, 2: 512, 3: 402 };
+  const s = named(JSON.parse(JSON.stringify(r))); s.scores = {}; s.yards = { 0: 385, 1: 164, 2: 512, 3: 402 };
   const us = units(s); [[4, 5, 4, 6], [3, 3, 2, 4], [5, 4, 6, 5]].forEach((row, h) => { s.scores[h] = {}; us.forEach((u, i) => { s.scores[h][u.id] = row[(i + h) % 4] - (s.pars[h] === 4 ? 0 : 4 - s.pars[h]); }); });
   s.started = true; s.hole = 3; return s;
 }
@@ -356,7 +369,13 @@ async function runExport() {
 
 /* ---------- events ---------- */
 const ACT = {
-  create() { S.draft = newRound(S.draft ? { ...S.draft } : {}); S.draft.look = { ...((S.draft && S.draft.look) || lastLook()) }; S.draft.photos = S.draft.photos || {}; save(); go('players'); },
+  create() {
+    if (!S.draft) { // names start empty so the hints show; an unfinished setup is kept as it was
+      const d = newRound({}); d.players.forEach((p) => { p.name = ''; }); d.teamDefs.forEach((t) => { t.name = ''; });
+      d.look = lastLook(); d.photos = {}; S.draft = d;
+    }
+    save(); go('players');
+  },
   open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; save(); go(round().done ? 'final' : 'film'); },
   async 'del-round'(d) {
     if (ui.confirm !== d.id) { ui.confirm = d.id; return redraw(); }
@@ -364,16 +383,17 @@ const ACT = {
     for (const c of r.clips) await deleteClip(c.id).catch(() => {});
     S.rounds = S.rounds.filter((x) => x.id !== d.id); if (S.current === d.id) S.current = null; ui.confirm = ''; change();
   },
-  'add-player'() { const r = S.draft, n = r.players.length; r.players.push({ id: 'p' + Date.now().toString(36) + n, name: 'Player ' + (n + 1), team: n % r.teamDefs.length }); change(); },
+  ccarry() { S.draft.custom.carry = S.draft.custom.carry === false; change(); },
+  'add-player'() { const r = S.draft, n = r.players.length; r.players.push({ id: 'p' + Date.now().toString(36) + n, name: '', team: n % r.teamDefs.length }); change(); },
   'del-player'(d) { const r = S.draft, [p] = r.players.splice(+d.i, 1); delete r.photos[p.id]; change(); },
-  'add-team'() { const r = S.draft, free = ['Green', 'Orange', 'Purple', 'Teal'].find((c) => !r.teamDefs.some((t) => t.color === c)) || 'Gold'; r.teamDefs.push({ name: 'Team ' + free, color: free }); change(); },
+  'add-team'() { const r = S.draft, free = ['Green', 'Orange', 'Purple', 'Teal'].find((c) => !r.teamDefs.some((t) => t.color === c)) || 'Gold'; r.teamDefs.push({ name: '', color: free }); change(); },
   'del-team'(d) { const r = S.draft, i = +d.i; r.teamDefs.splice(i, 1); r.players.forEach((p) => { if (p.team === i) p.team = 0; else if (p.team > i) p.team--; }); change(); },
   'save-tpl'() { const name = ui.tplName.trim() || 'My look ' + (S.templates.length + 1); S.templates.push({ id: 't' + Date.now().toString(36), name, look: { ...S.draft.look } }); ui.tplName = ''; change(); },
   'del-tpl'(d) { S.templates = S.templates.filter((t) => t.id !== d.id); change(); },
   start() {
     const r = S.draft;
     if (r.teams && r.teamDefs.some((t, i) => !r.players.some((p) => p.team === i))) { ui.msg = 'Every team needs at least one player. Go back a step to fix the teams.'; return redraw(); }
-    r.started = true; r.created = Date.now(); r.look = { ...r.look, tracer: r.look.tracer }; S.rounds.push(r); S.current = r.id;
+    named(r); r.started = true; r.created = Date.now(); r.look = { ...r.look, tracer: r.look.tracer }; S.rounds.push(r); S.current = r.id;
     S.lastLook = { ...r.look, tracer: false }; // the tracer is off for every new round
     S.draft = null; ui.msg = ''; save(); keepStorage(); go('film');
   },
@@ -405,7 +425,10 @@ app.addEventListener('click', (ev) => {
   if (d.act !== 'del-round' && d.act !== 'del-clip') ui.confirm = '';
   if (d.go) return go(d.go);
   if (d.act) return ACT[d.act] && ACT[d.act](d);
-  if (d.format) { r.format = d.format; return change(); }
+  if (d.format) { r.format = d.format; if (d.format === 'custom' && !r.custom) r.custom = newCustom(); return change(); }
+  if (d.cscore) { r.custom.score = d.cscore; return change(); }
+  if (d.ccount) { r.custom.count = d.ccount; return change(); }
+  if (d.cpoint) { r.custom.points[d.cpoint] = Math.max(-10, Math.min(20, r.custom.points[d.cpoint] + +d.d)); return change(); }
   if (d.holes) { r.holes = +d.holes; return change(); }
   if (d.teams) { r.teams = d.teams === '1'; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
@@ -425,6 +448,7 @@ app.addEventListener('click', (ev) => {
 app.addEventListener('input', (ev) => {
   const el = ev.target, d = el.dataset, r = subject();
   if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
+  else if ('customName' in d) { r.custom.name = el.value; save(); }
   else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
   else if ('tplName' in d) ui.tplName = el.value;

@@ -1,14 +1,57 @@
 // Scoring rules and the data behind every graphic. No DOM in this file, so it runs in tests.
 
+const STABLEFORD = { albatross: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double: 0 };
+const MODIFIED = { albatross: 8, eagle: 5, birdie: 2, par: 0, bogey: -1, double: -3 };
+
+/**
+ * Every format is a small set of rules:
+ *   score: 'par' (strokes to par), 'points', 'holes' (holes won, match play) or 'skins'
+ *   count: how a team gets its number on a hole: 'best' ball, 'total' of every ball, or one 'team' ball
+ */
 export const FORMATS = [
-  { id: 'stroke', name: 'Stroke play', note: 'Each side with its score to par, ranked from first to last.' },
-  { id: 'match', name: 'Match play', note: 'Who is up and by how many holes, for example 2 UP.' },
-  { id: 'bestball', name: 'Best ball', note: 'Each team with its best score on every hole, as a total to par.' },
-  { id: 'scramble', name: 'Scramble', note: 'One score per team on each hole, as a total to par.' },
-  { id: 'shamble', name: 'Shamble', note: 'Team total to par, counting the best ball after the shared drive.' },
-  { id: 'skins', name: 'Skins', note: 'Skins won per side, and how many are riding on this hole.' },
-  { id: 'stableford', name: 'Stableford', note: 'Points per side. Par is 2, birdie 3, eagle 4, bogey 1.' },
+  { id: 'stroke', name: 'Stroke play', note: 'Each side with its score to par, ranked from first to last.', score: 'par', count: 'best' },
+  { id: 'match', name: 'Match play', note: 'Who is up and by how many holes, for example 2 UP.', score: 'holes', count: 'best' },
+  { id: 'bestball', name: 'Best ball', note: 'Each team with its best score on every hole, as a total to par.', score: 'par', count: 'best' },
+  { id: 'scramble', name: 'Scramble', note: 'One score per team on each hole, as a total to par.', score: 'par', count: 'team' },
+  { id: 'shamble', name: 'Shamble', note: 'Team total to par, counting the best ball after the shared drive.', score: 'par', count: 'best' },
+  { id: 'altshot', name: 'Alternate shot', note: 'Partners take turns hitting one ball. One score per team, as a total to par.', score: 'par', count: 'team' },
+  { id: 'skins', name: 'Skins', note: 'Skins won per side, and how many are riding on this hole.', score: 'skins', count: 'best', carry: true },
+  { id: 'stableford', name: 'Stableford', note: 'Points per side. Par is 2, birdie 3, eagle 4, bogey 1.', score: 'points', count: 'best', points: STABLEFORD },
+  { id: 'modified', name: 'Modified Stableford', note: 'Points that reward attacking. Birdie 2, eagle 5, par 0, bogey \u22121, double bogey or worse \u22123.', score: 'points', count: 'best', points: MODIFIED },
+  { id: 'custom', name: 'Custom', note: 'Design your own game.', score: 'par', count: 'best' },
 ];
+
+export const SCORINGS = [
+  { id: 'par', name: 'Strokes to par', note: 'Lowest total wins.' },
+  { id: 'points', name: 'Points', note: 'Points for each hole. Most points wins.' },
+  { id: 'holes', name: 'Holes won', note: 'Win a hole outright to go up, like match play.' },
+  { id: 'skins', name: 'Skins', note: 'Win a hole outright to take the skin.' },
+];
+export const COUNTS = [
+  { id: 'best', name: 'Best ball', note: 'The best score on the team counts.' },
+  { id: 'total', name: 'Every ball', note: 'All scores on the team are added together.' },
+  { id: 'team', name: 'One team ball', note: 'The team plays one ball and enters one score.' },
+];
+export const POINT_ROWS = [['albatross', 'Albatross or better'], ['eagle', 'Eagle'], ['birdie', 'Birdie'], ['par', 'Par'], ['bogey', 'Bogey'], ['double', 'Double bogey or worse']];
+export const newCustom = () => ({ name: 'My game', score: 'par', count: 'best', carry: true, points: { ...STABLEFORD } });
+
+/** The rules in force for a round. A custom round carries its own. */
+export function rules(r) {
+  const f = FORMATS.find((x) => x.id === r.format) || FORMATS[0];
+  if (r.format !== 'custom') return f;
+  const c = { ...newCustom(), ...(r.custom || {}) };
+  return { ...f, name: c.name.trim() || 'Custom', note: customNote(c), score: c.score, count: c.count, carry: c.carry, points: { ...STABLEFORD, ...c.points } };
+}
+function customNote(c) {
+  const how = { par: 'Strokes to par, lowest total wins.', points: 'Points on every hole, most points wins.', holes: 'Win holes outright to go up.', skins: 'Win a hole outright to take the skin' + (c.carry ? ', ties carry over.' : ', ties are lost.') }[c.score];
+  const team = { best: 'Teams count their best ball.', total: 'Teams add up every ball.', team: 'Teams play one ball.' }[c.count];
+  return how + ' ' + team;
+}
+/** Points for a score against par. */
+export function pointsFor(pts, d) {
+  const p = pts || STABLEFORD;
+  return d <= -3 ? p.albatross : d === -2 ? p.eagle : d === -1 ? p.birdie : d === 0 ? p.par : d === 1 ? p.bogey : p.double;
+}
 
 export const COLORS = {
   Black: '#13231C', Charcoal: '#3A4046', Slate: '#5B6770', White: '#FFFFFF', Cream: '#F3EBD8',
@@ -30,7 +73,7 @@ export const RECAP_GROW_SECONDS = 1;
 export const FINAL_SECONDS = 6;
 
 export const fmtPar = (n) => (n === 0 ? 'E' : n > 0 ? '+' + n : '\u2212' + Math.abs(n));
-export const formatName = (r) => FORMATS.find((f) => f.id === r.format).name;
+export const formatName = (r) => rules(r).name;
 export const parOf = (r, h) => (r.pars && r.pars[h]) || 4;
 
 export function newRound(base = {}) {
@@ -39,6 +82,7 @@ export function newRound(base = {}) {
     created: Date.now(),
     format: base.format || 'stroke',
     holes: base.holes || 18,
+    custom: base.custom ? { ...base.custom, points: { ...base.custom.points } } : null,
     teams: !!base.teams,
     players: (base.players || [{ id: 'p1', name: 'Player 1', team: 0 }, { id: 'p2', name: 'Player 2', team: 1 }]).map((p) => ({ ...p })),
     teamDefs: (base.teamDefs || [{ name: 'Team Blue', color: 'Blue' }, { name: 'Team Red', color: 'Red' }]).map((t) => ({ ...t })),
@@ -61,7 +105,7 @@ export function sides(r) {
 }
 
 /** A scramble is scored once per team. Every other format is scored per player. */
-export const teamEntry = (r) => r.teams && r.format === 'scramble';
+export const teamEntry = (r) => r.teams && rules(r).count === 'team';
 
 /** Who gets a score box on the entry screen. */
 export function units(r) {
@@ -72,43 +116,57 @@ export function units(r) {
 /** Strokes for one unit on one hole. A hole with no entry counts as par. */
 export const got = (r, h, id) => (r.scores[h] && r.scores[h][id] != null ? r.scores[h][id] : parOf(r, h));
 
-/** A side's score on a hole: its own score in a scramble, otherwise its best ball. */
+/** A side's score on a hole: one team ball, every ball added up, or its best ball. */
 export function sideHole(r, s, h) {
-  return teamEntry(r) ? got(r, h, s.id) : Math.min(...s.members.map((p) => got(r, h, p.id)));
+  if (teamEntry(r)) return got(r, h, s.id);
+  const v = s.members.map((p) => got(r, h, p.id));
+  return r.teams && rules(r).count === 'total' ? v.reduce((a, x) => a + x, 0) : Math.min(...v);
+}
+/** Par for a side on a hole. It is the hole's par unless every ball on the team counts. */
+export const sidePar = (r, s, h) => parOf(r, h) * (r.teams && rules(r).count === 'total' ? s.members.length : 1);
+/** Points for a side on a hole. When every ball counts, each player's points are added. */
+export function sidePoints(r, s, h) {
+  const R = rules(r), p = parOf(r, h);
+  if (r.teams && R.count === 'total' && !teamEntry(r)) return s.members.reduce((a, m) => a + pointsFor(R.points, got(r, h, m.id) - p), 0);
+  return pointsFor(R.points, sideHole(r, s, h) - p);
 }
 
 /** Running totals for every side over the scored holes before `upTo`. */
 export function calc(r, upTo) {
+  const R = rules(r);
   const S = sides(r).map((s) => ({ ...s, strokes: 0, toPar: 0, pts: 0, won: 0, skins: 0 }));
   let carry = 0;
   for (let h = 0; h < upTo; h++) {
     if (!r.scores[h]) continue;
-    const v = S.map((s) => sideHole(r, s, h));
-    const p = parOf(r, h);
-    S.forEach((s, i) => { s.strokes += v[i]; s.toPar += v[i] - p; s.pts += Math.max(0, 2 - (v[i] - p)); });
-    const m = Math.min(...v);
-    const w = v.filter((x) => x === m).length === 1 ? v.indexOf(m) : -1;
-    if (w >= 0) { S[w].won++; S[w].skins += 1 + carry; carry = 0; } else carry++;
+    const v = S.map((s) => sideHole(r, s, h)), pts = S.map((s) => sidePoints(r, s, h));
+    S.forEach((s, i) => { s.strokes += v[i]; s.toPar += v[i] - sidePar(r, s, h); s.pts += pts[i]; });
+    // a hole is won outright by the lowest score, or by the most points in a points game
+    const key = R.score === 'points' ? pts.map((x) => -x) : v;
+    const m = Math.min(...key);
+    const w = key.filter((x) => x === m).length === 1 ? key.indexOf(m) : -1;
+    if (w >= 0) { S[w].won++; S[w].skins += 1 + carry; carry = 0; } else if (R.carry !== false) carry++;
   }
   return { S, carry };
 }
 
 /** Lower is better, whatever the format. */
 export function rankKey(r, s) {
-  return r.format === 'match' ? -s.won : r.format === 'skins' ? -s.skins : r.format === 'stableford' ? -s.pts : s.toPar;
+  const k = rules(r).score;
+  return k === 'holes' ? -s.won : k === 'skins' ? -s.skins : k === 'points' ? -s.pts : s.toPar;
 }
 export const ranked = (r, S) => [...S].sort((a, b) => rankKey(r, a) - rankKey(r, b));
 /** Two-side match play keeps its order so the sides do not swap places on screen. */
-export const ordered = (r, S) => (r.format === 'match' && S.length === 2 ? S : ranked(r, S));
+export const ordered = (r, S) => (rules(r).score === 'holes' && S.length === 2 ? S : ranked(r, S));
 
 /** The number shown beside a side. */
 export function display(r, S, s) {
-  if (r.format === 'match') {
+  const k = rules(r).score;
+  if (k === 'holes') {
     if (S.length === 2) { const o = S.find((x) => x.id !== s.id); const d = s.won - o.won; return d > 0 ? d + ' UP' : d === 0 ? 'AS' : ''; }
     return String(s.won);
   }
-  if (r.format === 'skins') return String(s.skins);
-  if (r.format === 'stableford') return s.pts + ' PTS';
+  if (k === 'skins') return String(s.skins);
+  if (k === 'points') return s.pts + ' PTS';
   return fmtPar(s.toPar);
 }
 
@@ -121,7 +179,7 @@ export function leaderTest(r, S) {
 
 export function leadLine(r, S, final) {
   const R = ranked(r, S);
-  if (R.length < 2 || rankKey(r, R[0]) === rankKey(r, R[1])) return final ? 'It ends in a tie' : r.format === 'match' ? 'All square' : 'All tied up';
+  if (R.length < 2 || rankKey(r, R[0]) === rankKey(r, R[1])) return final ? 'It ends in a tie' : rules(r).score === 'holes' ? 'All square' : 'All tied up';
   return R[0].name + (final ? ' wins' : ' leads');
 }
 
@@ -167,7 +225,7 @@ export function boardModel(r, h, look, shot) {
       name: s.name.toUpperCase(), sub: r.teams ? membersLine(s, ' \u00b7 ').toUpperCase() : '',
       color: s.color, score: display(r, S, s) || '\u2013', lead: lead(s), faces: faces(s),
     })),
-    footer: r.format === 'skins' ? carry + 1 + (carry ? ' SKINS' : ' SKIN') + ' ON THIS HOLE' : '',
+    footer: rules(r).score === 'skins' ? carry + 1 + (carry ? ' SKINS' : ' SKIN') + ' ON THIS HOLE' : '',
   };
 }
 
@@ -175,7 +233,7 @@ export function boardModel(r, h, look, shot) {
 export function fullModel(r, h) {
   const { S } = calc(r, h + 1);
   const lead = leaderTest(r, S);
-  const v = S.map((s) => sideHole(r, s, h));
+  const v = rules(r).score === 'points' ? S.map((s) => -sidePoints(r, s, h)) : S.map((s) => sideHole(r, s, h));
   const m = Math.min(...v);
   const solo = v.filter((x) => x === m).length === 1;
   const start = h < 9 ? 0 : 9;
@@ -186,11 +244,11 @@ export function fullModel(r, h) {
     hole: h + 1, par: parOf(r, h),
     head: (S.length > 1 ? (solo ? S[v.indexOf(m)].name + ' takes the hole' : 'Hole ' + (h + 1) + ' is halved') : 'Hole ' + (h + 1) + ' complete').toUpperCase(),
     lead: leadLine(r, S).toUpperCase(),
-    totLabel: { match: 'MATCH', skins: 'SKINS', stableford: 'POINTS' }[r.format] || 'TOTAL',
+    totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS' }[rules(r).score] || 'TOTAL',
     cols,
     rows: ordered(r, S).map((s) => ({
       name: s.name, color: s.color, faces: faces(s), lead: lead(s), total: display(r, S, s) || '\u2013',
-      cells: cols.map((c) => { const i = c.n - 1; if (i > h || !(r.scores[i] || i === h)) return null; const val = sideHole(r, s, i); return { v: val, d: val - parOf(r, i) }; }),
+      cells: cols.map((c) => { const i = c.n - 1; if (i > h || !(r.scores[i] || i === h)) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
     })),
     foot: showPlayers ? 'THIS HOLE   ' + units(r).map((u) => u.name.toUpperCase() + ' ' + got(r, h, u.id)).join('   \u00b7   ') : '',
   };
@@ -205,7 +263,7 @@ export function introModel(r, look) {
   return {
     eye: (look.label ? look.label.toUpperCase() + ' \u00b7 ' : '') + formatName(r).toUpperCase() + ' \u00b7 ' + r.holes + ' HOLES',
     title: (S.length === 2 ? S[0].name + ' vs ' + S[1].name : S.length + ' players, one winner').toUpperCase(),
-    sub: FORMATS.find((f) => f.id === r.format).note,
+    sub: rules(r).note,
     sides: sideCards(r, S),
   };
 }
