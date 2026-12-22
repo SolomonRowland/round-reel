@@ -183,7 +183,7 @@ test('shots are counted per player on each hole', () => {
 });
 
 test('a team ball counts shots per team', () => {
-  const r = round('scramble', true, [[4, 0, 5, 0]]);
+  const r = round('altshot', true, [[4, 0, 5, 0]]);
   r.clips = [{ id: 'a', h: 0, who: 'p1', a: 0, b: 2 }, { id: 'b', h: 0, who: 'p2', a: 0, b: 2 }];
   assert.equal(E.nextShot(r, 0, 'p1'), 3);
   assert.equal(E.nextShot(r, 0, 'p3'), 1);
@@ -252,4 +252,22 @@ test('a match ends once a side is up by more than the holes left', () => {
   assert.equal(E.matchResult(full).text, '1 UP');
   const early = round('match', true, [[3, 4, 4, 4]]);
   assert.equal(E.matchResult(early), null);
+});
+
+test('in a scramble teammates share a stroke, and it moves on when a player hits again', () => {
+  const r = round('scramble', true, []);
+  const hit = (who) => { const s = E.nextShot(r, 0, who); r.clips.push({ id: 'c' + r.clips.length, h: 0, who, s, a: 0, b: 5 }); delete r.sOver; return s; };
+  // Blue: one player hits the drive, then holes out. Two hits, two strokes.
+  assert.deepEqual([hit('p1'), hit('p1')], [1, 2]);
+  // Red: both players hit every stroke, then one putt drops. Seven hits, four strokes.
+  assert.deepEqual(['p3', 'p4', 'p3', 'p4', 'p4', 'p3', 'p3'].map(hit), [1, 1, 2, 2, 3, 3, 4]);
+  // the filmer can correct the next clip: p2 sat out stroke 2, so their next hit is stroke 3
+  assert.equal(E.nextShot(r, 0, 'p2'), 2);
+  r.sOver = { h: 0, key: E.shotKey(r, 'p2'), n: 3 };
+  assert.equal(hit('p2'), 3);
+  const shots = E.timeline(r, E.DEFAULT_LOOK).filter((x) => x.k === 'clip').map((x) => x.shot);
+  assert.deepEqual(shots, [1, 2, 1, 1, 2, 2, 3, 3, 4, 3]);
+  // alternate shot is one ball and one hit per stroke, so every clip still counts
+  const alt = round('altshot', true, []); alt.clips = [{ id: 'a', h: 0, who: 'p1' }, { id: 'b', h: 0, who: 'p2' }];
+  assert.equal(E.nextShot(alt, 0, 'p1'), 3);
 });
