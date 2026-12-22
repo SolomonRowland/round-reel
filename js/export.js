@@ -3,7 +3,7 @@
 
 import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
-  BufferTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
+  BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
 import { timeline, boardModel, fullModel, introModel, finalModel, RECAP_GROW_SECONDS } from './engine.js';
 import { drawBoard, drawFull, drawCard, drawCover, boardRect, loadFonts } from './graphics.js';
@@ -71,7 +71,15 @@ export async function exportRound(r, look, opts) {
   }
   if (!acodec) note = 'This browser could not add sound.';
 
-  const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target: new BufferTarget() });
+  // The finished file is written straight to the browser's private disk space when it can be, so a
+  // long round does not have to fit in memory. Older browsers build it in memory instead.
+  let target = null, onDisk = null;
+  try {
+    const dir = await navigator.storage.getDirectory();
+    onDisk = await dir.getFileHandle('round-reel-export.' + (mp4 ? 'mp4' : 'webm'), { create: true });
+    target = new StreamTarget(await onDisk.createWritable(), { chunked: true });
+  } catch (e) { onDisk = null; target = new BufferTarget(); }
+  const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
   const vs = new CanvasSource(canvas, { codec: vcodec, bitrate: opts.size === 720 ? QUALITY_MEDIUM : QUALITY_HIGH });
   output.addVideoTrack(vs);
   let as = null;
@@ -97,13 +105,30 @@ export async function exportRound(r, look, opts) {
   let t = 0, aEnd = 0, frames = 0;
   const lastClip = {};
   const started = performance.now();
+  // Music runs under everything as one continuous bed. Its level glides to a new target at each
+  // part of the video (a little louder on the cards if asked) and fades out under the final card.
+  const mus = as && opts.music ? opts.music : null;
+  let mpos = 0, mg = 0, mtarget = 0, fadeAt = Infinity;
+  const mix = (data, n, at) => {
+    if (!mus) return;
+    const len = mus.L.length, a = 1 / (0.3 * 48000);
+    for (let i = 0; i < n; i++) {
+      if (at + i / 48000 >= fadeAt) mtarget = 0;
+      mg += (mtarget - mg) * a;
+      const l = data[2 * i] + mus.L[mpos] * mg, r = data[2 * i + 1] + mus.R[mpos] * mg;
+      data[2 * i] = l > 1 ? 1 : l < -1 ? -1 : l; data[2 * i + 1] = r > 1 ? 1 : r < -1 ? -1 : r;
+      if (++mpos >= len) mpos = 0;
+    }
+  };
+  const level = (key, card) => { mtarget = mus ? mus.gain * (card && mus.lift ? mus.liftBy : 1) * (mus.levels[key] ?? 1) : 0; };
   const silence = async (from, secs) => {
     if (!as) return;
     let s = Math.max(from, aEnd);
     const end = from + secs;
     while (s < end - 0.001) {
       const d = Math.min(1, end - s), n = Math.round(d * 48000);
-      const smp = new AudioSample({ data: new Float32Array(n * 2), format: 'f32', numberOfChannels: 2, sampleRate: 48000, timestamp: s });
+      const data = new Float32Array(n * 2); mix(data, n, s);
+      const smp = new AudioSample({ data, format: 'f32', numberOfChannels: 2, sampleRate: 48000, timestamp: s });
       await as.add(smp); smp.close(); s += d;
     }
     aEnd = Math.max(aEnd, end);
@@ -116,6 +141,8 @@ export async function exportRound(r, look, opts) {
   };
 
   for (const it of items) {
+    level(it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k, it.k !== 'clip');
+    if (it.k === 'final') fadeAt = t + it.len - 1.8;
     if (it.k === 'intro') {
       say(t / total, 'Opening card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, introModel(r, look), look, opts.photos));
@@ -179,6 +206,7 @@ export async function exportRound(r, look, opts) {
           if (s.timestamp < first + it.a - 0.03) { s.close(); continue; }
           const o = to48k(s); s.close();
           if (!o) continue;
+          mix(o, o.length / 2, aEnd);
           const smp = new AudioSample({ data: o, format: 'f32', numberOfChannels: 2, sampleRate: 48000, timestamp: aEnd });
           aEnd += o.length / 2 / 48000; await as.add(smp); smp.close();
         }
@@ -189,9 +217,7 @@ export async function exportRound(r, look, opts) {
   }
   say(1, 'Finishing the file');
   await output.finalize();
-  const buf = output.target.buffer;
-  return {
-    blob: new Blob([buf], { type: mp4 ? 'video/mp4' : 'video/webm' }), ext: mp4 ? 'mp4' : 'webm', mp4,
-    w: W, h: H, seconds: t, took: (performance.now() - started) / 1000, size: buf.byteLength, note,
-  };
+  const type = mp4 ? 'video/mp4' : 'video/webm';
+  const blob = onDisk ? new Blob([await onDisk.getFile()], { type }) : new Blob([target.buffer], { type });
+  return { blob, ext: mp4 ? 'mp4' : 'webm', mp4, w: W, h: H, seconds: t, took: (performance.now() - started) / 1000, size: blob.size, note, onDisk: !!onDisk };
 }

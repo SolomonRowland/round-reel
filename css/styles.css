@@ -143,3 +143,6 @@ input,select,textarea{font-size:16px}
 .recbtn.lit{box-shadow:0 0 0 4px var(--glow)}
 .btn.ghost.lit{box-shadow:none;background:var(--tint)}
 .sw.lit{box-shadow:0 0 0 4px var(--glow)}
+.btn.solid-danger{background:var(--rec);border-color:var(--rec);color:#fff}
+.btn.solid-danger:active,.btn.solid-danger.lit{background:#9E221C;border-color:#9E221C;box-shadow:0 0 0 4px rgba(201,47,39,.3)}
+details>summary{cursor:pointer;min-height:32px;display:flex;align-items:center;font-family:var(--display);font-size:18px}

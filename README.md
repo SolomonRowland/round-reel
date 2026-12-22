@@ -8,8 +8,8 @@ Everything happens on the device. Clips are stored in the browser, the video is 
 
 1. **Create a video.** Pick one of nine formats (stroke play, match play, best ball, scramble, shamble, alternate shot, skins, Stableford, modified Stableford) or design a Custom one with its own scoring, 9 or 18 holes, solo or teams, and up to 12 players with optional photos.
 2. **Design the video.** Four scoreboard styles, 20 board colors, 20 accent colors, four typefaces, icons, a label, and switches for par, yardage, shot counter, photos and the end of hole card. Looks can be saved as templates.
-3. **Film.** Record with the in-app camera or add clips already on the phone. Set par and yardage, enter scores, finish the hole.
-4. **Studio.** Review the timeline, trim clips, fix scores, then build the video and save it.
+3. **Film.** Record with the in-app camera or upload videos already on the phone. Pick who is hitting so shots are counted per player, film an intro or extras with no scoreboard, use a start timer when filming alone. Set par and yardage, enter scores, finish the hole.
+4. **Studio.** Review the timeline, trim clips, fix scores, add background music and set its level part by part, then build the video and save it.
 
 The footage is never changed. The scoreboard is drawn from the scores when the video is built, so a score fixed later updates every graphic after it.
 
@@ -20,7 +20,8 @@ There is no build step.
 ```
 npm start          # serves the folder at http://localhost:8766
 npm test           # scoring and graphics data tests
-npm run test:app   # full walk through in a browser with a fake camera (needs Playwright and ffprobe)
+npm run test:app   # full walk through in a browser with a fake camera (needs Playwright and ffmpeg)
+npm run test:taps  # touch screen sweep: every choice works with one tap
 ```
 
 The camera only works on `https` or `localhost`.
@@ -33,6 +34,7 @@ The camera only works on `https` or `localhost`.
 | `js/graphics.js` | Draws the scoreboard and cards on a canvas. Used by the previews and by the export, so they match. |
 | `js/capture.js` | The in-app camera and recorder. |
 | `js/export.js` | Builds the MP4 with [Mediabunny](https://mediabunny.dev) (WebCodecs). |
+| `js/music.js` | Ten built-in instrumentals, made by code on the device (no audio files), plus decoding of the user's own file. |
 | `js/store.js` | Rounds in localStorage, clips in IndexedDB. |
 | `js/app.js` | The screens. |
 | `sw.js` | Lets the app open with no signal. |
