@@ -30,15 +30,29 @@ export const cameraSupported = () => !!(navigator.mediaDevices && navigator.medi
 export const cameraOpen = () => !!stream;
 export const micOnly = () => !!stream && mic;
 
-export async function openCamera(video, shape) {
+/* Zoom. In the app, 1 is always the phone's standard lens. A phone that also has a wider 0.5 lens
+ * reports a range that starts at 0.5, and the app never asks for less than 1, so that lens cannot be
+ * filmed with. A few cameras count from 100 instead of 1; there the smallest number is the standard picture. */
+export function zoomScale(range) {
+  if (!range || !(range.max > 0)) return null;
+  const unit = range.min > 1 ? range.min : 1;
+  return range.max >= unit ? { unit, max: range.max / unit } : null;
+}
+let scale = null, wantZoom = null, zoomBusy = false; // scale stays null when the phone's own zoom cannot be driven, and the app crops instead
+
+export async function openCamera(video) {
   if (stream && mic) closeCamera();
   if (stream) { video.srcObject = stream; return info(); }
-  const wide = shape !== 'tall';
+  // A phone measures its picture along the long side and turns it by itself when held upright, so
+  // the wide shape is asked for whichever way the video will be. Asking for a tall shape makes it crop.
   stream = await ask((snd) => ({
     audio: snd({}),
-    video: { facingMode: { ideal: 'environment' }, width: { ideal: wide ? 1920 : 1080 }, height: { ideal: wide ? 1080 : 1920 }, frameRate: { ideal: 30 } },
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
   }));
-  mic = false;
+  mic = false; scale = null; wantZoom = null;
+  // Start on the standard lens every time, whatever the phone would have picked by itself.
+  const track = stream.getVideoTracks()[0], caps = track && track.getCapabilities ? track.getCapabilities() : null, sc = zoomScale(caps && caps.zoom);
+  if (sc) { try { await track.applyConstraints({ advanced: [{ zoom: sc.unit }] }); scale = sc; } catch (e) { scale = null; } }
   video.srcObject = stream;
   try { await video.play(); } catch (e) { /* autoplay is started by the muted attribute */ }
   return info();
@@ -61,7 +75,7 @@ export function closeCamera() {
   if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch (e) { /* already stopped */ } }
   recorder = null;
   if (stream) stream.getTracks().forEach((t) => t.stop());
-  stream = null; mic = false;
+  stream = null; mic = false; scale = null; wantZoom = null;
 }
 
 export const recording = () => !!recorder && recorder.state === 'recording';
@@ -86,14 +100,26 @@ export function stopRecording() {
   });
 }
 
-/** The camera's own zoom range, when the phone lets a web page drive it. Null means the app must zoom by cropping. */
-export function zoomRange() {
+/** How far the phone's own zoom goes, where 1 is the standard lens. 0 means the app must zoom by cropping. */
+export const zoomMax = () => (stream && scale && scale.max >= 1.1 ? scale.max : 0);
+/**
+ * Sets the phone's own zoom, before or during a recording. 1 is the standard lens and nothing lower is ever sent.
+ * Only the newest value waits while the phone is still moving to the last one, so a pinch stays smooth.
+ */
+export function setZoom(z) {
   const track = stream && stream.getVideoTracks()[0];
-  const caps = track && track.getCapabilities ? track.getCapabilities() : null;
-  return caps && caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null;
+  if (!track || !zoomMax()) return false;
+  wantZoom = Math.round(Math.min(scale.max, Math.max(1, z)) * scale.unit * 100) / 100;
+  if (!zoomBusy) pumpZoom();
+  return true;
 }
-export async function setZoom(z) {
-  const track = stream && stream.getVideoTracks()[0], range = zoomRange();
-  if (!track || !range) return false;
-  try { await track.applyConstraints({ advanced: [{ zoom: Math.min(range.max, Math.max(range.min, range.min * z)) }] }); return true; } catch (e) { return false; }
+async function pumpZoom() {
+  zoomBusy = true;
+  try {
+    while (wantZoom != null) {
+      const track = stream && stream.getVideoTracks()[0], v = wantZoom; wantZoom = null;
+      if (!track || track.readyState !== 'live') break;
+      try { await track.applyConstraints({ advanced: [{ zoom: v }] }); } catch (e) { /* the phone refused this step, and the next one is tried */ }
+    }
+  } finally { zoomBusy = false; }
 }

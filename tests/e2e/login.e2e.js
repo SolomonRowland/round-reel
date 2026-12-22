@@ -49,19 +49,19 @@ try {
   assert.equal(await page.inputValue('[name=email]'), 'sam@example.com', 'what was typed is kept after a message');
   await page.fill('[name=password]', 'longenough1'); await page.screenshot({ path: path.join(out, 'login-create.png') });
   await page.click('button[type=submit]'); await page.waitForSelector('[data-act=create]');
-  await page.click('.gear'); await page.waitForSelector('[data-prof=name]'); assert.match(await page.textContent('#app'), /Signed in as\s*sam@example\.com/, 'Settings shows who is signed in');
-  assert.equal(await page.inputValue('[data-prof=name]'), 'Sam Player', 'the profile name comes from the account'); await page.click('[data-go=home]');
+  await page.click('.gear'); await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); assert.match(await page.textContent('#app'), /Signed in as\s*sam@example\.com/, 'Settings shows who is signed in');
+  assert.equal(await page.inputValue('[data-prof=name]'), 'Sam Player', 'the profile name comes from the account'); await page.click('[data-go=settings]'); assert.match(await page.textContent('[data-go="settings/profile"]'), /Sam Player · sam@example\.com/, 'the Settings row shows the name and the account'); await page.click('[data-go=home]');
   // still signed in after a reload, with no call to the server
   const before = calls.length; await page.reload(); await page.waitForSelector('[data-act=create]'); assert.equal(calls.length, before, 'opening the app again needs no signal');
   // sign out, wrong password, then sign in
-  await page.click('.gear'); await page.waitForSelector('[data-prof=name]'); await page.click('[data-act=sign-out]'); await page.click('[data-act=ask-yes]'); await page.waitForSelector('.login-form');
+  await page.click('.gear'); await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); await page.click('[data-act=sign-out]'); assert.match(await page.textContent('.modal'), /Sign out\?.*Cancel\s*Sign Out/s, 'signing out asks with its own words'); await page.click('[data-act=ask-yes]'); await page.waitForSelector('.login-form');
   await page.click('[data-authmode=in]'); assert.equal(await page.locator('[name=name]').count(), 0, 'sign in does not ask for a name');
   await page.fill('[name=email]', 'sam@example.com'); await page.fill('[name=password]', 'wrongpass1'); await page.click('button[type=submit]');
   await page.waitForFunction(() => /do not match/.test(document.querySelector('[role=alert]').textContent));
   await page.screenshot({ path: path.join(out, 'login-signin.png') });
   await page.fill('[name=password]', 'longenough1'); await page.click('button[type=submit]'); await page.waitForSelector('[data-act=create]');
   // creating the same account again says so
-  await page.click('.gear'); await page.waitForSelector('[data-prof=name]'); await page.click('[data-act=sign-out]'); await page.click('[data-act=ask-yes]'); await page.waitForSelector('.login-form');
+  await page.click('.gear'); await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); await page.click('[data-act=sign-out]'); await page.click('[data-act=ask-yes]'); await page.waitForSelector('.login-form');
   await page.fill('[name=name]', 'Sam Player'); await page.fill('[name=email]', 'sam@example.com'); await page.fill('[name=password]', 'longenough1'); await page.click('button[type=submit]');
   await page.waitForFunction(() => /already has an account/.test(document.querySelector('[role=alert]').textContent));
   assert.deepEqual(errors, []);

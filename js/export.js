@@ -5,7 +5,7 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS } from './engine.js';
+import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS } from './engine.js';
 import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts, drawTracer, traceMap, traceProgress, TRACE_COLORS, TRACE_DEFAULT, drawCaption } from './graphics.js';
 import { captionAt } from './captions.js';
 
@@ -112,7 +112,11 @@ export async function exportRound(r, look, opts) {
   };
 
   /** A clip filmed with the app's zoom is cropped to the middle by that amount. */
-  const zoomed = (put, z) => (z > 1.01 ? (s) => { put(s); bctx.imageSmoothingQuality = 'high'; bctx.drawImage(back, (W - W / z) / 2, (H - H / z) / 2, W / z, H / z, 0, 0, W, H); } : put);
+  const zoomed = (put, c) => (c && (c.zk || (c.z || 1) > 1.01) ? (s, at) => {
+    put(s);
+    const z = zoomAt(c, at);
+    if (z > 1.01) { bctx.imageSmoothingQuality = 'high'; bctx.drawImage(back, (W - W / z) / 2, (H - H / z) / 2, W / z, H / z, 0, 0, W, H); }
+  } : put);
   let t = 0, aEnd = 0, frames = 0;
   const lastClip = {};
   const started = performance.now();
@@ -179,11 +183,11 @@ export async function exportRound(r, look, opts) {
         const input = blob && new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
         const vt = input && (await input.getPrimaryVideoTrack());
         if (vt && (await vt.canDecode())) {
-          const first = await vt.getFirstTimestamp(), start = Math.max(prev.a, prev.b - it.len), put = zoomed(painter(vt), prev.z || 1);
+          const first = await vt.getFirstTimestamp(), start = Math.max(prev.a, prev.b - it.len), put = zoomed(painter(vt), r.clips[prev.i]);
           const frames2 = new VideoSampleSink(vt).samples(first + start, first + prev.b)[Symbol.asyncIterator]();
           let next = await frames2.next();
           advance = async (time) => {
-            while (!next.done && next.value.timestamp <= first + start + time + 0.001) { put(next.value); next.value.close(); next = await frames2.next(); }
+            while (!next.done && next.value.timestamp <= first + start + time + 0.001) { put(next.value, next.value.timestamp - first); next.value.close(); next = await frames2.next(); }
           };
           done = async () => { if (!next.done) { next.value.close(); if (frames2.return) await frames2.return(); } input.dispose(); };
         } else if (input) input.dispose();
@@ -199,7 +203,7 @@ export async function exportRound(r, look, opts) {
       if (!it.au && (!vt || !(await vt.canDecode()))) { input.dispose(); continue; }
       if (it.au && !at) { input.dispose(); continue; }
       if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
-      const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who);
+      const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who, it);
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
       const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
       // the spoken words, when the layout has captions on and this clip has some
@@ -219,18 +223,20 @@ export async function exportRound(r, look, opts) {
           for (let i = 0; i < n; i++) { ctx.drawImage(back, 0, 0); overlay(i / fps); caption(i / fps); await vs.add(base + i / fps, 1 / fps); frames++; if (i % 10 === 0) say((base + i / fps) / total, ''); }
           return n / fps;
         }
-        const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), put = zoomed(painter(vt), it.z || 1);
+        const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), clip = r.clips[it.i], put = zoomed(painter(vt), clip);
         // a tracer drawn in the studio, moved from the clip's own picture to where the clip sits in this frame
         const tr = !it.x && look.tracer ? (r.clips[it.i] || {}).tr : null;
-        const tm = tr && traceMap(vt.displayWidth, vt.displayHeight, W, H, look.fit === 'fit' && (vt.displayWidth >= vt.displayHeight) !== (W >= H), it.z || 1);
-        const tq = tm && [...tm.to(tr.q[0], tr.q[1]), ...tm.to(tr.q[2], tr.q[3]), ...tm.to(tr.q[4], tr.q[5])], tcol = TRACE_COLORS[look.traceColor] || TRACE_COLORS[TRACE_DEFAULT];
+        const tline = (z) => { const tm = traceMap(vt.displayWidth, vt.displayHeight, W, H, look.fit === 'fit' && (vt.displayWidth >= vt.displayHeight) !== (W >= H), z); return [...tm.to(tr.q[0], tr.q[1]), ...tm.to(tr.q[2], tr.q[3]), ...tm.to(tr.q[4], tr.q[5])]; };
+        const moving = !!(clip && clip.zk), tcol = TRACE_COLORS[look.traceColor] || TRACE_COLORS[TRACE_DEFAULT];
+        let tq = tr && tline(zoomAt(clip, it.a));
         let end = 0, prev = -1;
         for await (const s of sink.samples(first + it.a, first + it.b)) {
           let ts = s.timestamp - first - it.a;
           if (ts < -0.0005) { s.close(); continue; }
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
           const d = s.duration || 1 / 30;
-          put(s); s.close();
+          put(s, it.a + ts); s.close();
+          if (tr && moving) tq = tline(zoomAt(clip, it.a + ts)); // the line stays on the ball's path while the crop moves
           ctx.drawImage(back, 0, 0); if (tq) drawTracer(ctx, W, tq, traceProgress(tr, it.a + ts), tcol); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts); caption(ts);
           await vs.add(base + ts, d); frames++; end = ts + d;
           if (frames % 6 === 0) say((base + ts) / total, '');

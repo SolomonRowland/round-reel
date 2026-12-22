@@ -18,10 +18,14 @@ The footage is never changed. The scoreboard is drawn from the scores when the v
 There is no build step.
 
 ```
-npm start          # serves the folder at http://localhost:8766
-npm test           # scoring and graphics data tests
-npm run test:app   # full walk through in a browser with a fake camera (needs Playwright and ffmpeg)
-npm run test:taps  # touch screen sweep: every choice works with one tap
+npm start              # serves the folder at http://localhost:8766
+npm test               # scoring, graphics data and camera zoom rules
+npm run test:app       # full walk through in a browser with a fake camera (needs Playwright and ffmpeg)
+npm run test:taps      # touch screen sweep: every choice works with one tap
+npm run test:zoom      # the camera starts on the standard lens, never goes wider, and zooms while recording
+npm run test:voice     # voice only intro and closing
+npm run test:login     # sign in, with the account service stood in for
+npm run test:captions  # captions from speech (needs espeak-ng and a connection for the speech model)
 ```
 
 The camera only works on `https` or `localhost`.
@@ -32,7 +36,11 @@ The camera only works on `https` or `localhost`.
 | --- | --- |
 | `js/engine.js` | Scoring rules for every format and the data behind each graphic. No DOM, fully tested. |
 | `js/graphics.js` | Draws the scoreboard and cards on a canvas. Used by the previews and by the export, so they match. |
-| `js/capture.js` | The in-app camera and recorder. |
+| `js/capture.js` | The in-app camera, its zoom and the recorder. |
+| `js/settings.js` | Version history and the Help Center guides. |
+| `js/courses.js` | Course lookup from OpenGolfAPI. |
+| `js/captions.js` | Captions written from the sound, on the device. |
+| `js/account.js` | Sign in. |
 | `js/export.js` | Builds the MP4 with [Mediabunny](https://mediabunny.dev) (WebCodecs). |
 | `js/music.js` | Seven built-in instrumentals, made by code on the device (no audio files), plus decoding of the user's own file. |
 | `js/store.js` | Rounds in localStorage, clips in IndexedDB. |
@@ -42,6 +50,6 @@ The camera only works on `https` or `localhost`.
 
 ## Known limits
 
-- Camera quality in a web app is set by the browser, and on iPhone it is lower than the Camera app. For the best picture today, film in the Camera app and use **Add clips from this phone**. A native iPhone build (Capacitor) is the plan once the design is settled.
-- The ball tracer switch is saved with the look but the tracer itself is not built yet.
-- Rounds live on one device. There is no account or sync yet.
+- Camera quality in a web app is set by the browser, and on iPhone it is lower than the Camera app. For the best picture today, film in the Camera app and use **Upload Video**. A native iPhone build (Capacitor) is the plan once the design is settled.
+- The ball tracer is drawn by hand in the Studio. The app does not track the ball.
+- Rounds and clips live on one device. The account signs you in and nothing is synced.

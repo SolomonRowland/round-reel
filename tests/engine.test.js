@@ -376,3 +376,13 @@ test('captions: long speech is cut to fit, noise is dropped, and typed lines kee
   assert.deepEqual(C.retime({ a: 2, b: 8, cap: [] }, 'One\n\nTwo\nThree').map((c) => [c.a, c.b, c.t]), [[2, 4, 'One'], [4, 6, 'Two'], [6, 8, 'Three']]);
   assert.deepEqual(C.retime(clip, '  '), []);
 });
+
+test('the scorecard shows the right scores when the round starts on another hole', () => {
+  const r = round('stroke', false, [[3, 4, 5, 6], [4, 4, 4, 4], [5, 3, 4, 4]]); r.start = 8; // teeing off on the 9th
+  const card = E.fullModel(r, 2);
+  assert.deepEqual(card.cols.slice(0, 4).map((c) => c.n), [9, 10, 11, 12], 'columns are numbered from the starting hole');
+  assert.deepEqual(card.rows.find((x) => x.name === 'Solomon').cells.slice(0, 4).map((c) => c && c.v), [3, 4, 5, null], 'each column reads the hole played in that spot');
+  r.done = true;
+  const last = E.finalCardModel(r);
+  assert.deepEqual(last.rows.find((x) => x.name === 'John').cells.slice(0, 3).map((c) => c && c.v), [4, 4, 3]);
+});

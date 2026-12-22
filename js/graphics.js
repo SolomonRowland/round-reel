@@ -100,7 +100,7 @@ export function boardRect(W, H, m, look) {
   const two = look.full && !dense && m.rows.some((r) => r.sub); // rows with a second line need the room
   const rh = (dense ? 3.3 : two ? 5.2 : compact ? 3.7 : 4.2) * u;
   const hh = (tight ? 3.1 : 3.7) * u, nh = (tight ? 2.5 : 3) * u, lh = (tight ? 2.5 : 2.9) * u;
-  const h = (m.label ? lh : 0) + hh + (m.now ? nh : 0) + m.rows.length * rh + (m.footer ? 3 * u : 0);
+  const h = (m.label ? lh : 0) + hh + (m.now ? nh : 0) + (m.info ? nh : 0) + m.rows.length * rh + (m.footer ? 3 * u : 0);
   return { x: left ? pad : W - pad - w, y: top ? pad : H - pad - h, w, h, rh, dense, compact, tight, hh, nh, lh };
 }
 
@@ -155,6 +155,15 @@ export function drawBoard(ctx, W, H, m, look, photos) {
     ctx.fillStyle = minimal ? '#FFFFFF' : classic ? t.fg : lum(t.bg) < 0.6 === lum(t.ac) < 0.6 ? t.fg : t.ac;
     ctx.textAlign = classic ? 'center' : 'left';
     ctx.fillText(clipText(ctx, spaced(m.now), R.w - 2.8 * u), classic ? R.x + R.w / 2 : R.x + (minimal ? 0 : 1.4 * u), y + nh / 2 + 0.05 * u);
+    if (classic && !m.info) { ctx.fillStyle = t.ln; ctx.fillRect(R.x, y + nh - Math.max(1, 0.08 * u), R.w, Math.max(1, 0.08 * u)); }
+    y += nh;
+  }
+  if (m.info) { // how far the shot is, and the club
+    const nh = R.nh;
+    pen(ctx, look, 600, (R.tight ? 1.5 : 1.7) * u);
+    if (!minimal && !classic) { ctx.fillStyle = t.sh; ctx.fillRect(R.x, y, R.w, nh); }
+    ctx.fillStyle = sub; ctx.textAlign = classic ? 'center' : 'left';
+    ctx.fillText(clipText(ctx, m.info, R.w - 2.8 * u), classic ? R.x + R.w / 2 : R.x + (minimal ? 0 : 1.4 * u), y + nh / 2 - 0.1 * u);
     if (classic) { ctx.fillStyle = t.ln; ctx.fillRect(R.x, y + nh - Math.max(1, 0.08 * u), R.w, Math.max(1, 0.08 * u)); }
     y += nh;
   }
@@ -229,7 +238,7 @@ function ticker(ctx, m, look, t, u, R, photos) {
   ctx.fillStyle = t.acf; ctx.textAlign = 'left'; ctx.fillText(holeText, x, cy);
   x = R.x + chipW;
   // with three or more sides the bar is tight, so it keeps only the par and gives the room to the names
-  const crowded = m.rows.length > 2, meta = crowded ? m.meta.slice(0, 1) : m.now ? [...m.meta, m.now.replace(' \u00b7 ', ' ')] : m.meta;
+  const crowded = m.rows.length > 2, meta = crowded ? m.meta.slice(0, 1) : m.now ? [...m.meta, m.now.replace(' \u00b7 ', ' '), ...(m.info && m.rows.length < 2 ? [m.info] : [])] : m.meta;
   if (meta.length) {
     pen(ctx, look, 600, 1.9 * u);
     const text = meta.join(' \u00b7 '), mw = ctx.measureText(text).width + 2.8 * u;

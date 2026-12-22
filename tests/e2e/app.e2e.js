@@ -28,14 +28,36 @@ try {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (n) => page.screenshot({ path: path.join(out, n + '.png') });
+  const openFold = (id) => page.evaluate((f) => { const d = document.querySelector(`[data-fold=${f}]`); if (d && !d.open) d.querySelector('summary').click(); }, id);
   const noSideScroll = async (n) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'sideways scroll on ' + n);
 
   await page.goto(URL); await shot('01-home'); await noSideScroll('home');
-  // settings: the gear opens it, the profile is saved, and dark appearance takes hold
-  await page.click('.gear'); await page.waitForSelector('[data-prof=name]'); await page.fill('[data-prof=name]', 'Solo'); await page.fill('[data-prof=hcp]', '12'); await page.fill('[data-club=driver]', '255');
-  await page.click('[data-theme-pick=dark]'); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'dark appearance is applied');
-  assert.equal(await page.inputValue('[data-club=driver]'), '255', 'club distances survive a redraw'); await shot('01b-settings-dark'); await noSideScroll('settings');
-  await page.click('[data-theme-pick=light]'); assert.match(await page.textContent('body'), /Help Center/); assert.match(await page.textContent('body'), /Update App/);
+  // settings: the gear opens a list with one row per section, and each row opens its own page
+  const title = (t) => page.waitForFunction((x) => (document.querySelector('h1') || {}).textContent === x, t); // a tap changes the page a moment later
+  await page.click('.gear'); await page.waitForSelector('.srow');
+  assert.deepEqual(await page.locator('.srow b').allTextContents(), ['Profile And Account', 'My Golf', 'New Rounds', 'Microphone', 'Appearance', 'Help Center', 'Version History', 'Storage'], 'the sections of Settings');
+  await shot('01a-settings'); await noSideScroll('settings');
+  await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); await page.fill('[data-prof=name]', 'Solo'); await page.click('[data-go=settings]');
+  await page.click('[data-go="settings/golf"]'); await page.waitForSelector('[data-prof=hcp]'); await page.fill('[data-prof=hcp]', '12'); await page.fill('[data-club=driver]', '255'); await noSideScroll('my golf'); await page.click('[data-go=settings]');
+  assert.match(await page.textContent('[data-go="settings/profile"]'), /Solo/, 'the row shows the name'); assert.match(await page.textContent('[data-go="settings/golf"]'), /Handicap 12 · 1 club with distances/, 'and what is filled in');
+  await page.click('[data-go="settings/look"]'); await page.click('[data-theme-pick=dark]'); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'dark appearance is applied');
+  await page.click('[data-go=settings]'); await title('Settings'); await shot('01b-settings-dark'); await page.click('[data-go="settings/golf"]'); assert.equal(await page.inputValue('[data-club=driver]'), '255', 'club distances are kept'); await page.click('[data-go=settings]');
+  await page.click('[data-go="settings/look"]'); await page.click('[data-theme-pick=light]'); await page.click('[data-go=settings]');
+  // the Help Center: guides by topic, a search box, and the Shot Tracer guide with its steps
+  await page.click('[data-go="settings/help"]'); await page.waitForSelector('[data-helpq]');
+  const guides = await page.locator('#helplist .srow b').allTextContents(); assert.equal(guides.length, 10); assert.ok(guides.includes('Shot Tracer Guide'), 'the Shot Tracer guide is listed');
+  await shot('01c-help'); await noSideScroll('help center');
+  await page.fill('[data-helpq]', 'zoom'); assert.match(await page.textContent('#helplist'), /How do I zoom\?/, 'search finds an answer'); assert.equal(await page.evaluate(() => document.activeElement.dataset.helpq != null), true, 'and the box keeps the keyboard');
+  await page.fill('[data-helpq]', 'qqqq'); assert.match(await page.textContent('#helplist'), /Nothing matches/);
+  await page.fill('[data-helpq]', 'tracer'); await page.click('#helplist [data-go="settings/help/tracer"]'); await page.waitForSelector('ol.steps');
+  assert.equal(await page.locator('ol.steps li').count(), 6, 'the tracer guide is six steps'); assert.match(await page.textContent('#app'), /Tap Draw The Tracer.*Tips.*Does the app find the ball by itself\?/s);
+  await shot('01d-help-tracer'); await noSideScroll('tracer guide');
+  await page.click('.srow >> nth=0'); await title('Scores, Games And Handicaps'); // Next goes to the following guide
+  await page.click('[data-go="settings/help"]');
+  assert.equal(await page.inputValue('[data-helpq]'), 'tracer', 'the search is still there on the way back'); await page.click('[data-go=settings]');
+  await page.click('[data-go="settings/version"]'); await title('Version History'); assert.match(await page.textContent('#app'), /Update App/); assert.match(await page.textContent('#app'), /\(this one\)/); await page.click('[data-go=settings]');
+  await page.click('[data-go="settings/storage"]'); await title('Storage'); assert.match(await page.textContent('#app'), /0 rounds and 0 layouts/); await page.click('[data-go=settings]');
+  await page.click('[data-go="settings/rounds"]'); assert.equal(await page.getAttribute('[data-act=prof-fill]', 'aria-pressed'), 'true'); await page.click('[data-go=settings]');
   await page.click('[data-go=home]');
   await page.click('[data-act=create]');
   assert.equal(await page.inputValue('[data-player-name="1"]'), '', 'other name fields start empty');
@@ -80,7 +102,7 @@ try {
   await page.click('[data-act=card-edit]'); assert.match(await page.textContent('[data-act=card-edit]'), /3 changed/, 'corrections are counted'); await shot('02d-course-fixed');
   await page.click('[data-tee=blue]'); dr = await draft(); assert.deepEqual([dr.pars[0], dr.yards[0], dr.yards[2], dr.si[3]], [5, 400, 402, 2], 'changing tees moves every distance and keeps a corrected par');
   await page.click('[data-act=card-edit]'); await page.click('[data-act=course-reset]'); dr = await draft(); assert.deepEqual([dr.pars[0], dr.si[3], dr.course.tee], [4, 4, 'Blue'], 'the course numbers can be put back');
-  await page.click('[data-act=course-clear]'); assert.equal((await draft()).course, undefined, 'the course can be removed');
+  await page.click('[data-act=course-clear]'); assert.match(await page.textContent('.modal'), /Remove this course\?.*Cancel.*Remove/s, 'removing a course asks first'); await page.click('[data-act=ask-yes]'); assert.equal((await draft()).course, undefined, 'the course can be removed');
   await page.click('[data-go=look]');
   for (const s of ['Ticker', 'Classic', 'Minimal', 'Broadcast']) { await page.click(`[data-look-style=${s}]`); await wait(150); await shot('03-look-' + s); }
   await page.click('[data-preview=recap]'); await wait(1300); await shot('04-look-recap');
@@ -112,7 +134,13 @@ try {
   await shot('07b-film-intro-clip');
   await page.click('[data-act=tee]'); await page.waitForSelector('#rec');
   for (let hole = 0; hole < 2; hole++) {
-    if (hole === 1) await page.click('[data-who]:nth-child(2)');
+    if (hole === 1) { // distance and club for the next shot; the owner's own bag points out a club
+      await openFold('shot'); await page.fill('[data-nextyd]', '250');
+      assert.match(await page.textContent('#tipline'), /your Driver is the closest, at 255/, 'the profile\u2019s club distances suggest a club');
+      assert.ok(await page.locator('[data-nextclub=driver].tip').count(), 'and it is marked');
+      await page.click('[data-who]:nth-child(2)'); assert.equal(await page.locator('.tip').count(), 0, 'nothing is suggested for someone else');
+      await page.fill('[data-nextyd]', '152'); await page.click('[data-nextclub="7i"]'); await shot('08f-film-details');
+    }
     await page.click('#rec'); await wait(2200);
     if (hole === 0) await shot('08-film-recording');
     if (hole === 0) { // changing par mid clip must not reset the record button
@@ -122,10 +150,23 @@ try {
     }
     await page.click('#rec'); await page.waitForFunction((n) => document.body.textContent.includes(n + ' clip on this hole'), 1, { timeout: 20000 });
     if (hole === 0) { // Redo deletes the take just filmed, then it is filmed again
-      await page.click('[data-act=redo]'); await page.waitForFunction(() => document.body.textContent.includes('0 clips on this hole'), null, { timeout: 10000 });
+      await page.click('[data-act=redo]'); assert.match(await page.textContent('.modal'), /Delete this take\?/, 'Redo asks before it deletes');
+      await page.click('[data-act=ask-no]'); assert.equal(await page.locator('#saved').count(), 1, 'Cancel keeps the take');
+      await page.click('[data-act=redo]'); await page.click('[data-act=ask-yes]'); await page.waitForFunction(() => document.body.textContent.includes('0 clips on this hole'), null, { timeout: 10000 });
       assert.equal(await page.locator('[data-act=redo]').count(), 0, 'Redo goes away once used');
       await page.click('#rec'); await wait(2200); await page.click('#rec'); await page.waitForFunction(() => document.body.textContent.includes('1 clip on this hole'), null, { timeout: 20000 });
       await shot('08c-film-redo');
+    }
+    if (hole === 1) { // the clip just saved can be starred, noted and moved to the player who really hit it
+      assert.match(await page.textContent('#saved'), /Saved: shot 1 for Player 2.*152 yards/s, 'the saved card says what the clip was filed as');
+      await page.click('[data-act=lc-star]'); await page.click('[data-act=lc-note]'); await page.click('[data-tag="Great shot"]'); await page.fill('[data-clipnote]', 'Great shot, off the tree');
+      await page.click('[data-act=lc-who]'); await page.click('[data-lcwho]:nth-child(3)');
+      const last = (await page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).rounds[0])).clips.slice(-1)[0];
+      assert.deepEqual([!['p1', 'p2'].includes(last.who), last.star, last.note, last.club, last.yd], [true, true, 'Great shot, off the tree', '7i', 152], 'star, note, club and distance are kept with the clip');
+      assert.match(await page.textContent('#saved'), /shot 1 for Player 3/, 'Wrong Player moves the clip');
+      await page.click('[data-act=lc-who]'); await page.click('[data-lcwho]:nth-child(2)'); await shot('08e-film-saved');
+      assert.match(await page.textContent('[data-who]:nth-child(2)'), /Shot 2 is next/, 'the picker counts the moved clip');
+      await page.click('[data-who]:nth-child(1)');
     }
     if (hole === 1) assert.match(await page.textContent('[data-who]:nth-child(2)'), /1 shot filmed/, 'tally shows on the picker');
     if (hole === 0) { // an extra does not count as a shot, and the player's count carries on after it
@@ -143,12 +184,24 @@ try {
     await page.click('[data-score][data-d="-1"]');
     await noSideScroll('film');
     await page.click('[data-act=hole-done]'); await wait(1300); await shot('09-film-recap-' + (hole + 1));
-    if (hole === 0) { await page.click('[data-act=next]'); await page.waitForSelector('#rec'); }
+    if (hole === 0) {
+      await page.click('[data-act=next]'); await page.waitForSelector('#rec');
+      // a phone turned sideways: the picture and the record button are both on screen with no scrolling
+      await page.setViewportSize({ width: 844, height: 390 }); await wait(300);
+      const fb = await page.locator('#frame').boundingBox(), rb = await page.locator('#rec').boundingBox();
+      assert.ok(fb.height > 280 && fb.y >= 0 && fb.y + fb.height <= 390, 'sideways, the picture fills the height');
+      assert.ok(rb.y >= 0 && rb.y + rb.height <= 390 && rb.x > fb.x + fb.width, 'sideways, the record button sits beside the picture');
+      await shot('08g-film-sideways'); await noSideScroll('film sideways');
+      await page.setViewportSize({ width: 390, height: 844 }); await wait(200);
+      // the Rounds tab leads with the round in progress
+      await page.click('[data-go=home]'); assert.match(await page.textContent('.hero'), /Round in progress.*Hole 2/s, 'home leads with the round in progress'); await shot('08h-home-live');
+      await page.click('.hero [data-act=open]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
+    }
   }
   assert.ok((await page.evaluate(() => localStorage.getItem('round-reel-v1'))).includes('"Player 2"'), 'empty name falls back to its hint');
   // start timer: tap record, count down 5 seconds, then it records by itself
   await page.click('[data-act=next]'); await page.waitForSelector('#rec');
-  await page.click('[data-delay="5"]'); await page.click('#rec');
+  await openFold('cam'); await page.click('[data-delay="5"]'); await page.click('#rec');
   await page.waitForSelector('#count'); await shot('09b-countdown');
   assert.ok(!(await page.isVisible('#badge')), 'not recording during the countdown');
   await page.click('#rec'); assert.equal(await page.$('#count'), null, 'second tap cancels');
@@ -158,7 +211,7 @@ try {
   await page.waitForFunction(() => document.body.textContent.includes('1 clip on this hole'), null, { timeout: 20000 });
   // finish the round and film a closing video for the final scorecard to play over
   await page.click('[data-act=finish]'); await page.waitForSelector('[data-act=outro]'); await shot('09c-final-screen');
-  await page.click('[data-act=outro]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec'); await page.click('[data-delay="0"]');
+  await page.click('[data-act=outro]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec'); await openFold('cam'); await page.click('[data-delay="0"]');
   await page.click('#rec'); await wait(2200); await page.click('#rec'); await page.waitForFunction(() => document.body.textContent.includes('Closing video filmed'), null, { timeout: 20000 });
   await shot('09d-closing-video'); await page.click('[data-act=outro-done] >> nth=1'); await page.waitForSelector('[data-go=studio]');
   await page.click('[data-go=studio]'); await wait(300);
@@ -169,7 +222,7 @@ try {
   await page.click('[data-track=turn]'); assert.equal(await page.getAttribute('[data-track=turn]', 'aria-pressed'), 'true', 'song switched in the studio');
   // ball tracer: draw a wobbly line over a shot, and it is kept as one smooth arc
   for (let i = 0; i < await page.locator('[data-sel]').count(); i++) { await page.click(`[data-sel="${i}"]`); await wait(250); if (await page.locator('[data-act=trace-draw]').count()) break; } // the first part that is a golf shot
-  await page.click('[data-act=trace-draw]'); await page.waitForSelector('#cv.draw');
+  await page.click('[data-act=trace-draw]'); await page.waitForSelector('#cv.draw'); await wait(900); // the picture scrolls into view first
   const cvb = await page.locator('#cv').boundingBox(), at = (fx, fy) => [cvb.x + cvb.width * fx, cvb.y + cvb.height * fy];
   await page.mouse.move(...at(0.3, 0.8)); await page.mouse.down();
   for (let i = 1; i <= 20; i++) { const t = i / 20; await page.mouse.move(...at(0.3 + 0.4 * t + (i % 2 ? 0.012 : -0.012), 0.8 - 1.2 * t * (1 - t) - 0.3 * t)); }
@@ -202,8 +255,13 @@ try {
   const heard = spawnSync('ffmpeg', ['-hide_banner', '-t', '3', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr.match(/mean_volume: (-?[\d.]+) dB/);
   assert.ok(heard && +heard[1] > -45, 'music should be heard under the opening card, got ' + (heard && heard[1]) + ' dB');
   console.log('music under the opening card:', heard[1], 'dB mean');
-  // deleting asks first: Cancel keeps the round, Delete removes it
+  // the Studio tab names the course, the game and who played, and says where the round stands
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); s.rounds[0].course = { name: 'Test Links Golf Club', tee: 'White' }; localStorage.setItem('round-reel-v1', JSON.stringify(s)); });
+  await page.goto(URL + '#studios'); await page.reload(); await page.waitForSelector('.rcard');
+  assert.match(await page.textContent('.rcard'), /Test Links Golf Club.*9 holes.*White tees.*Solo, Player 2, Player 3.*Finished.*Video built.*clips.*Open In Studio/s, 'a round on the Studio tab shows its course and details');
+  await shot('12b-studio-tab'); await noSideScroll('studio tab');
+  // deleting asks first: Cancel keeps the round, Delete removes it
   await page.goto(URL + '#home'); await page.click('[data-act=del-round]');
   assert.match(await page.textContent('.modal'), /permanently/, 'the confirm screen explains the delete is permanent');
   await shot('13-delete-confirm');

@@ -64,8 +64,35 @@ export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 
 export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
   icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
-  photoBoard: false, photoCards: true, tracer: false, captions: false,
+  photoBoard: false, photoCards: true, tracer: false, captions: false, shotInfo: true,
 };
+
+/**
+ * Clubs in bag order: id, name, the short label for a small button, and a typical distance in yards
+ * that is only ever shown as a hint.
+ */
+export const CLUBS = [
+  ['driver', 'Driver', 'Dr', 230], ['3w', '3 Wood', '3W', 210], ['5w', '5 Wood', '5W', 195], ['7w', '7 Wood', '7W', 190], ['hy', 'Hybrid', 'Hy', 185],
+  ['3i', '3 Iron', '3i', 180], ['4i', '4 Iron', '4i', 175], ['5i', '5 Iron', '5i', 165], ['6i', '6 Iron', '6i', 155], ['7i', '7 Iron', '7i', 145],
+  ['8i', '8 Iron', '8i', 135], ['9i', '9 Iron', '9i', 125], ['pw', 'Pitching Wedge', 'PW', 110], ['gw', 'Gap Wedge', 'GW', 95],
+  ['sw', 'Sand Wedge', 'SW', 80], ['lw', 'Lob Wedge', 'LW', 65], ['putter', 'Putter', 'Putt', 0],
+];
+export const clubName = (id) => { const c = CLUBS.find((x) => x[0] === id); return c ? c[1] : ''; };
+/** The club in `bag` (club id to yards) that flies closest to `yd`. Empty when the bag has no distances. */
+export function suggestClub(bag, yd) {
+  const mine = CLUBS.filter((c) => c[0] !== 'putter' && +(bag || {})[c[0]] > 0);
+  if (!mine.length || !(yd > 0)) return '';
+  return mine.reduce((best, c) => (Math.abs(bag[c[0]] - yd) < Math.abs(bag[best[0]] - yd) ? c : best), mine[0])[0];
+}
+/**
+ * The line under "who is hitting": how far the shot is and the club, when the filmer noted them.
+ * A tee shot's distance is the hole's own, which the header already shows, so it is left out.
+ */
+export function shotInfo(r, h, shot, d) {
+  if (!d) return '';
+  const yd = Math.round(+d.yd) || 0, same = shot === 1 && !d.ft && yd === r.yards[h];
+  return [yd > 0 && !same ? yd + (d.ft ? ' FT' : ' YDS') : '', clubName(d.club).toUpperCase()].filter(Boolean).join(' \u00b7 ');
+}
 
 export const INTRO_SECONDS = 4;
 export const RECAP_SECONDS = 4.5;
@@ -333,7 +360,7 @@ export function nextShot(r, h, who) {
 }
 const hitter = (r, who) => { const p = r.players.find((x) => x.id === who); return p && r.players.length > 1 ? p.name.trim().split(/\s+/)[0].slice(0, 12).toUpperCase() + ' \u00b7 ' : ''; };
 
-export function boardModel(r, h, look, shot, who) {
+export function boardModel(r, h, look, shot, who, details) {
   const { S, carry } = calc(r, h);
   const lead = h > 0 ? leaderTest(r, S) : () => false;
   const yd = r.yards[h];
@@ -343,6 +370,7 @@ export function boardModel(r, h, look, shot, who) {
     meta: [look.par && 'PAR ' + parOf(r, h), look.dist && yd ? yd + ' YDS' : ''].filter(Boolean),
     // who is hitting and which shot it is, on its own line so a long name never pushes it off the board
     now: look.shots && shot ? hitter(r, who) + 'SHOT ' + shot : '',
+    info: look.shotInfo !== false && shot ? shotInfo(r, h, shot, details) : '',
     rows: ordered(r, S).map((s) => ({
       name: s.name.toUpperCase(), sub: r.teams ? membersLine(s, ' \u00b7 ').toUpperCase() : '',
       color: s.color, score: display(r, S, s) || '\u2013', lead: lead(s), faces: faces(s),
@@ -361,7 +389,7 @@ export function fullModel(r, h) {
   const solo = v.filter((x) => x === m).length === 1;
   const start = h < 9 ? 0 : 9;
   const cols = [];
-  for (let i = start; i < Math.min(start + 9, r.holes); i++) cols.push({ n: holeNo(r, i), par: parOf(r, i), cur: i === h });
+  for (let i = start; i < Math.min(start + 9, r.holes); i++) cols.push({ i, n: holeNo(r, i), par: parOf(r, i), cur: i === h });
   const showPlayers = r.teams && !teamEntry(r) && S.length <= 5;
   return {
     hole: holeNo(r, h), par: parOf(r, h),
@@ -371,7 +399,7 @@ export function fullModel(r, h) {
     cols,
     rows: ordered(r, S).map((s) => ({
       name: s.name, color: s.color, faces: faces(s), lead: lead(s), total: display(r, S, s) || '\u2013',
-      cells: cols.map((c) => { const i = c.n - 1; if (i > h || !(r.scores[i] || i === h)) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
+      cells: cols.map((c) => { const i = c.i; if (i > h || !(r.scores[i] || i === h)) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
     })),
     foot: showPlayers ? 'THIS HOLE   ' + units(r).map((u) => u.name.toUpperCase() + ' ' + got(r, h, u.id)).join('   \u00b7   ') : '',
   };
@@ -408,7 +436,7 @@ export function finalCardModel(r) {
   const lastPlayed = Math.max(0, ...Object.keys(r.scores).map(Number));
   const count = r.holes > 9 && lastPlayed >= 9 ? r.holes : Math.min(9, r.holes); // a round that stopped on the front nine shows nine columns
   const cols = [];
-  for (let i = 0; i < count; i++) cols.push({ n: holeNo(r, i), par: parOf(r, i), cur: false });
+  for (let i = 0; i < count; i++) cols.push({ i, n: holeNo(r, i), par: parOf(r, i), cur: false });
   const a = awards(r);
   return {
     final: true, chip: 'FINAL',
@@ -418,18 +446,31 @@ export function finalCardModel(r) {
     cols,
     rows: ranked(r, S).map((s) => ({
       name: s.name, color: s.color, faces: faces(s), lead: lead(s), win: lead(s), total: display(r, S, s) || '\u2013',
-      cells: cols.map((c) => { const i = c.n - 1; if (!r.scores[i]) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
+      cells: cols.map((c) => { const i = c.i; if (!r.scores[i]) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
     })),
     foot: a.map((x) => x.t.toUpperCase() + ': ' + x.n.toUpperCase()).join('   \u00b7   '),
   };
 }
 
+
+/**
+ * How far a clip is cropped in at a moment of it. Only clips that the app zoomed by cropping carry
+ * this: `z` for one zoom all the way through, or `zk`, a list of [seconds, zoom] steps when the zoom
+ * moved while it recorded. A clip zoomed by the phone's own lens needs nothing, the zoom is in the picture.
+ */
+export function zoomAt(c, t) {
+  const k = c && c.zk;
+  if (!k || !k.length) return (c && c.z) || 1;
+  let z = k[0][1];
+  for (const [at, v] of k) { if (at > t + 1e-6) break; z = v; }
+  return z;
+}
 /** The finished video in order: opening card, each hole's clips, a recap after each scored hole, final card. */
 export function timeline(r, look) {
   const out = [];
   if (!r.started) return out;
   // Extras are clips with no scoreboard: the filmed intro (hole -1), and anything else that is not a golf shot.
-  const extra = (c, i, group) => out.push({ k: 'clip', x: true, group, h: c.h, i, id: c.id, shot: 0, who: '', au: !!c.au, label: c.au ? 'Voice' : c.h < 0 ? 'Intro clip' : 'Extra', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
+  const extra = (c, i, group) => out.push({ k: 'clip', x: true, group, h: c.h, i, id: c.id, shot: 0, who: '', au: !!c.au, label: c.au ? 'Voice' : c.h < 0 ? 'Intro clip' : 'Extra', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a), star: !!c.star });
   // The opening card plays on its own, or over the start of the first filmed intro when the look asks for that.
   // A voice recording has no picture, so the opening card always plays over it.
   const firstIntro = r.clips.find((c) => c.h < 0), over = firstIntro && (look.introBg === 'clip' || firstIntro.au);
@@ -442,7 +483,7 @@ export function timeline(r, look) {
       if (c.h !== h || c.after) return;
       if (c.x) return extra(c, i, 'Hole ' + holeNo(r, h));
       const key = shotKey(r, c.who), shot = (count[key] = (sharedStrokes(r) && c.s) || (count[key] || 0) + 1);
-      out.push({ k: 'clip', group: 'Hole ' + holeNo(r, h), h, i, id: c.id, shot, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
+      out.push({ k: 'clip', group: 'Hole ' + holeNo(r, h), h, i, id: c.id, shot, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a), star: !!c.star, club: c.club || '', yd: c.yd || 0, ft: !!c.ft });
     });
     const finished = r.scores[h] && (h < r.hole || r.stage === 'recap' || r.done);
     if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + holeNo(r, h), h, label: 'Recap', len: RECAP_SECONDS });
