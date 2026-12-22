@@ -11,7 +11,7 @@ import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 22; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 23; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -397,7 +397,7 @@ function paint(animate) {
     if (ui.preview === 'intro') drawCard(ctx, W, H, introModel(s, k), k, ph);
     else if (ui.preview === 'final') { s.done = true; drawCard(ctx, W, H, finalModel(s), k, ph); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, 2, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, 2), k, ph, 1, null); } }
-    else { scene(); drawBoard(ctx, W, H, boardModel(s, 3, k, 2), k, ph); }
+    else { scene(); drawBoard(ctx, W, H, boardModel(s, 3, k, 2, (s.players[1] || s.players[0]).id), k, ph); }
   } else if (v === 'film') {
     if (ui.side || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
     else if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
