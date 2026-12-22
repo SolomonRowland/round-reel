@@ -11,6 +11,7 @@ import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
+const VERSION = 21; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -180,7 +181,8 @@ function home() {
     : '<p class="note">No rounds yet. Your first one will show up here.</p>'}</div>
   <div class="note col" style="gap:6px"><b>Where your clips are</b><span>Clips are kept on this phone, in this browser's storage for Round Reel. Nothing is uploaded, and they are not in your Photos.</span>
     ${ui.store ? `<span>Round Reel is using <b>${mb(ui.store.usage)}</b>${ui.store.quota ? ' of about ' + mb(ui.store.quota) + ' this browser allows' : ''}.</span>` : ''}
-    <span>Build and save your video within a few days of filming, then delete the round to get the space back. Adding this page to your Home Screen keeps the browser from clearing clips you have not opened in a while.</span></div>`;
+    <span>Build and save your video within a few days of filming, then delete the round to get the space back. Adding this page to your Home Screen keeps the browser from clearing clips you have not opened in a while.</span></div>
+  <p class="muted" style="text-align:center">Version ${VERSION}</p>`;
 }
 
 function players() {

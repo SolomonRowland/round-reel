@@ -1,6 +1,6 @@
 // Keeps the app opening on the course with no signal. The network is tried first so updates show
 // up right away; the saved copy is the fallback.
-const CACHE = 'round-reel-shell-v20';
+const CACHE = 'round-reel-shell-v21';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/engine.js', 'js/graphics.js', 'js/store.js', 'js/capture.js', 'js/export.js', 'js/music.js', 'assets/hole.jpg',
   'vendor/mediabunny.min.mjs', 'vendor/mediabunny-aac-encoder.min.mjs', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
@@ -12,7 +12,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   e.respondWith(
-    fetch(req).then((res) => {
+    // same-site files skip the browser's own short-term cache, so every file comes from the same release
+    fetch(new URL(req.url).origin === location.origin ? new Request(req.url, { cache: 'no-cache' }) : req).then((res) => {
       if (res.ok && (new URL(req.url).origin === location.origin || req.url.includes('fonts.g'))) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html')))
