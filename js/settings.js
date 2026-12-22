@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [52, 'December 22, 2026', ['The Reel icon is now a plain yellow play button with no circle around it.']],
   [51, 'December 22, 2026', ['The Full Round or Reel choice has larger icons: a green camera for a round and the yellow play button for a Reel.']],
   [50, 'December 22, 2026', ['New: Reels. Creating a video now asks Full Round or Reel. A Reel is one upright shot with a small label in the top corner (your name, the hole, par, distance, club and course), then straight to the Shot Tracer and out to your phone. No scores and no setup.', 'A Reel records one take of up to two minutes. Recording again replaces it.', 'The Help Center has a new guide: Make A Reel.']],
   [49, 'December 22, 2026', ['Settings: Profile now holds your name, handicap, home course, clubs and account in one place, and every settings page you can change has a green Save button.', 'Captions leave out the words of a song playing quietly in the background. Tap Write Captions Again in the Studio to redo clips that picked up lyrics.', 'Filming: you can hold the phone upright for a sideways video. The prompt to turn the phone is gone, and the camera now uses its whole sensor, so the upright picture is about a third wider and sharper than before.', 'The record button is yellow, and shows the app’s play triangle while it records.']],
