@@ -10,15 +10,9 @@ import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from 
 import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
-const PRESETS = [
-  { id: 'b1', name: 'Broadcast', look: { ...DEFAULT_LOOK } },
-  { id: 'b2', name: 'Ticker', look: { ...DEFAULT_LOOK, style: 'Ticker', corner: 'bl', theme: 'Navy', accent: 'Sky' } },
-  { id: 'b3', name: 'Clubhouse', look: { ...DEFAULT_LOOK, style: 'Classic', theme: 'Cream', accent: 'Pine', font: 'Classic', corner: 'tl' } },
-  { id: 'b4', name: 'Clean', look: { ...DEFAULT_LOOK, style: 'Minimal', theme: 'White', accent: 'Green', font: 'Bold', full: false } },
-];
 
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
-const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, tplName: '' };
+const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const view = () => (location.hash || '#home').slice(1);
@@ -223,12 +217,10 @@ function players() {
 
 function lookScreen() {
   const r = S.draft; if (!r) return go('home'), '';
-  const k = r.look, tpls = [...PRESETS, ...S.templates];
+  const k = r.look;
   return `${head('Design the video', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
   <div class="seg">${[['play', 'Play'], ['recap', 'Hole end'], ['intro', 'Opening'], ['final', 'Final']].map(([id, n]) => `<button data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
-  <div class="col"><h2>Start from a template</h2><div class="opts">${tpls.map((t) => `<button class="chip" data-tpl="${t.id}" aria-pressed="${r.tpl === t.id}">${esc(t.name)}</button>`).join('')}<button class="chip" data-tpl="scratch" aria-pressed="${r.tpl === 'scratch'}">Build From Scratch</button></div>
-    <p class="muted">Pick a starting point, then change anything below. Build From Scratch starts with the plain default look.</p></div>
   <div class="col"><h2>Video shape</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Wide, for YouTube</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Tall, for Reels</button></div></div>
   <div class="col"><h2>Clips Filmed The Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill The Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
     <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
@@ -255,8 +247,6 @@ function lookScreen() {
     ${toggle('photoCards', 'Player photos on the cards', k.photoCards)}
     ${toggle('tracer', 'Ball tracer', k.tracer, 'Not built yet. The setting is saved for when it is.')}</div></div>
   <div class="col"><h2>Music</h2>${musicPanel(r, k)}</div>
-  <div class="col"><h2>Save this look as a template</h2><div class="row"><input type="text" data-tpl-name maxlength="20" placeholder="Template name" aria-label="Template name" value="${esc(ui.tplName)}"><button class="btn" data-act="save-tpl">Save</button></div>
-    ${S.templates.length ? `<div class="row wrap">${S.templates.map((t) => `<button class="btn ghost danger" data-act="del-tpl" data-id="${t.id}">Remove ${esc(t.name)}</button>`).join('')}</div>` : ''}</div>
   ${message()}
   <button class="btn primary big" data-act="start">${svg(CAMERA)} Start Filming</button>`;
 }
@@ -625,8 +615,6 @@ const ACT = {
   'del-player'(d) { const r = S.draft, [p] = r.players.splice(+d.i, 1); delete r.photos[p.id]; change(); },
   'add-team'() { const r = S.draft, free = ['Green', 'Orange', 'Purple', 'Teal'].find((c) => !r.teamDefs.some((t) => t.color === c)) || 'Gold'; r.teamDefs.push({ name: '', color: free }); change(); },
   'del-team'(d) { const r = S.draft, i = +d.i; r.teamDefs.splice(i, 1); r.players.forEach((p) => { if (p.team === i) p.team = 0; else if (p.team > i) p.team--; }); change(); },
-  'save-tpl'() { const name = ui.tplName.trim() || 'My look ' + (S.templates.length + 1); S.templates.push({ id: 't' + Date.now().toString(36), name, look: { ...S.draft.look } }); ui.tplName = ''; change(); },
-  'del-tpl'(d) { const t = S.templates.find((x) => x.id === d.id); ask('Delete this template?', `This permanently deletes the saved look \u201c${t.name}\u201d. Rounds already made with it keep their look.`, async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
   start() {
     const r = S.draft;
     if (r.teams && r.teamDefs.some((t, i) => !r.players.some((p) => p.team === i))) { ui.msg = 'Every team needs at least one player. Go back a step to fix the teams.'; return redraw(); }
@@ -684,7 +672,6 @@ app.addEventListener('click', (ev) => {
   if (d.holes) { r.holes = +d.holes; return change(); }
   if (d.teams) { r.teams = d.teams === '1'; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
-  if (d.tpl) { const t = d.tpl === 'scratch' ? { look: {} } : [...PRESETS, ...S.templates].find((x) => x.id === d.tpl); r.look = { ...DEFAULT_LOOK, ...(k.music ? { music: k.music } : {}), ...t.look, label: k.label, tracer: false }; r.tpl = d.tpl; return change(); }
   if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
   if (d.fit) { k.fit = d.fit; return change(); }
   if (d.glass) { k.glass = d.glass === '1'; return change(); }
@@ -711,7 +698,6 @@ app.addEventListener('input', (ev) => {
   else if ('customName' in d) { r.custom.name = el.value; save(); }
   else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
-  else if ('tplName' in d) ui.tplName = el.value;
   else if ('musvol' in d) { r.look.music = { ...musicOf(r.look), vol: +el.value }; save(); }
   else if ('zoom' in d) { ui.crop.zoom = +el.value; paintCrop(); }
   else if ('yards' in d) { const n = parseInt(el.value, 10); if (n > 0) r.yards[r.hole] = Math.min(999, n); else delete r.yards[r.hole]; save(); paint(); }
