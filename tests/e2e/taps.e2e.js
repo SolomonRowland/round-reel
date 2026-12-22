@@ -23,7 +23,8 @@ try {
 
   /** Tap every unselected choice once. Each must end up selected, and must have lit up. */
   async function sweep(name) {
-    const keys = await page.$$eval('#app button[aria-pressed="false"]:not(#rec)', (els) => els.map((b) => JSON.stringify(b.dataset)));
+    await page.evaluate(() => document.querySelectorAll('#app details').forEach((d) => { d.open = true; })); await wait(80); // folded sections are swept too
+    const keys = await page.$$eval('#app button[aria-pressed="false"]:not(#rec)', (els) => els.filter((b) => b.getClientRects().length).map((b) => JSON.stringify(b.dataset)));
     for (const key of [...new Set(keys)]) {
       const find = (k) => [...document.querySelectorAll('#app button')].find((b) => JSON.stringify(b.dataset) === k);
       const before = await page.evaluateHandle(find, key);
@@ -67,6 +68,13 @@ try {
   await tap('[data-act=next]'); await page.waitForSelector('[data-act=hole-done]');
   await tap('[data-go=studio]'); await page.waitForSelector('[data-sel]');
   await sweep('studio');
+  // settings: every row opens its page in one tap, and the choices on each page take one tap
+  await page.goto(`http://localhost:${PORT}/#settings`); await page.waitForSelector('.srow');
+  for (const pg of ['profile', 'golf', 'rounds', 'mic', 'look', 'help', 'version', 'storage']) {
+    await tap(`[data-go="settings/${pg}"]`); await page.waitForFunction((x) => location.hash === '#settings/' + x && !document.querySelector('[data-go="settings/profile"]'), pg);
+    await sweep('settings ' + pg);
+    await tap('[data-go=settings]'); await page.waitForSelector('[data-go="settings/profile"]');
+  }
   assert.deepEqual(errors, [], 'page errors');
   console.log(`tap sweep passed: ${taps} taps, each worked the first time`);
 } finally {
