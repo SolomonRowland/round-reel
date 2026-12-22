@@ -314,3 +314,18 @@ test('a wobbly tracer line becomes one smooth arc through its ends', async () =>
   const m = G.traceMap(1920, 1080, 720, 1280, false), back = m.from(...m.to(0.3, 0.4));
   assert.ok(Math.abs(back[0] - 0.3) < 1e-9 && Math.abs(back[1] - 0.4) < 1e-9);
 });
+
+test('a course fills in pars, yardages and hole handicaps for the chosen tees', async () => {
+  const C = await import('../js/courses.js');
+  const data = { id: 'x', course_name: 'Test Links', city: 'Austin', state: 'TX', par: 72, holes: 18,
+    holes_data: Array.from({ length: 18 }, (_, i) => ({ number: i + 1, par: [4, 5, 3][i % 3], handicap_index: ((i * 7) % 18) + 1, yardages: { blue: 400 + i, 'forward-red': 300 + i } })).reverse() };
+  const c = C.shapeCourse(data);
+  assert.deepEqual(c.tees.map((t) => t.name), ['Blue', 'Forward Red']);
+  const r = C.applyCourse(E.newRound({ holes: 18 }), c, 'forward-red');
+  assert.deepEqual([r.pars[0], r.pars[1], r.pars[2], r.yards[0], r.yards[17], r.si[1]], [4, 5, 3, 300, 317, 8]);
+  assert.equal(r.course.tee, 'Forward Red');
+  // on a 9 hole round the nine hole handicaps are ranked among themselves
+  r.holes = 9; const ranks = Array.from({ length: 9 }, (_, h) => E.strokeIndex(r, h));
+  assert.deepEqual([...ranks].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.equal(ranks[0], 1); // hole 1 has the lowest number of the nine
+});

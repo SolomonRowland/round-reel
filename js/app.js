@@ -8,10 +8,11 @@ import {
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, fitArc, traceMap, traceProgress, drawTracer, TRACE_COLORS } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
+import { searchCourses, getCourse, applyCourse } from './courses.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 34; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 35; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -253,6 +254,7 @@ function players() {
     ${c.score === 'skins' ? `<div class="card"><button class="toggle" data-act="ccarry" aria-pressed="${c.carry !== false}"><span>Tied holes carry over<br><span class="muted">Off means a tied hole is worth nothing</span></span><span class="track"><i></i></span></button></div>` : ''}
     <div class="col" style="gap:6px"><span>How a team scores a hole</span><div class="opts">${chips('ccount', COUNTS, c.count)}</div><p class="muted">${COUNTS.find((x) => x.id === c.count).note}${r.teams ? '' : ' This only matters when you play in teams.'}</p></div></div>` : ''}
   <div class="col"><h2>Holes</h2><div class="seg">${[9, 18].map((n) => `<button data-holes="${n}" aria-pressed="${r.holes === n}">${n} Holes</button>`).join('')}</div></div>
+  ${coursePanel(r)}
   <div class="col"><h2>Sides</h2><div class="seg"><button data-teams="0" aria-pressed="${!r.teams}">Solo</button><button data-teams="1" aria-pressed="${r.teams}">Teams</button></div>${TEAM_FORMATS.includes(r.format) ? `<p class="muted">${r.teams ? esc(FORMATS.find((x) => x.id === r.format).name) + ' is a team game, so this is set to Teams.' : esc(FORMATS.find((x) => x.id === r.format).name) + ' is normally played in teams.'}</p>` : ''}</div>
   ${r.teams ? `<div class="col"><h2>Teams</h2>${r.teamDefs.map((t, i) => `<div class="card pad col"><div class="row"><span class="dot" style="background:${COLORS[t.color]}"></span>
     <input type="text" aria-label="Team ${i + 1} name" value="${esc(t.name)}" placeholder="${esc(tName(t))}" data-team-name="${i}" maxlength="18">
@@ -272,6 +274,32 @@ function players() {
     ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
   ${hcpPanel(r)}
   <button class="btn primary big" data-go="look">Next: Video Layout</button>`;
+}
+
+/** A course name short enough for the scoreboard label: "Pebble Beach Golf Links" becomes "Pebble Beach". */
+function shortCourse(name) {
+  let s = name.trim().replace(/\s+(golf\s+(course|club|links|resort)|country\s+club|golf|g\.?c\.?)$/i, '');
+  while (s.length > 22 && s.includes(' ')) s = s.slice(0, s.lastIndexOf(' '));
+  return s.slice(0, 22);
+}
+/** Pick the course and tees, and the pars, yardages and hole handicaps fill themselves in. */
+function coursePanel(r) {
+  const c = ui.course || {}, sum = (a, n) => a.slice(0, n).reduce((x, y) => x + y, 0);
+  if (r.course && !c.open) {
+    const yd = Object.entries(r.yards).filter(([h]) => +h < r.holes).reduce((x, [, y]) => x + y, 0);
+    return `<div class="col"><h2>Course</h2><div class="card pad col"><div><b>${esc(r.course.name)}</b><br><span class="muted">${esc([r.course.city, r.course.state].filter(Boolean).join(', '))}${r.course.tee ? ' · ' + esc(r.course.tee) + ' tees' : ''} · Par ${sum(r.pars, r.holes)}${yd ? ' · ' + yd.toLocaleString() + ' yards' : ''}</span></div>
+      ${c.detail && c.detail.id === r.course.id && c.detail.tees.length > 1 ? `<div class="col" style="gap:6px"><span>Tees</span><div class="opts">${c.detail.tees.map((t) => `<button class="chip" data-tee="${esc(t.key)}" aria-pressed="${r.course.teeKey === t.key}">${esc(t.name)}<br><span class="tally">${sum(c.detail.holes.map((h) => h.yards[t.key] || 0), r.holes).toLocaleString()} yards</span></button>`).join('')}</div></div>` : ''}
+      <p class="muted">Par, yardage and hole handicap are filled in for every hole. You can still change any of them while you film.${r.holes === 9 && r.course.count > 9 ? ' A 9 hole round uses the front nine.' : ''}${r.course.count < r.holes ? ' This course only lists ' + r.course.count + ' holes, so the rest are left for you.' : ''}</p>
+      <div class="row"><button class="btn grow" data-act="course-open">Change Course</button><button class="btn ghost danger" data-act="course-clear">Remove</button></div></div>
+      <p class="muted">Course data from OpenGolfAPI, © OpenStreetMap contributors.</p></div>`;
+  }
+  return `<div class="col"><h2>Course</h2><div class="card pad col">
+    <div class="row"><input type="text" data-course-q value="${esc(c.q || '')}" placeholder="Course name" aria-label="Course name" enterkeyhint="search" autocapitalize="words"><button class="btn" data-act="course-search" ${c.busy ? 'disabled' : ''}>Search</button></div>
+    <button class="btn" data-act="course-near" ${c.busy ? 'disabled' : ''}>Find Courses Near Me</button>
+    ${c.busy ? `<p class="muted">${esc(c.busy)}</p>` : ''}${c.err ? `<p class="warn">${esc(c.err)}</p>` : ''}
+    ${c.results ? (c.results.length ? `<div class="card">${c.results.map((x) => `<div class="prow"><div class="grow"><b>${esc(x.name)}</b><br><span class="muted">${esc([x.city, x.state].filter(Boolean).join(', '))}${x.par ? ' · Par ' + x.par : ''}${x.miles != null ? ' · ' + x.miles.toFixed(1) + ' mi' : ''}</span></div><button class="btn" data-act="course-pick" data-id="${esc(x.id)}">Use</button></div>`).join('')}</div>` : '<p class="note">No courses found. Try part of the name, or skip this and enter each hole while you film.</p>') : ''}
+    ${r.course ? '<button class="btn ghost" data-act="course-close">Keep ' + esc(r.course.name) + '</button>' : ''}
+    <p class="muted">Optional. Picking a course fills in par, yardage and hole handicap for every hole. It covers most courses in the United States and needs a signal.</p></div></div>`;
 }
 
 /** Handicaps: a switch, a number for each player, and the choice of how the strokes are used. */
@@ -764,6 +792,34 @@ const ACT = {
   'trace-cancel'() { ui.draw = null; redraw(); },
   'trace-del'() { const r = round(), it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c) delete c.tr; change(); },
   'trace-on'() { round().look.tracer = true; change(); },
+  async 'course-search'() {
+    const c = (ui.course = ui.course || {}), q = (c.q || '').trim(); if (q.length < 3) { c.err = 'Type at least three letters of the course name.'; return redraw(); }
+    c.busy = 'Searching…'; c.err = ''; redraw();
+    try { c.results = await searchCourses(q); } catch (e) { c.err = navigator.onLine === false ? 'There is no signal. Try again when you are connected.' : e.message || 'The search did not work.'; }
+    c.busy = ''; redraw();
+  },
+  async 'course-near'() {
+    const c = (ui.course = ui.course || {}); c.busy = 'Finding where you are…'; c.err = ''; redraw();
+    try {
+      const pos = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { timeout: 15000, maximumAge: 600000 }));
+      c.busy = 'Searching…'; redraw();
+      c.results = await searchCourses('', { lat: pos.coords.latitude, lng: pos.coords.longitude });
+    } catch (e) { c.err = e && e.code ? 'Your location could not be read. Allow location for this site, or search by name.' : (e && e.message) || 'The search did not work.'; }
+    c.busy = ''; redraw();
+  },
+  async 'course-pick'(d) {
+    const c = (ui.course = ui.course || {}), r = S.draft; c.busy = 'Getting the scorecard…'; c.err = ''; redraw();
+    try {
+      const det = await getCourse(d.id);
+      if (!det.holes.length) throw new Error('That course has no scorecard in the database yet. Enter each hole while you film.');
+      applyCourse(r, det, ''); c.detail = det; c.open = false; c.results = null;
+      if (!r.look.label || r.look.label === r.courseLabel) r.look.label = r.courseLabel = shortCourse(det.name); // the course name becomes the board's label unless you typed your own
+    } catch (e) { c.err = e.message || 'The scorecard could not be loaded.'; }
+    c.busy = ''; change();
+  },
+  'course-open'() { ui.course = { ...(ui.course || {}), open: true }; redraw(); },
+  'course-close'() { ui.course.open = false; redraw(); },
+  'course-clear'() { const r = S.draft; if (r.look.label === r.courseLabel) r.look.label = ''; delete r.courseLabel; delete r.course; r.pars = Array(18).fill(4); r.yards = {}; r.si = {}; ui.course = {}; change(); },
   pcolor(d) { ui.pcolor = ui.pcolor === +d.i ? -1 : +d.i; redraw(); },
   outro() { ui.outro = true; go('film'); },
   async 'outro-done'() { if (cam.recording()) return; stopCount(); ui.outro = false; stayAwake(false); cam.closeCamera(); go('final'); },
@@ -861,6 +917,7 @@ app.addEventListener('click', (ev) => {
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
+  if (d.tee) { const c = ui.course && ui.course.detail; if (c) applyCourse(r, c, d.tee); return change(); }
   if (d.trcolor) { r.look.traceColor = d.trcolor; return change(); }
   if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
   if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); loadFonts([r.look.font]).then(() => paint()); } return change(); }
@@ -881,6 +938,7 @@ app.addEventListener('input', (ev) => {
   else if (d.hcp != null) { const n = Math.max(0, Math.min(54, Math.round(+el.value || 0))); r.players[+d.hcp].hcp = n; save(); }
   else if ('trdur' in d) { const it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c && c.tr) { c.tr.dur = +el.value; const o = document.getElementById('trdur'); if (o) o.textContent = c.tr.dur.toFixed(1) + ' seconds'; save(); } }
   else if ('si' in d) { const n = parseInt(el.value, 10); r.si = r.si || {}; if (n > 0) r.si[r.hole] = Math.min(18, n); else delete r.si[r.hole]; save(); }
+  else if ('courseQ' in d) { ui.course = ui.course || {}; ui.course.q = el.value; }
   else if ('tplName' in d) { r.tplName = el.value; save(); }
   else if ('saveName' in d) { ui.saveName = el.value; }
   else if ('customName' in d) { r.custom.name = el.value; save(); }
@@ -923,6 +981,7 @@ app.addEventListener('change', async (ev) => {
   // throw away the keyboard, so the redraw waits for the next change.
   if (d.playerName != null || d.teamName != null || d.hcp != null) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text],input[type=number]'))) redraw(); }, 0);
 });
+app.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset && 'courseQ' in ev.target.dataset) { ev.preventDefault(); ev.target.blur(); ACT['course-search'](); } });
 // drag to move the photo in the cropper
 let dragAt = null;
 app.addEventListener('pointerdown', (ev) => { if (ev.target.id === 'cropcv') { dragAt = [ev.clientX, ev.clientY]; ev.target.setPointerCapture(ev.pointerId); } });
