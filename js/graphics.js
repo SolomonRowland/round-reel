@@ -495,7 +495,8 @@ export async function loadFonts(names = Object.keys(FONTS)) {
  * to where it lands, in the clip's own picture (0 to 1 across and down), so it lands in the same place
  * however the clip is cropped into the video.
  */
-export const TRACE_COLORS = { Red: '#FF3B30', Yellow: '#FFD60A', White: '#FFFFFF', Blue: '#3EA6FF' };
+export const TRACE_COLORS = { Black: '#111111', White: '#FFFFFF', Red: '#FF3B30', Blue: '#3EA6FF', Green: '#34C759', Yellow: '#FFD60A', Orange: '#FF9500', Pink: '#FF2D92' };
+export const TRACE_DEFAULT = 'Black';
 /** Turns a wobbly finger line into the one arc that fits it best. Returns [x0, y0, cx, cy, x1, y1], or null for a tap. */
 export function fitArc(pts) {
   if (!pts || pts.length < 2) return null;
@@ -538,10 +539,34 @@ export function drawTracer(ctx, W, q, p, color) {
   const L = (a, b, t) => a + (b - a) * t, [x0, y0, cx, cy, x1, y1] = q;
   const mx = L(x0, cx, p), my = L(y0, cy, p), ex = L(mx, L(cx, x1, p), p), ey = L(my, L(cy, y1, p), p);
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const line = (w, style, blur) => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.lineWidth = w; ctx.strokeStyle = style; ctx.shadowColor = color; ctx.shadowBlur = blur; ctx.stroke(); };
+  const line = (w, style, blur) => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.lineWidth = w; ctx.strokeStyle = style; ctx.shadowColor = color === TRACE_COLORS.Black ? 'rgba(255,255,255,.55)' : color; ctx.shadowBlur = blur; ctx.stroke(); };
   ctx.globalAlpha = 0.45; line(W * 0.011, color, W * 0.012);
   ctx.globalAlpha = 1; line(W * 0.0055, color, W * 0.004);
-  ctx.shadowBlur = 0; line(W * 0.0018, 'rgba(255,255,255,.85)', 0);
-  if (p < 1) { ctx.beginPath(); ctx.arc(ex, ey, W * 0.005, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.shadowColor = color; ctx.shadowBlur = W * 0.01; ctx.fill(); }
+  // a bright thread down the middle of a coloured line; a black line gets a faint light edge instead, so it shows against dark trees
+  const dark = color === TRACE_COLORS.Black;
+  ctx.shadowBlur = 0; if (!dark) line(W * 0.0018, 'rgba(255,255,255,.85)', 0);
+  if (p < 1) { ctx.beginPath(); ctx.arc(ex, ey, W * 0.005, 0, Math.PI * 2); ctx.fillStyle = dark ? '#111' : '#fff'; ctx.shadowColor = dark ? 'rgba(255,255,255,.7)' : color; ctx.shadowBlur = W * 0.01; ctx.fill(); }
+  ctx.restore();
+}
+
+/**
+ * Captions: the spoken words, in a dark box low in the middle of the picture, on up to two lines.
+ * `avoid` is the scoreboard's rectangle; when the board sits where the caption would go, the caption moves above it.
+ * `low` is how far down the box's bottom edge sits (a fraction of the height), for cards that keep players along the bottom.
+ */
+export function drawCaption(ctx, W, H, text, look, avoid, low) {
+  if (!text) return;
+  const u = W / 100, tall = H > W, size = (tall ? 4.6 : 2.5) * u, maxW = W * (tall ? 0.86 : 0.7), pad = size * 0.5, lh = size * 1.25;
+  ctx.save(); pen(ctx, look, 600, size);
+  const words = String(text).split(/\s+/), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (cur && ctx.measureText(t).width > maxW) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  if (lines.length > 2) { lines.length = 2; while (ctx.measureText(lines[1] + '\u2026').width > maxW && lines[1].includes(' ')) lines[1] = lines[1].slice(0, lines[1].lastIndexOf(' ')); lines[1] += '\u2026'; }
+  const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + pad * 2, bh = lines.length * lh + pad * 1.2;
+  const x = (W - bw) / 2; let y = H * (low || (tall ? 0.8 : 0.86)) - bh;
+  if (avoid && avoid.x < x + bw && avoid.x + avoid.w > x && avoid.y < y + bh && avoid.y + avoid.h > y) y = avoid.y - bh - size * 0.4;
+  ctx.fillStyle = 'rgba(8,12,10,.78)'; box(ctx, x, y, bw, bh, size * 0.35); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, y + pad * 0.6 + lh * (i + 0.5)));
   ctx.restore();
 }

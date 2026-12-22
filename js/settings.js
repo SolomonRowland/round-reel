@@ -10,6 +10,7 @@ export const CLUBS = [
 
 /** Newest first. One or two plain lines a golfer would care about. */
 export const CHANGES = [
+  [42, 'December 22, 2026', ['Captions: the app listens to your clips and puts what is said on the video as words. Switch it on in the layout or the Studio.', 'Tracer colors: black, white, red, blue, green, yellow, orange and pink.']],
   [41, 'December 22, 2026', ['Voice only recording for the intro and the closing: talk while the opening card or the final scorecard is on screen.', 'Choose an external microphone in Settings.']],
   [40, 'December 22, 2026', ['Settings page: your profile, your golf, light or dark appearance, help and version history.', 'New rounds start with your name and handicap as Player 1.', 'Simpler course pick: choose the course, tees and starting hole. The par and distance go on the video by themselves.']],
   [39, 'December 22, 2026', ['Pick your tees for a course, and fix any hole that was filled in wrong.']],
@@ -29,9 +30,10 @@ export const HELP = [
   ['How do I get the newest version?', ['Open Settings and tap Update App under Version. You need a signal for this. Your rounds and clips are not touched.']],
   ['How do I find my course?', ['On the Format And Players page, type the course name and tap Search, or tap Find Courses Near Me. Tap your course, pick your tees and the hole you start on, and tap Use This Course. The par and distance of each hole then show on the video scoreboard.', 'If a par or distance is wrong, tap Something Wrong? Fix A Hole, or change it while you film.']],
   ['How do handicaps work?', ['Turn on Use Handicaps on the Format And Players page. Head Start takes strokes off the higher handicap player\u2019s total. Stroke Holes gives those strokes on the hardest holes instead.', 'Your own handicap comes from Settings. Scramble and other one ball team games do not use handicaps.']],
-  ['How do I add a ball tracer?', ['Open the round in the Studio, tap the shot, and pause on the moment the ball is hit. Tap Draw The Tracer and drag from the ball to where it lands.', 'The app smooths your line into a clean arc. It works best when the phone was held still.']],
+  ['How do I add a ball tracer?', ['Open the round in the Studio, tap the shot, and pause on the moment the ball is hit. Tap Draw The Tracer and drag from the ball to where it lands.', 'The app smooths your line into a clean arc, and you can pick its color. It works best when the phone was held still.']],
   ['Can I record my voice without filming?', ['Yes, for the intro and the closing. On the opening screen tap Film An Intro, then Record Voice Only. The opening card stays on screen while you talk.', 'For the closing, tap Film A Closing Video Or Voice after the round, then Record Voice Only. The final scorecard plays while you talk.']],
   ['How do I use an external microphone?', ['Plug it in or pair it over Bluetooth. Most phones switch to it by themselves. To be sure, open Settings, tap Find Microphones and choose it.']],
+  ['How do captions work?', ['Turn on Captions in the video layout, or in the Studio. In the Studio tap Write Captions From The Sound. The app listens to every clip on your phone and writes down what is said. Nothing is uploaded.', 'The first time, it downloads a speech model of about 45 MB, so use Wi-Fi. It works in English. Tap any clip to fix a word it got wrong, one caption per line.']],
   ['Can I fix a score after the round?', ['Yes. Open the round in the Studio, tap that hole, and change the score. Every scoreboard after it updates.']],
   ['The camera will not turn on', ['The camera needs permission. In iPhone Settings, open Safari, then Camera, and choose Allow. Then reopen Round Reel.']],
   ['What does signing out do?', ['It only signs you out. Your rounds and clips stay on this phone. You need a signal to sign back in.']],

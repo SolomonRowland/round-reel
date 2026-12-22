@@ -1,0 +1,85 @@
+// Captions: the words spoken in a clip, shown on the video. The speech is turned into text on the
+// phone itself by a small speech model (Whisper tiny, English), so no sound is ever sent anywhere.
+// The model's files are part of the app (vendor/speech, about 41 MB). They are fetched the first
+// time captions are written, and the browser keeps them after that.
+const MODEL = 'onnx-community/whisper-tiny.en';
+const RATE = 16000;
+// The library that runs the model, at a fixed version. It comes from the jsDelivr network, the same place it fetches its own engine files from.
+const ENGINE = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
+
+/** A clip's sound as one channel at the rate the speech model wants. Null when the clip has no sound. */
+export async function speechOf(blob, a, b) {
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  let buf;
+  try { buf = await new Ctx(1, RATE, RATE).decodeAudioData(await blob.arrayBuffer()); } catch (e) { return null; }
+  const from = Math.max(0, Math.floor(a * buf.sampleRate)), to = Math.min(buf.length, Math.ceil(b * buf.sampleRate));
+  if (to - from < buf.sampleRate * 0.3) return null;
+  // mix to one channel, then resample by simple averaging, which is plenty for speech
+  const mono = new Float32Array(to - from);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = from; i < to; i++) mono[i - from] += d[i] / buf.numberOfChannels; }
+  const step = buf.sampleRate / RATE, out = new Float32Array(Math.floor(mono.length / step));
+  for (let i = 0; i < out.length; i++) { const s = Math.floor(i * step), e = Math.max(s + 1, Math.floor((i + 1) * step)); let v = 0; for (let j = s; j < e; j++) v += mono[j]; out[i] = v / (e - s); }
+  return out;
+}
+/** True when there is almost nothing to hear, so the speech model is not asked to invent words for silence. */
+export function quiet(pcm) {
+  let sum = 0; for (let i = 0; i < pcm.length; i += 4) sum += pcm[i] * pcm[i];
+  return Math.sqrt(sum / (pcm.length / 4)) < 0.004;
+}
+
+let pipe = null, loading = null;
+/** Loads the speech model. `say(fraction)` reports the download, from 0 to 1. */
+export function loadSpeech(say) {
+  if (pipe) return Promise.resolve(pipe);
+  if (!loading) loading = (async () => {
+    const T = await import(ENGINE);
+    // the model's files ship with the app, in vendor/speech, so nothing is fetched from a model site
+    T.env.allowRemoteModels = false; T.env.allowLocalModels = true; T.env.localModelPath = new URL('../vendor/speech/', import.meta.url).pathname; // a path, not a full address: the library only looks for local files along a path
+    const sizes = {};
+    // The parts are loaded one by one, since the library's one-line loader asks a model site which files exist.
+    const opts = { progress_callback: (p) => { if (p && p.file && p.total) { sizes[p.file] = [p.loaded || 0, p.total]; const v = Object.values(sizes); if (say) say(v.reduce((x, y) => x + y[0], 0) / v.reduce((x, y) => x + y[1], 0)); } } };
+    const [tokenizer, processor, model] = await Promise.all([
+      T.AutoTokenizer.from_pretrained(MODEL, opts), T.AutoProcessor.from_pretrained(MODEL, opts),
+      T.AutoModelForSpeechSeq2Seq.from_pretrained(MODEL, { ...opts, dtype: 'q8' }),
+    ]);
+    pipe = new T.AutomaticSpeechRecognitionPipeline({ task: 'automatic-speech-recognition', model, tokenizer, processor });
+    return pipe;
+  })().catch((e) => { loading = null; throw e; });
+  return loading;
+}
+
+// things the speech model writes when it hears no words: sounds in brackets, and stock phrases from its training
+const NOISE = /^\s*([\[(].*[\])]|\*.*\*|you|thank you\.?|thanks for watching[.!]?|\.+|bye\.?)\s*$/i;
+/** Long sentences are cut into pieces that fit on two lines, each given its share of the time. */
+export function fitCaptions(chunks, max = 64) {
+  const out = [];
+  for (const c of chunks) {
+    const text = String(c.t || '').replace(/\s+/g, ' ').trim();
+    if (!text || NOISE.test(text) || !(c.b > c.a)) continue;
+    const words = text.split(' '), parts = []; let cur = '';
+    for (const w of words) { if (cur && (cur + ' ' + w).length > max) { parts.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
+    if (cur) parts.push(cur);
+    const total = parts.reduce((n, p) => n + p.length, 0); let at = c.a;
+    for (const p of parts) { const d = (c.b - c.a) * (p.length / total); out.push({ a: Math.round(at * 100) / 100, b: Math.round((at + d) * 100) / 100, t: p }); at += d; }
+  }
+  return out;
+}
+/** The words in `pcm`, as captions timed from `offset` seconds into the clip. */
+export async function hear(pcm, offset = 0) {
+  const p = await loadSpeech();
+  const res = await p(pcm, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });
+  const len = pcm.length / RATE;
+  const chunks = (res.chunks || []).map((c) => ({ a: (c.timestamp[0] || 0) + offset, b: (c.timestamp[1] == null ? len : c.timestamp[1]) + offset, t: c.text }));
+  return fitCaptions(chunks.length || !res.text ? chunks : [{ a: offset, b: offset + len, t: res.text }]);
+}
+
+/** The caption showing `time` seconds into a clip, or ''. */
+export const captionAt = (clip, time) => { const c = clip && clip.cap && clip.cap.find((x) => time >= x.a && time < x.b + 0.25); return c ? c.t : ''; };
+/** One caption per line of typed text. Timings are kept when the number of lines is unchanged, otherwise the lines share the clip evenly. */
+export function retime(clip, text) {
+  const lines = text.split('\n').map((s) => s.trim()).filter(Boolean), old = clip.cap || [];
+  if (!lines.length) return [];
+  if (lines.length === old.length) return lines.map((t, i) => ({ ...old[i], t }));
+  const a = clip.a, d = (clip.b - clip.a) / lines.length;
+  return lines.map((t, i) => ({ a: Math.round((a + i * d) * 100) / 100, b: Math.round((a + (i + 1) * d) * 100) / 100, t }));
+}

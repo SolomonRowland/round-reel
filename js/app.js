@@ -5,7 +5,8 @@ import {
   boardModel, fullModel, introModel, finalModel, finalCardModel, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, fitArc, traceMap, traceProgress, drawTracer, TRACE_COLORS } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, fitArc, traceMap, traceProgress, drawTracer, TRACE_COLORS, TRACE_DEFAULT, drawCaption } from './graphics.js';
+import { captionAt, retime } from './captions.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
@@ -14,7 +15,7 @@ import { CLUBS, CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 41; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 42; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -481,7 +482,8 @@ function lookScreen() {
     : '<p class="muted">The last shot of the hole plays again behind the scorecard.</p>'}</div>` : ''}
     ${toggle('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
     ${toggle('photoCards', 'Player photos on the cards', k.photoCards)}
-    ${toggle('tracer', 'Ball tracer', k.tracer, 'You draw each shot\u2019s path in the studio')}</div></div>
+    ${toggle('tracer', 'Ball tracer', k.tracer, 'You draw each shot\u2019s path in the studio')}
+    ${toggle('captions', 'Captions', k.captions, 'What is said shows as words on the video. They are written in the studio')}</div></div>
   <div class="col"><h2>Clips Filmed The Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill The Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
     <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
   <div class="col"><h2>Music</h2>${musicPanel(r, k, tpl)}</div>
@@ -623,7 +625,7 @@ function studio() {
       ${ui.draw ? `<p><b>Draw the ball's path on the picture.</b> Start on the ball and drag to where it lands, in one go. It does not have to be neat. The app turns it into a smooth arc.</p><button class="btn" data-act="trace-cancel">Cancel</button>`
     : clip.tr ? `<p class="muted">The tracer starts ${time(clip.tr.t0)} into the clip. Play the clip to watch it fly.</p>
         <label class="col" style="gap:0"><span class="row between"><span>Time in the air</span><span class="muted" id="trdur">${clip.tr.dur.toFixed(1)} seconds</span></span><input type="range" min="1" max="8" step="0.1" value="${clip.tr.dur}" data-trdur aria-label="Time in the air"></label>
-        <div class="seg">${Object.keys(TRACE_COLORS).map((n) => `<button data-trcolor="${n}" aria-pressed="${(k.traceColor || 'Red') === n}">${n}</button>`).join('')}</div>
+        <div class="col" style="gap:6px"><span>Tracer color</span><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div><p class="muted">The color is used for every tracer in this video.</p></div>
         ${k.tracer ? '' : '<p class="warn">Tracers are turned off for this video.</p><button class="btn" data-act="trace-on">Turn Tracers On</button>'}
         <div class="row"><button class="btn grow" data-act="trace-draw">Draw It Again</button><button class="btn ghost danger" data-act="trace-del">Remove</button></div>`
     : `<p class="muted">Pause the clip on the moment the ball is hit. Then tap Draw and trace the ball's path with your finger. The app turns it into a clean, smooth arc. It works best when the phone was held still.</p><button class="btn" data-act="trace-draw">Draw The Tracer</button>`}</div>` : ''}
@@ -631,6 +633,12 @@ function studio() {
     ${musicOf(k).on && it ? `<div class="col"><h2>Music On This Part</h2><div class="seg">${LEVELS.map(([v, n]) => `<button data-mlev="${v}" aria-pressed="${((r.mlev || {})[partKey(it)] ?? 1) === v}">${n}</button>`).join('')}</div>
       <p class="muted">Sets the music for the part picked in the timeline: ${it.k === 'clip' ? (it.x ? it.label.toLowerCase() : 'this shot') : it.label.toLowerCase()}. Tap another part to set it separately.</p></div>` : ''}
     <details class="card pad" ${musicOf(k).on || ui.musOpen ? 'open' : ''}><summary><b>Music</b></summary><div class="col" style="margin-top:10px">${musicPanel(r, k)}</div></details>
+    <div class="card pad col"><h2>Captions</h2>
+      <div class="card"><button class="toggle" data-act="cap-on" aria-pressed="${!!k.captions}"><span>Show captions on the video<br><span class="muted">What is said shows as words on screen</span></span><span class="track"><i></i></span></button></div>
+      ${k.captions ? (ui.cap ? `<p class="note" id="capmsg">${esc(ui.cap.label)}</p>` : `${(() => { const done = r.clips.filter((c) => c.cap).length, all = r.clips.length; return `<button class="btn ${done < all ? 'primary' : ''}" data-act="cap-write" ${all ? '' : 'disabled'}>${done && done >= all ? 'Write Them Again' : done ? 'Write Captions For The Other ' + (all - done) : 'Write Captions From The Sound'}</button>
+        <p class="muted">${done ? done + ' of ' + all + (all === 1 ? ' clip has' : ' clips have') + ' been listened to. ' : ''}The app listens to each clip and writes down what is said. This happens on your phone and nothing is uploaded. The first time, it downloads a speech model of about 45 MB, so use Wi-Fi.</p>`; })()}`) : ''}
+      ${k.captions && clip && !ui.cap ? `<label class="col" style="gap:4px">Captions for this clip<textarea data-cap rows="${Math.max(2, Math.min(6, (clip.cap || []).length + 1))}" placeholder="${clip.cap ? 'No words were heard in this clip. Type some here if you like.' : 'Not written yet. Tap the button above, or type here.'}">${esc((clip.cap || []).map((x) => x.t).join('\n'))}</textarea></label>
+        <p class="muted">One caption per line. Fix any word the app got wrong. Play the clip to see them on the picture.</p>` : ''}</div>
     <div class="card pad col"><h2>Export</h2>
       <div class="seg">${[[1080, 'Full HD'], [720, 'Smaller, Faster']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
       ${e && e.running ? `<p class="muted">Building your video.</p>`
@@ -696,9 +704,13 @@ function paint(animate) {
       const c = r.clips[it.i], vid = document.getElementById('clipv');
       if (c && c.tr && k.tracer && !ui.draw) { // the whole line while paused, flying while the clip plays
         const m = traceMap(c.w, c.vh, W, H, false), q = [...m.to(c.tr.q[0], c.tr.q[1]), ...m.to(c.tr.q[2], c.tr.q[3]), ...m.to(c.tr.q[4], c.tr.q[5])];
-        drawTracer(ctx, W, q, vid && !vid.paused ? traceProgress(c.tr, vid.currentTime) : 1, TRACE_COLORS[k.traceColor] || TRACE_COLORS.Red);
+        drawTracer(ctx, W, q, vid && !vid.paused ? traceProgress(c.tr, vid.currentTime) : 1, TRACE_COLORS[k.traceColor] || TRACE_COLORS[TRACE_DEFAULT]);
       }
       if (!ui.draw) drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who), k, ph);
+    }
+    if (it && it.k === 'clip' && k.captions && !ui.draw) { // the words being said at this moment of the clip
+      const c = r.clips[it.i], vid = document.getElementById('clipv');
+      if (c && c.cap && c.cap.length) drawCaption(ctx, W, H, captionAt(c, vid ? vid.currentTime : c.a), k, it.x ? null : boardRect(W, H, boardModel(r, it.h, k, it.shot, it.who), k), it.card === 'intro' ? 0.7 : 0);
     }
   }
 }
@@ -925,6 +937,25 @@ const ACT = {
   stroke(d) { const r = round(), w = who(r); r.sOver = { h: r.hole, key: shotKey(r, w), n: Math.max(1, nextShot(r, r.hole, w) + +d.d) }; change(); },
   cstroke(d) { const r = round(), it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c) c.s = Math.max(1, it.shot + +d.d); change(); },
   'hcp-on'() { const r = S.draft; r.hcp = { mode: 'start', ...(r.hcp || {}), on: !(r.hcp && r.hcp.on) }; change(); },
+  'cap-on'() { const k = round().look; k.captions = !k.captions; change(); },
+  async 'cap-write'() {
+    const r = round(), again = r.clips.length && r.clips.every((c) => c.cap), todo = r.clips.filter((c) => again || !c.cap);
+    const tell = (label) => { ui.cap = { label }; const el = document.getElementById('capmsg'); if (el) el.textContent = label; else redraw(); };
+    tell('Getting the speech model ready…');
+    try {
+      const C = await import('./captions.js');
+      await C.loadSpeech((f) => tell('Downloading the speech model, ' + Math.round(f * 100) + '%. This only happens once.'));
+      let n = 0, heard = 0;
+      for (const c of todo) {
+        tell('Listening to clip ' + ++n + ' of ' + todo.length + '…');
+        const blob = await getClip(c.id).catch(() => null), pcm = blob && (await C.speechOf(blob, 0, c.dur));
+        c.cap = pcm && !C.quiet(pcm) ? await C.hear(pcm, 0) : [];
+        if (c.cap.length) heard++; save();
+      }
+      ui.msg = heard ? 'Captions are written for ' + heard + (heard === 1 ? ' clip.' : ' clips.') + ' Tap a clip to read or fix them.' : 'No words were heard in ' + (todo.length === 1 ? 'that clip.' : 'those clips.');
+    } catch (e) { ui.msg = navigator.onLine === false ? 'There is no signal. The speech model has to be downloaded once before captions can be written.' : 'Captions could not be written: ' + (e && e.message ? e.message : e); }
+    ui.cap = null; change();
+  },
   'trace-draw'() { const v = document.getElementById('clipv'); if (v) v.pause(); ui.draw = { t0: v ? v.currentTime : 0, pts: null }; redraw(); const f = document.getElementById('frame'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
   'trace-cancel'() { ui.draw = null; redraw(); },
   'trace-del'() { const r = round(), it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c) delete c.tr; change(); },
@@ -1136,6 +1167,7 @@ app.addEventListener('input', (ev) => {
   }
   else if ('zoom' in d) { ui.crop.zoom = +el.value; paintCrop(); }
   else if ('yards' in d) { const n = parseInt(el.value, 10); if (n > 0) r.yards[r.hole] = Math.min(999, n); else delete r.yards[r.hole]; save(); paint(); }
+  else if ('cap' in d) { const it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c) { c.cap = retime(c, el.value); save(); paint(); } }
   else if (d.trim) {
     const it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (!c) return;
     const val = +el.value;
