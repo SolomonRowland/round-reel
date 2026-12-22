@@ -6,7 +6,7 @@ import {
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
 import { timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts } from './graphics.js';
+import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts, drawTracer, traceMap, traceProgress, TRACE_COLORS } from './graphics.js';
 
 /** Read a clip's real size, length and frame rate. */
 export async function measure(blob) {
@@ -200,6 +200,10 @@ export async function exportRound(r, look, opts) {
       };
       const vjob = (async () => {
         const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), put = zoomed(painter(vt), it.z || 1);
+        // a tracer drawn in the studio, moved from the clip's own picture to where the clip sits in this frame
+        const tr = !it.x && look.tracer ? (r.clips[it.i] || {}).tr : null;
+        const tm = tr && traceMap(vt.displayWidth, vt.displayHeight, W, H, look.fit === 'fit' && (vt.displayWidth >= vt.displayHeight) !== (W >= H), it.z || 1);
+        const tq = tm && [...tm.to(tr.q[0], tr.q[1]), ...tm.to(tr.q[2], tr.q[3]), ...tm.to(tr.q[4], tr.q[5])], tcol = TRACE_COLORS[look.traceColor] || TRACE_COLORS.Red;
         let end = 0, prev = -1;
         for await (const s of sink.samples(first + it.a, first + it.b)) {
           let ts = s.timestamp - first - it.a;
@@ -207,7 +211,7 @@ export async function exportRound(r, look, opts) {
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
           const d = s.duration || 1 / 30;
           put(s); s.close();
-          ctx.drawImage(back, 0, 0); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts);
+          ctx.drawImage(back, 0, 0); if (tq) drawTracer(ctx, W, tq, traceProgress(tr, it.a + ts), tcol); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts);
           await vs.add(base + ts, d); frames++; end = ts + d;
           if (frames % 6 === 0) say((base + ts) / total, '');
         }

@@ -167,3 +167,4 @@ details>summary{cursor:pointer;min-height:32px;display:flex;align-items:center;f
 .tname i{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:0 0 0 1px var(--line)}
 canvas.mini{width:132px;aspect-ratio:16/9;border-radius:8px;flex:none;background:#1b2b22}
 canvas.mini.tall{width:74px;aspect-ratio:9/16}
+.frame canvas.over.draw{pointer-events:auto;touch-action:none;cursor:crosshair;outline:3px solid var(--flag);outline-offset:-3px}

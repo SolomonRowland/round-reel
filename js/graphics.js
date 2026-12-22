@@ -489,3 +489,59 @@ export async function loadFonts(names = Object.keys(FONTS)) {
   names.forEach((n) => { const fam = FONTS[n].split(',')[0]; ['500', '600', '700'].forEach((w) => jobs.push(document.fonts.load(w + ' 40px ' + fam).catch(() => {}))); });
   await Promise.all(jobs);
 }
+
+/* ---------- ball tracer ----------
+ * The path is drawn by hand in the studio and kept as one smooth arc: a quadratic curve from the ball
+ * to where it lands, in the clip's own picture (0 to 1 across and down), so it lands in the same place
+ * however the clip is cropped into the video.
+ */
+export const TRACE_COLORS = { Red: '#FF3B30', Yellow: '#FFD60A', White: '#FFFFFF', Blue: '#3EA6FF' };
+/** Turns a wobbly finger line into the one arc that fits it best. Returns [x0, y0, cx, cy, x1, y1], or null for a tap. */
+export function fitArc(pts) {
+  if (!pts || pts.length < 2) return null;
+  const a = pts[0], b = pts[pts.length - 1], len = [0];
+  for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = len[len.length - 1]; if (total < 0.03) return null;
+  // Least squares for the middle control point, given where along the curve each finger point sits.
+  const solve = (ts) => {
+    let sx = 0, sy = 0, sw = 0;
+    pts.forEach((p, i) => { const t = ts[i], b0 = (1 - t) * (1 - t), b1 = 2 * t * (1 - t), b2 = t * t; sx += b1 * (p[0] - b0 * a[0] - b2 * b[0]); sy += b1 * (p[1] - b0 * a[1] - b2 * b[1]); sw += b1 * b1; });
+    return sw > 1e-6 ? [sx / sw, sy / sw] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  };
+  // Start from distance along the finger line, then a few rounds of moving each point to the nearest spot on the curve and fitting again.
+  let ts = len.map((l) => l / total), c = solve(ts);
+  for (let round = 0; round < 6; round++) {
+    ts = pts.map((p, i) => {
+      if (i === 0) return 0; if (i === pts.length - 1) return 1;
+      let best = 0, bd = Infinity;
+      for (let k = 0; k <= 100; k++) { const t = k / 100, u = 1 - t, x = u * u * a[0] + 2 * t * u * c[0] + t * t * b[0], y = u * u * a[1] + 2 * t * u * c[1] + t * t * b[1], d = (x - p[0]) ** 2 + (y - p[1]) ** 2; if (d < bd) { bd = d; best = t; } }
+      return best;
+    });
+    c = solve(ts);
+  }
+  return [a[0], a[1], c[0], c[1], b[0], b[1]].map((v) => Math.round(v * 10000) / 10000);
+}
+/** Maps between a clip's own picture and the video frame. `contain` is a clip shown whole; otherwise it fills the frame. */
+export function traceMap(cw, ch, W, H, contain, z = 1) {
+  const w = cw || W, h = ch || H, s = (contain ? Math.min : Math.max)(W / w, H / h) * z;
+  return { to: (x, y) => [W / 2 + (x - 0.5) * w * s, H / 2 + (y - 0.5) * h * s], from: (x, y) => [(x - W / 2) / (w * s) + 0.5, (y - H / 2) / (h * s) + 0.5] };
+}
+/** How far along the line is at `time` in the clip: quick off the club, slowing as the ball gets far away. Below 0 means not hit yet. */
+export function traceProgress(tr, time) {
+  if (time < tr.t0) return -1;
+  const x = Math.min(1, (time - tr.t0) / Math.max(0.2, tr.dur || 3));
+  return 1 - (1 - x) * (1 - x);
+}
+/** Draws the arc `q` (frame pixels) up to `p` of its length, with a soft glow, a bright core and a dot for the ball. */
+export function drawTracer(ctx, W, q, p, color) {
+  if (!(p > 0)) return;
+  const L = (a, b, t) => a + (b - a) * t, [x0, y0, cx, cy, x1, y1] = q;
+  const mx = L(x0, cx, p), my = L(y0, cy, p), ex = L(mx, L(cx, x1, p), p), ey = L(my, L(cy, y1, p), p);
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const line = (w, style, blur) => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.lineWidth = w; ctx.strokeStyle = style; ctx.shadowColor = color; ctx.shadowBlur = blur; ctx.stroke(); };
+  ctx.globalAlpha = 0.45; line(W * 0.011, color, W * 0.012);
+  ctx.globalAlpha = 1; line(W * 0.0055, color, W * 0.004);
+  ctx.shadowBlur = 0; line(W * 0.0018, 'rgba(255,255,255,.85)', 0);
+  if (p < 1) { ctx.beginPath(); ctx.arc(ex, ey, W * 0.005, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.shadowColor = color; ctx.shadowBlur = W * 0.01; ctx.fill(); }
+  ctx.restore();
+}
