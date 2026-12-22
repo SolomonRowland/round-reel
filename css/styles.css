@@ -179,3 +179,17 @@ canvas.mini.tall{width:74px;aspect-ratio:9/16}
 .login-form .field>span:first-child{font-size:14px;font-weight:600;color:var(--muted)}
 .login-form input{min-height:48px;border:1px solid var(--line);border-radius:8px;padding:0 12px;width:100%;background:#fff;min-width:0}
 .passbox{display:flex;gap:6px;align-items:center}
+
+/* course lookup: results you tap, the course's scorecard, and the hole by hole corrections */
+button.prow.pick{width:100%;background:none;border:0;text-align:left;min-height:56px;font:inherit;color:inherit}
+button.prow.pick+button.prow.pick{border-top:1px solid var(--line)}
+.prow.pick .chev{font-size:24px;color:var(--muted);flex:none}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px}
+table.scard th,table.scard td{padding:8px 10px;text-align:center;font-size:14px}
+table.scard th:first-child,table.scard td:first-child{text-align:left;position:sticky;left:0;background:var(--paper)}
+table.scard .on{background:#D6EEDF;font-weight:700}
+table.scard tr.sub td{font-weight:700;background:var(--soft)}
+table.scard tr.sub td.on{background:#C2E4D0}
+table.scard.edit td{padding:4px 6px}
+table.scard.edit input,table.scard.edit select{text-align:center;padding:0 4px;min-width:56px}
+table.scard.edit .changed{border-color:var(--flag);box-shadow:0 0 0 2px var(--flag)}

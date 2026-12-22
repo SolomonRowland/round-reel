@@ -329,3 +329,18 @@ test('a course fills in pars, yardages and hole handicaps for the chosen tees', 
   assert.deepEqual([...ranks].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.equal(ranks[0], 1); // hole 1 has the lowest number of the nine
 });
+
+test('a course keeps its address, rates each tee, and lets a tee change move only the distances', async () => {
+  const C = await import('../js/courses.js');
+  const c = C.shapeCourse({ id: 'x', course_name: 'Test Links', city: 'Austin', state: 'TX', type: 'Resort/Public', address: '1 Fairway Dr',
+    tees: [{ tee_key: 'blue-male', gender: 'Male', course_rating: 72.4, slope: 131 }, { tee_key: 'blue-female', gender: 'Female', course_rating: 77, slope: 140 }],
+    holes_data: Array.from({ length: 18 }, (_, i) => ({ number: i + 1, par: 4, handicap_index: i + 1, yardages: { web: 400 + i, blue: 400 + i, red: 300 + i } })) });
+  assert.equal(c.address, '1 Fairway Dr'); assert.equal(c.kind, 'Resort / Public');
+  assert.deepEqual(c.tees.map((t) => t.key), ['blue', 'red']); // "web" is the blue tees listed a second time
+  assert.deepEqual([c.tees[0].men, c.tees[0].women, c.tees[1].men], [{ rating: 72.4, slope: 131 }, { rating: 77, slope: 140 }, undefined]);
+  const r = C.applyCourse(E.newRound({ holes: 18 }), c, 'blue');
+  assert.equal(C.courseEdits(r), 0);
+  r.pars[0] = 5; r.yards[1] = 123; r.si[2] = 9; assert.equal(C.courseEdits(r), 3);
+  C.applyCourse(r, { ...r.course, holes: r.course.card.holes, tees: r.course.card.tees }, 'red', true);
+  assert.deepEqual([r.course.tee, r.pars[0], r.yards[1], r.si[2]], ['Red', 5, 301, 9]); assert.equal(C.courseEdits(r), 2);
+});

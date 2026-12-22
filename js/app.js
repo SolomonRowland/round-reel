@@ -9,11 +9,11 @@ import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene,
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
-import { searchCourses, getCourse, applyCourse } from './courses.js';
+import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 38; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 39; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -320,24 +320,65 @@ function shortCourse(name) {
   while (s.length > 22 && s.includes(' ')) s = s.slice(0, s.lastIndexOf(' '));
   return s.slice(0, 22);
 }
-/** Pick the course and tees, and the pars, yardages and hole handicaps fill themselves in. */
+/** "Rating 74.9 · Slope 144", with the women's numbers after it when the course has them. */
+function teeRating(t) {
+  const one = (x) => (x ? [x.rating ? 'Rating ' + x.rating.toFixed(1) : '', x.slope ? 'Slope ' + x.slope : ''].filter(Boolean).join(' · ') : '');
+  const m = one(t && t.men), w = one(t && t.women);
+  return m && w ? m + ' (women ' + (t.women.rating ? t.women.rating.toFixed(1) : '?') + ' / ' + (t.women.slope || '?') + ')' : m || (w ? 'Women: ' + w : '');
+}
+const teeChips = (tees, holes, n, on, attr) => `<div class="opts">${tees.map((t) => `<button class="chip" ${attr}="${esc(t.key)}" aria-pressed="${on === t.key}">${esc(t.name)}<br><span class="tally">${holes.slice(0, n).reduce((a, h) => a + (h.yards[t.key] || 0), 0).toLocaleString()} yards</span></button>`).join('')}</div>`;
+/** The course's own scorecard: every hole with its par, handicap and the distance from every tee. */
+function courseCard(det, n, teeKey) {
+  const hs = det.holes.slice(0, n);
+  const row = (label, a, b) => `<tr class="sub"><td>${label}</td><td>${hs.slice(a, b).reduce((x, h) => x + h.par, 0)}</td><td></td>${det.tees.map((t) => `<td class="${t.key === teeKey ? 'on' : ''}">${hs.slice(a, b).reduce((x, h) => x + (h.yards[t.key] || 0), 0).toLocaleString()}</td>`).join('')}</tr>`;
+  return `<div class="scroll"><table class="scard"><thead><tr><th>Hole</th><th>Par</th><th>Hcp</th>${det.tees.map((t) => `<th class="${t.key === teeKey ? 'on' : ''}">${esc(t.name)}</th>`).join('')}</tr></thead><tbody>
+    ${hs.map((h, i) => `<tr><td>${i + 1}</td><td>${h.par}</td><td>${h.si || ''}</td>${det.tees.map((t) => `<td class="${t.key === teeKey ? 'on' : ''}">${h.yards[t.key] || ''}</td>`).join('')}</tr>${i === 8 && hs.length > 9 ? row('Out', 0, 9) : ''}`).join('')}
+    ${hs.length > 9 ? row('In', 9, 18) : ''}${row('Total', 0, hs.length)}</tbody></table></div>`;
+}
+/** This round's holes, each one open to correction: par, distance and hole handicap. */
+function holeEditor(r) {
+  const n = r.holes, edits = courseEdits(r), card = r.course && r.course.card;
+  const off = (h, k) => { if (!card || !card.holes[h]) return false; const c = card.holes[h]; return k === 'par' ? r.pars[h] !== c.par : k === 'yards' ? (r.yards[h] || 0) !== (c.yards[r.course.teeKey] || 0) : ((r.si || {})[h] || 0) !== (c.si || 0); };
+  return `<div class="col" style="gap:8px"><table class="scard edit"><thead><tr><th>Hole</th><th>Par</th><th>Yards</th><th>Hcp</th></tr></thead><tbody>
+    ${Array.from({ length: n }, (_, h) => `<tr><td>${h + 1}</td>
+      <td><select data-ch="par" data-h="${h}" aria-label="Par for hole ${h + 1}" class="${off(h, 'par') ? 'changed' : ''}">${[3, 4, 5, 6].map((p) => `<option ${r.pars[h] === p ? 'selected' : ''}>${p}</option>`).join('')}</select></td>
+      <td><input type="number" inputmode="numeric" min="1" max="999" data-ch="yards" data-h="${h}" aria-label="Yards for hole ${h + 1}" value="${r.yards[h] || ''}" class="${off(h, 'yards') ? 'changed' : ''}"></td>
+      <td><input type="number" inputmode="numeric" min="1" max="18" data-ch="si" data-h="${h}" aria-label="Handicap for hole ${h + 1}" value="${(r.si || {})[h] || ''}" class="${off(h, 'si') ? 'changed' : ''}"></td></tr>`).join('')}
+    <tr class="sub"><td>Total</td><td id="edpar">${r.pars.slice(0, n).reduce((a, b) => a + b, 0)}</td><td id="edyds">${Object.entries(r.yards).filter(([h]) => +h < n).reduce((a, [, y]) => a + y, 0).toLocaleString()}</td><td></td></tr></tbody></table>
+    ${card ? `<p class="muted">${edits ? edits + (edits === 1 ? ' hole is' : ' holes are') + ' different from the course\u2019s own scorecard. Changed boxes have a gold edge.' : 'Everything matches the course\u2019s own scorecard. Change any box that is wrong.'}</p>` : '<p class="muted">Hcp is the hole handicap printed on the scorecard, where 1 is the hardest hole. Leave anything blank that you do not know.</p>'}
+    <div class="row">${card && edits ? '<button class="btn grow" data-act="course-reset">Put The Course\u2019s Numbers Back</button>' : ''}<button class="btn primary grow" data-act="card-edit">Done</button></div></div>`;
+}
+/** Pick the course and tees, and the pars, yardages and hole handicaps fill themselves in. Anything filled in can be corrected. */
 function coursePanel(r) {
-  const c = ui.course || {}, sum = (a, n) => a.slice(0, n).reduce((x, y) => x + y, 0);
+  const c = ui.course || {}, sum = (a, n) => a.slice(0, n).reduce((x, y) => x + y, 0), credit = '<p class="muted">Course data from OpenGolfAPI, © OpenStreetMap contributors.</p>';
+  const where = (x) => [x.city, x.state].filter(Boolean).join(', ');
+  if (c.view && c.open) { // looking at one course before using it
+    const v = c.view, tk = c.viewTee || (v.tees[0] && v.tees[0].key) || '', tee = v.tees.find((t) => t.key === tk), n = Math.min(r.holes, v.holes.length);
+    return `<div class="col"><h2>Course</h2><div class="card pad col">
+      <div><b style="font-size:18px">${esc(v.name)}</b><br><span class="muted">${esc(v.address || where(v))}</span><br><span class="muted">${[v.kind, v.holes.length + ' holes', 'Par ' + sum(v.holes.map((h) => h.par), v.holes.length)].filter(Boolean).map(esc).join(' · ')}${v.phone ? ' · ' + esc(v.phone) : ''}</span></div>
+      ${v.tees.length ? `<div class="col" style="gap:6px"><span>Which tees are you playing?</span>${teeChips(v.tees, v.holes, n, tk, 'data-vtee')}${tee && teeRating(tee) ? `<p class="muted">${esc(tee.name)} tees: ${esc(teeRating(tee))}</p>` : ''}</div>` : '<p class="note">This course has no tee distances in the database. Par and hole handicap will still fill in, and you can type the distances.</p>'}
+      ${courseCard(v, n, tk)}
+      ${r.holes === 9 && v.holes.length > 9 ? '<p class="muted">A 9 hole round uses the front nine.</p>' : ''}${v.holes.length < r.holes ? `<p class="muted">This course only lists ${v.holes.length} holes, so the rest are left for you.</p>` : ''}
+      <button class="btn primary big" data-act="course-use">Use This Course</button>
+      <button class="btn ghost" data-act="course-back">Back To Results</button></div>${credit}</div>`;
+  }
   if (r.course && !c.open) {
-    const yd = Object.entries(r.yards).filter(([h]) => +h < r.holes).reduce((x, [, y]) => x + y, 0);
-    return `<div class="col"><h2>Course</h2><div class="card pad col"><div><b>${esc(r.course.name)}</b><br><span class="muted">${esc([r.course.city, r.course.state].filter(Boolean).join(', '))}${r.course.tee ? ' · ' + esc(r.course.tee) + ' tees' : ''} · Par ${sum(r.pars, r.holes)}${yd ? ' · ' + yd.toLocaleString() + ' yards' : ''}</span></div>
-      ${c.detail && c.detail.id === r.course.id && c.detail.tees.length > 1 ? `<div class="col" style="gap:6px"><span>Tees</span><div class="opts">${c.detail.tees.map((t) => `<button class="chip" data-tee="${esc(t.key)}" aria-pressed="${r.course.teeKey === t.key}">${esc(t.name)}<br><span class="tally">${sum(c.detail.holes.map((h) => h.yards[t.key] || 0), r.holes).toLocaleString()} yards</span></button>`).join('')}</div></div>` : ''}
-      <p class="muted">Par, yardage and hole handicap are filled in for every hole. You can still change any of them while you film.${r.holes === 9 && r.course.count > 9 ? ' A 9 hole round uses the front nine.' : ''}${r.course.count < r.holes ? ' This course only lists ' + r.course.count + ' holes, so the rest are left for you.' : ''}</p>
-      <div class="row"><button class="btn grow" data-act="course-open">Change Course</button><button class="btn ghost danger" data-act="course-clear">Remove</button></div></div>
-      <p class="muted">Course data from OpenGolfAPI, © OpenStreetMap contributors.</p></div>`;
+    const yd = Object.entries(r.yards).filter(([h]) => +h < r.holes).reduce((x, [, y]) => x + y, 0), card = r.course.card, tee = card && card.tees.find((t) => t.key === r.course.teeKey), edits = courseEdits(r);
+    return `<div class="col"><h2>Course</h2><div class="card pad col"><div><b>${esc(r.course.name)}</b><br><span class="muted">${esc(r.course.address || where(r.course))}</span><br><span class="muted">${r.course.tee ? esc(r.course.tee) + ' tees · ' : ''}Par ${sum(r.pars, r.holes)}${yd ? ' · ' + yd.toLocaleString() + ' yards' : ''}${tee && teeRating(tee) ? '<br>' + esc(teeRating(tee)) : ''}</span></div>
+      ${card && card.tees.length > 1 ? `<div class="col" style="gap:6px"><span>Tees</span>${teeChips(card.tees, card.holes, r.holes, r.course.teeKey, 'data-tee')}<p class="muted">Changing tees changes the distance on every hole.</p></div>` : ''}
+      ${c.edit ? holeEditor(r) : `<button class="btn" data-act="card-edit">See Or Fix Each Hole${edits ? ' (' + edits + ' changed)' : ''}</button>
+      <p class="muted">Par, distance and hole handicap are filled in for every hole. If one is wrong, fix it here or while you film.${r.holes === 9 && r.course.count > 9 ? ' A 9 hole round uses the front nine.' : ''}${r.course.count < r.holes ? ' This course only lists ' + r.course.count + ' holes, so the rest are left for you.' : ''}</p>`}
+      <div class="row"><button class="btn grow" data-act="course-open">Change Course</button><button class="btn ghost danger" data-act="course-clear">Remove</button></div></div>${credit}</div>`;
   }
   return `<div class="col"><h2>Course</h2><div class="card pad col">
     <div class="row"><input type="text" data-course-q value="${esc(c.q || '')}" placeholder="Course name" aria-label="Course name" enterkeyhint="search" autocapitalize="words"><button class="btn" data-act="course-search" ${c.busy ? 'disabled' : ''}>Search</button></div>
     <button class="btn" data-act="course-near" ${c.busy ? 'disabled' : ''}>Find Courses Near Me</button>
     ${c.busy ? `<p class="muted">${esc(c.busy)}</p>` : ''}${c.err ? `<p class="warn">${esc(c.err)}</p>` : ''}
-    ${c.results ? (c.results.length ? `<div class="card">${c.results.map((x) => `<div class="prow"><div class="grow"><b>${esc(x.name)}</b><br><span class="muted">${esc([x.city, x.state].filter(Boolean).join(', '))}${x.par ? ' · Par ' + x.par : ''}${x.miles != null ? ' · ' + x.miles.toFixed(1) + ' mi' : ''}</span></div><button class="btn" data-act="course-pick" data-id="${esc(x.id)}">Use</button></div>`).join('')}</div>` : '<p class="note">No courses found. Try part of the name, or skip this and enter each hole while you film.</p>') : ''}
+    ${c.results ? (c.results.length ? `<div class="card">${c.results.map((x) => `<button class="prow pick" data-act="course-view" data-id="${esc(x.id)}" ${c.busy ? 'disabled' : ''}><span class="grow"><b>${esc(x.name)}</b><br><span class="muted">${esc([where(x), x.kind, x.holes ? x.holes + ' holes' : '', x.par ? 'Par ' + x.par : '', x.miles != null ? x.miles.toFixed(1) + ' mi away' : ''].filter(Boolean).join(' · '))}</span></span><span class="chev" aria-hidden="true">›</span></button>`).join('')}</div><p class="muted">Tap a course to see its address, tees and scorecard.</p>` : '<p class="note">No courses found. Try part of the name, or skip this and enter each hole by hand.</p>') : ''}
     ${r.course ? '<button class="btn ghost" data-act="course-close">Keep ' + esc(r.course.name) + '</button>' : ''}
-    <p class="muted">Optional. Picking a course fills in par, yardage and hole handicap for every hole. It covers most courses in the United States and needs a signal.</p></div></div>`;
+    ${!r.course && c.edit ? holeEditor(r) : ''}
+    ${!r.course && !c.edit ? '<button class="btn ghost" data-act="card-edit">Enter The Holes By Hand</button>' : ''}
+    <p class="muted">Optional. Picking a course fills in par, distance and hole handicap for every hole. It covers most courses in the United States and needs a signal.</p></div></div>`;
 }
 
 /** Handicaps: a switch, a number for each player, and the choice of how the strokes are used. */
@@ -847,17 +888,26 @@ const ACT = {
     } catch (e) { c.err = e && e.code ? 'Your location could not be read. Allow location for this site, or search by name.' : (e && e.message) || 'The search did not work.'; }
     c.busy = ''; redraw();
   },
-  async 'course-pick'(d) {
-    const c = (ui.course = ui.course || {}), r = S.draft; c.busy = 'Getting the scorecard…'; c.err = ''; redraw();
+  async 'course-view'(d) {
+    const c = (ui.course = ui.course || {}); c.busy = 'Getting the scorecard…'; c.err = ''; redraw();
     try {
       const det = await getCourse(d.id);
-      if (!det.holes.length) throw new Error('That course has no scorecard in the database yet. Enter each hole while you film.');
-      applyCourse(r, det, ''); c.detail = det; c.open = false; c.results = null;
-      if (!r.look.label || r.look.label === r.courseLabel) r.look.label = r.courseLabel = shortCourse(det.name); // the course name becomes the board's label unless you typed your own
-    } catch (e) { c.err = e.message || 'The scorecard could not be loaded.'; }
-    c.busy = ''; change();
+      if (!det.holes.length) throw new Error('That course has no scorecard in the database yet. Pick another, or enter the holes by hand.');
+      c.view = det; c.viewTee = ''; c.open = true;
+    } catch (e) { c.err = navigator.onLine === false ? 'There is no signal. Try again when you are connected.' : e.message || 'The scorecard could not be loaded.'; }
+    c.busy = ''; redraw();
+    const h = [...app.querySelectorAll('h2')].find((x) => x.textContent === 'Course'); if (h && c.view) h.scrollIntoView({ block: 'start' });
   },
-  'course-open'() { ui.course = { ...(ui.course || {}), open: true }; redraw(); },
+  'course-use'() {
+    const c = ui.course, r = S.draft, det = c && c.view; if (!det) return;
+    applyCourse(r, det, c.viewTee || ''); c.view = null; c.open = false; c.results = null; c.edit = false;
+    if (!r.look.label || r.look.label === r.courseLabel) r.look.label = r.courseLabel = shortCourse(det.name); // the course name becomes the board's label unless you typed your own
+    change();
+  },
+  'course-back'() { ui.course.view = null; redraw(); },
+  'card-edit'() { const c = (ui.course = ui.course || {}); c.edit = !c.edit; redraw(); },
+  'course-reset'() { const r = S.draft, k = r.course && r.course.card; if (!k) return; applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, r.course.teeKey); change(); },
+  'course-open'() { ui.course = { ...(ui.course || {}), open: true, view: null }; redraw(); },
   'course-close'() { ui.course.open = false; redraw(); },
   'course-clear'() { const r = S.draft; if (r.look.label === r.courseLabel) r.look.label = ''; delete r.courseLabel; delete r.course; r.pars = Array(18).fill(4); r.yards = {}; r.si = {}; ui.course = {}; change(); },
   'auth-peek'() { ui.auth.show = !ui.auth.show; redraw(); },
@@ -960,7 +1010,8 @@ app.addEventListener('click', (ev) => {
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
   if (d.authmode) { ui.auth.mode = d.authmode; ui.auth.msg = ''; return redraw(); }
-  if (d.tee) { const c = ui.course && ui.course.detail; if (c) applyCourse(r, c, d.tee); return change(); }
+  if (d.tee) { const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, d.tee, true); return change(); } // only the distances move, so corrected pars stay
+  if (d.vtee) { ui.course.viewTee = d.vtee; return redraw(); }
   if (d.trcolor) { r.look.traceColor = d.trcolor; return change(); }
   if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
   if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); loadFonts([r.look.font]).then(() => paint()); } return change(); }
@@ -980,6 +1031,16 @@ app.addEventListener('input', (ev) => {
   if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
   else if (d.hcp != null) { const n = Math.max(0, Math.min(54, Math.round(+el.value || 0))); r.players[+d.hcp].hcp = n; save(); }
   else if ('trdur' in d) { const it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c && c.tr) { c.tr.dur = +el.value; const o = document.getElementById('trdur'); if (o) o.textContent = c.tr.dur.toFixed(1) + ' seconds'; save(); } }
+  else if (d.ch) { // a correction in the hole by hole table
+    const h = +d.h, n = parseInt(el.value, 10); r.si = r.si || {};
+    if (d.ch === 'par') r.pars[h] = n || 4;
+    else if (d.ch === 'yards') { if (n > 0) r.yards[h] = Math.min(999, n); else delete r.yards[h]; }
+    else if (n > 0) r.si[h] = Math.min(18, n); else delete r.si[h];
+    const tp = document.getElementById('edpar'), ty = document.getElementById('edyds');
+    if (tp) tp.textContent = r.pars.slice(0, r.holes).reduce((a, b) => a + b, 0);
+    if (ty) ty.textContent = Object.entries(r.yards).filter(([k]) => +k < r.holes).reduce((a, [, y]) => a + y, 0).toLocaleString();
+    save();
+  }
   else if ('si' in d) { const n = parseInt(el.value, 10); r.si = r.si || {}; if (n > 0) r.si[r.hole] = Math.min(18, n); else delete r.si[r.hole]; save(); }
   else if (el.form && 'auth' in el.form.dataset) { ui.auth[el.name === 'password' ? 'pw' : el.name] = el.value; }
   else if ('courseQ' in d) { ui.course = ui.course || {}; ui.course.q = el.value; }
@@ -1023,7 +1084,7 @@ app.addEventListener('change', async (ev) => {
   if (d.trim || 'si' in d) redraw();
   // A name is finished when its field is left. If that was a tap into another field, redrawing now would
   // throw away the keyboard, so the redraw waits for the next change.
-  if (d.playerName != null || d.teamName != null || d.hcp != null) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text],input[type=number]'))) redraw(); }, 0);
+  if (d.playerName != null || d.teamName != null || d.hcp != null || d.ch) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text],input[type=number]'))) redraw(); }, 0);
 });
 app.addEventListener('submit', (ev) => { if ('auth' in ev.target.dataset) { ev.preventDefault(); submitAuth(); } });
 app.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset && 'courseQ' in ev.target.dataset) { ev.preventDefault(); ev.target.blur(); ACT['course-search'](); } });

@@ -49,6 +49,29 @@ try {
   await page.click('[data-cscore=points]'); await page.click('[data-cpoint=birdie][data-d="1"]'); await page.click('[data-ccount=total]');
   await shot('02b-custom'); await noSideScroll('custom');
   await page.click('[data-teams="0"]'); await page.click('[data-holes="9"]');
+  // course lookup, with the course database stood in for: search, open a course, pick tees, use it, correct a hole
+  const fakeCourse = { id: 'c1', course_name: 'Test Links Golf Club', city: 'Austin', state: 'TX', type: 'public', par: 72, holes: 18, address: '1 Fairway Dr, Austin, TX 78701, USA',
+    tees: [{ tee_key: 'blue-male', tee_name: 'Blue', gender: 'Male', course_rating: 72.4, slope: 131 }, { tee_key: 'white-male', tee_name: 'White', gender: 'Male', course_rating: 70.1, slope: 124 }],
+    holes_data: Array.from({ length: 18 }, (_, i) => ({ number: i + 1, par: [4, 5, 3][i % 3], handicap_index: ((i * 7) % 18) + 1, yardages: { blue: 400 + i, white: 350 + i, web: 400 + i } })) };
+  await page.route('https://api.opengolfapi.org/**', (route) => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify(route.request().url().includes('/search') ? { courses: [fakeCourse], total: 1 } : fakeCourse) }));
+  await page.fill('[data-course-q]', 'test links'); await page.click('[data-act=course-search]');
+  await page.waitForSelector('[data-act=course-view]'); assert.match(await page.textContent('[data-act=course-view]'), /Test Links Golf Club.*Austin, TX/s, 'a result shows the course name and where it is');
+  await page.click('[data-act=course-view]'); await page.waitForSelector('[data-act=course-use]');
+  const detail = await page.textContent('.card:has([data-act=course-use])');
+  assert.match(detail, /1 Fairway Dr/, 'the course page shows the address'); assert.match(detail, /Rating 72\.4 · Slope 131/, 'and the rating and slope of the tees');
+  assert.equal(await page.locator('[data-vtee]').count(), 2, 'a set of tees listed twice shows once');
+  assert.equal(await page.locator('table.scard tbody tr').count(), 10, 'nine holes and a total on a 9 hole round');
+  await page.click('[data-vtee=white]'); assert.match(await page.textContent('.card:has([data-act=course-use])'), /Rating 70\.1 · Slope 124/); await shot('02c-course'); await noSideScroll('course page');
+  await page.click('[data-act=course-use]');
+  const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).draft);
+  let dr = await draft(); assert.deepEqual([dr.course.tee, dr.pars[1], dr.yards[0], dr.yards[8], dr.si[1], dr.look.label], ['White', 5, 350, 358, 8, 'Test Links'], 'the round takes the course and the tees');
+  await page.click('[data-act=card-edit]'); await page.selectOption('[data-ch=par][data-h="0"]', '5'); await page.fill('[data-ch=yards][data-h="2"]', '199'); await page.fill('[data-ch=si][data-h="3"]', '2');
+  assert.equal(await page.inputValue('[data-ch=si][data-h="3"]'), '2', 'moving from box to box keeps what was typed');
+  await page.click('[data-act=card-edit]'); assert.match(await page.textContent('[data-act=card-edit]'), /3 changed/, 'corrections are counted'); await shot('02d-course-fixed');
+  await page.click('[data-tee=blue]'); dr = await draft(); assert.deepEqual([dr.pars[0], dr.yards[0], dr.yards[2], dr.si[3]], [5, 400, 402, 2], 'changing tees moves every distance and keeps a corrected par');
+  await page.click('[data-act=card-edit]'); await page.click('[data-act=course-reset]'); dr = await draft(); assert.deepEqual([dr.pars[0], dr.si[3], dr.course.tee], [4, 4, 'Blue'], 'the course numbers can be put back');
+  await page.click('[data-act=course-clear]'); assert.equal((await draft()).course, undefined, 'the course can be removed');
   await page.click('[data-go=look]');
   for (const s of ['Ticker', 'Classic', 'Minimal', 'Broadcast']) { await page.click(`[data-look-style=${s}]`); await wait(150); await shot('03-look-' + s); }
   await page.click('[data-preview=recap]'); await wait(1300); await shot('04-look-recap');
@@ -135,6 +158,16 @@ try {
   // music can be set part by part, and the song can be switched in the studio
   await page.click('[data-mlev="2"]'); assert.equal(await page.getAttribute('[data-mlev="2"]', 'aria-pressed'), 'true', 'this part is set to loud');
   await page.click('[data-track=turn]'); assert.equal(await page.getAttribute('[data-track=turn]', 'aria-pressed'), 'true', 'song switched in the studio');
+  // ball tracer: draw a wobbly line over a shot, and it is kept as one smooth arc
+  for (let i = 0; i < await page.locator('[data-sel]').count(); i++) { await page.click(`[data-sel="${i}"]`); await wait(250); if (await page.locator('[data-act=trace-draw]').count()) break; } // the first part that is a golf shot
+  await page.click('[data-act=trace-draw]'); await page.waitForSelector('#cv.draw');
+  const cvb = await page.locator('#cv').boundingBox(), at = (fx, fy) => [cvb.x + cvb.width * fx, cvb.y + cvb.height * fy];
+  await page.mouse.move(...at(0.3, 0.8)); await page.mouse.down();
+  for (let i = 1; i <= 20; i++) { const t = i / 20; await page.mouse.move(...at(0.3 + 0.4 * t + (i % 2 ? 0.012 : -0.012), 0.8 - 1.2 * t * (1 - t) - 0.3 * t)); }
+  await page.mouse.up(); await wait(300);
+  const tr = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')), r = s.rounds.find((x) => x.id === s.current) || s.rounds[0]; return { tr: r.clips.map((c) => c.tr).filter(Boolean), on: r.look.tracer }; });
+  assert.equal(tr.tr.length, 1, 'the drawn line is saved on the clip'); assert.equal(tr.tr[0].q.length, 6, 'as one smooth arc: a start, a bend and an end'); assert.ok(tr.on, 'and tracers are turned on');
+  assert.match(await page.textContent('body'), /Time in the air/, 'the tracer card now offers its timing'); await shot('11c-studio-tracer');
   await page.click('[data-size="720"]');
   await page.click('[data-act=export]');
   await page.waitForSelector('.modal.dark', { timeout: 5000 }); await shot('11b-building');
