@@ -84,6 +84,12 @@ try {
       assert.ok(await page.isVisible('#badge'), 'timer stays visible');
     }
     await page.click('#rec'); await page.waitForFunction((n) => document.body.textContent.includes(n + ' clip on this hole'), 1, { timeout: 20000 });
+    if (hole === 0) { // Redo deletes the take just filmed, then it is filmed again
+      await page.click('[data-act=redo]'); await page.waitForFunction(() => document.body.textContent.includes('0 clips on this hole'), null, { timeout: 10000 });
+      assert.equal(await page.locator('[data-act=redo]').count(), 0, 'Redo goes away once used');
+      await page.click('#rec'); await wait(2200); await page.click('#rec'); await page.waitForFunction(() => document.body.textContent.includes('1 clip on this hole'), null, { timeout: 20000 });
+      await shot('08c-film-redo');
+    }
     if (hole === 1) assert.match(await page.textContent('[data-who]:nth-child(2)'), /1 shot filmed/, 'tally shows on the picker');
     if (hole === 0) { // an extra does not count as a shot, and the player's count carries on after it
       await page.click('[data-who=extra]'); await page.click('#rec'); await wait(1200); await page.click('#rec');
@@ -118,6 +124,7 @@ try {
   await page.click('[data-track=tailwind]'); assert.equal(await page.getAttribute('[data-track=tailwind]', 'aria-pressed'), 'true', 'song switched in the studio');
   await page.click('[data-size="720"]');
   await page.click('[data-act=export]');
+  await page.waitForSelector('.modal.dark', { timeout: 5000 }); await shot('11b-building');
   await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
   await shot('12-exported');
   const b64 = await page.evaluate(async () => {
