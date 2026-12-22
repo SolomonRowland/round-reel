@@ -12,13 +12,56 @@ async function ask(path) {
 }
 /** "Resort/Public" and "municipal" both arrive from the database; show them the same way. */
 const kind = (t) => (t ? String(t).split('/').map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' / ') : '');
-const brief = (c) => ({ id: c.id, name: c.course_name || c.name || 'Course', city: c.city || '', state: c.state || '', par: c.par || 0, holes: c.holes || 0, kind: kind(c.type), miles: c.distance_mi });
+// the database writes "Tpc" and "Pga"; put the well known initials back in capitals
+const proper = (n) => String(n).replace(/\b(tpc|pga|lpga|usga|afb|cc|gc|rv|ii|iii|iv)\b/gi, (m) => m.toUpperCase()).replace(/\s+/g, ' ').trim();
+const brief = (c) => ({ id: c.id, name: proper(c.course_name || c.name || 'Course'), city: c.city || '', state: c.state || '', par: c.par || 0, holes: c.holes || 0, kind: kind(c.type), miles: c.distance_mi });
 
-/** Courses by name, or the nearest ones when `near` is { lat, lng }. */
+const STATES = { alabama: 'AL', alaska: 'AK', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO', connecticut: 'CT', delaware: 'DE', florida: 'FL', georgia: 'GA', hawaii: 'HI', idaho: 'ID', illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY', louisiana: 'LA', maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN', mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV', ohio: 'OH', oklahoma: 'OK', oregon: 'OR', pennsylvania: 'PA', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT', virginia: 'VA', washington: 'WA', wisconsin: 'WI', wyoming: 'WY' };
+const CODES = new Set([...Object.values(STATES), 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'RI', 'SC', 'SD', 'WV', 'DC']);
+const COMMON = new Set(['golf', 'course', 'courses', 'club', 'country', 'links', 'gc', 'cc', 'g', 'c', 'the', 'at', 'of', 'and', 'in', 'resort']); // words nearly every course has, which say nothing about which one is meant
+const words = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+const lookup = async (q) => ((await ask('/courses/search?' + new URLSearchParams({ limit: '12', q }))).courses || []).map(brief);
+
+/**
+ * What a typed search means: the words that single out a course, and a state if one was named.
+ * "Edgebrook golf course, Sandwich IL" is the words edgebrook and sandwich, in Illinois.
+ */
+export function readSearch(q) {
+  let ws = words(q), state = '';
+  const last = ws[ws.length - 1];
+  if (ws.length > 1 && CODES.has(last.toUpperCase()) && /\b[A-Za-z]{2}\s*$/.test(q)) { state = last.toUpperCase(); ws = ws.slice(0, -1); }
+  else if (ws.length > 1 && STATES[last]) { state = STATES[last]; ws = ws.slice(0, -1); }
+  const key = ws.filter((w) => !COMMON.has(w));
+  return { key: key.length ? key : ws, state };
+}
+/** How well a course fits the search: every word found in its name scores most, in its town a little less. */
+export function fits(c, want) {
+  const name = words(c.name).map((w) => (w === 'saint' ? 'st' : w === 'mount' ? 'mt' : w)), town = words(c.city);
+  let n = 0;
+  for (const w0 of want.key) { const w = w0 === 'saint' ? 'st' : w0 === 'mount' ? 'mt' : w0; if (name.some((x) => x.startsWith(w))) n += 2; else if (town.some((x) => x.startsWith(w))) n += 1.5; else if (name.join('').includes(w)) n += 1; }
+  if (want.state) n += c.state === want.state ? 1 : -1;
+  return n - (c.city || c.state ? 0 : 0.5); // a course with no town is hard to tell apart, so it goes last
+}
+/**
+ * Courses by name, or the nearest ones when `near` is { lat, lng }.
+ * The database only finds a name that holds exactly what was typed, so "Edgebrook Sandwich" finds nothing.
+ * When the words as typed find little, the search is tried again in simpler forms and the answers are put in order here.
+ */
 export async function searchCourses(q, near) {
-  const p = new URLSearchParams({ limit: '12' });
-  if (near) { p.set('lat', near.lat.toFixed(4)); p.set('lng', near.lng.toFixed(4)); p.set('radius_mi', '25'); } else p.set('q', q.trim());
-  return ((await ask('/courses/search?' + p)).courses || []).map(brief);
+  if (near) return ((await ask('/courses/search?' + new URLSearchParams({ limit: '12', lat: near.lat.toFixed(4), lng: near.lng.toFixed(4), radius_mi: '25' }))).courses || []).map(brief);
+  const want = readSearch(q), typed = q.trim().replace(/\s+/g, ' '), tries = [typed];
+  const add = (t) => { if (t && t.length > 1 && !tries.some((x) => x.toLowerCase() === t.toLowerCase())) tries.push(t); };
+  add(want.key.join(' '));
+  if (want.key.includes('st')) add(want.key.map((w) => (w === 'st' ? 'saint' : w)).join(' ')); else if (want.key.includes('saint')) add(want.key.map((w) => (w === 'saint' ? 'st' : w)).join(' '));
+  [...want.key].sort((x, y) => y.length - x.length).slice(0, 2).forEach((w) => { if (w.length > 2) add(w); }); // then its most telling words, one at a time
+  const found = new Map(); let failed = null, answered = false;
+  for (const t of tries.slice(0, 4)) { // never more than four lookups for one search: the database allows a few hundred a day
+    try { for (const c of await lookup(t)) if (!found.has(c.id)) found.set(c.id, c); answered = true; } catch (e) { failed = e; break; }
+    if ([...found.values()].filter((c) => fits(c, want) >= want.key.length * 1.5 + (want.state ? 1 : 0)).length >= 3) break; // enough good answers already
+  }
+  if (!answered && failed) throw failed;
+  const best = Math.max(0, ...[...found.values()].map((c) => fits(c, want)));
+  return [...found.values()].map((c) => [fits(c, want), c]).filter(([n]) => n > 0 && n >= best - 2.5).sort((x, y) => y[0] - x[0] || x[1].name.localeCompare(y[1].name)).slice(0, 12).map(([, c]) => c);
 }
 
 // "web" is the database's name for a yardage it took from the course's website with no tee colour given
