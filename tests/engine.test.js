@@ -382,3 +382,15 @@ test('the scorecard shows the right scores when the round starts on another hole
   const last = E.finalCardModel(r);
   assert.deepEqual(last.rows.find((x) => x.name === 'John').cells.slice(0, 3).map((c) => c && c.v), [4, 4, 3]);
 });
+
+test('course search reads the town and state out of what was typed, and ranks the answers', async () => {
+  const C = await import('../js/courses.js');
+  assert.deepEqual(C.readSearch('Edgebrook golf course, Sandwich IL'), { key: ['edgebrook', 'sandwich'], state: 'IL' });
+  assert.deepEqual(C.readSearch('whistling straits wisconsin'), { key: ['whistling', 'straits'], state: 'WI' });
+  assert.deepEqual(C.readSearch('golf club'), { key: ['golf', 'club'], state: '' }, 'a search of only common words keeps them');
+  assert.deepEqual(C.readSearch('The Links at Hiawatha Landing').key, ['hiawatha', 'landing']);
+  const want = C.readSearch('edgebrook sandwich il');
+  const a = C.fits({ name: 'Edgebrook Country Club', city: 'Sandwich', state: 'IL' }, want), b = C.fits({ name: 'Edgebrook Golf Course', city: 'Chicago', state: 'IL' }, want), c = C.fits({ name: 'EdgeBrook Golf Course', city: 'Brookings', state: 'SD' }, want);
+  assert.ok(a > b && b > c, 'the course in the named town and state comes first');
+  assert.ok(C.fits({ name: 'St Andrews Club', city: 'Boca Raton', state: 'FL' }, C.readSearch('saint andrews')) >= 4, 'Saint and St are the same word');
+});

@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [47, 'December 22, 2026', ['Two new scoreboards: Pills, where each side floats in its own capsule, and Blade, the angled sports channel look with each score in that side’s colour.', 'Two new scorecards: Color Marks fills birdies and bogeys in colour, and Paper Card looks like a clubhouse card. Pick one under Scorecard Style on the Video Layout page.', 'Course search is more forgiving. You can type the name with the town or state, such as Edgebrook Sandwich IL, and the best matches come first.']],
   [46, 'December 22, 2026', ['The app opens within three seconds on a weak signal, from the copy saved on your phone.']],
   [45, 'December 22, 2026', [
     'New music: eight tracks built around drums and bass. Hip hop, funk, trap, house, retro synth, west coast, rock guitars and afro house. No piano.',
@@ -124,7 +125,8 @@ export const HELP = [
   {
     id: 'look', title: 'Video Layouts And Music', blurb: 'Scoreboard styles, colors, photos and music',
     qa: [
-      ['How do I change how the video looks?', ['On the Video Layout page, when you set up a round: orientation, scoreboard style, position, colors, lettering, icon, and what shows on the video. The picture at the top changes as you tap, and the buttons under it show the opening, play, hole end, final and winner screens.']],
+      ['How do I change how the video looks?', ['On the Video Layout page, when you set up a round: orientation, scoreboard style, scorecard style, position, colors, lettering, icon, and what shows on the video. The picture at the top changes as you tap, and the buttons under it show the opening, play, hole end, final and winner screens.']],
+      ['What scoreboard and scorecard designs are there?', ['Six scoreboards: Broadcast, Ticker, Classic, Minimal, Pills and Blade. Three scorecards for the end of each hole and the final card: Grid, Color Marks and Paper Card. Tap each one and watch the picture at the top change.']],
       ['Can I save a look and use it again?', ['Yes. Name it under Save This Layout, or make one on the Layouts tab. Saved layouts show as buttons at the top of the Video Layout page.']],
       ['How do I add music?', ['Turn on Background Music on the Video Layout page or in the Studio. Tap play to hear a track and Choose to use it, or tap Use My Own Music File. Music is added when the video is built, never while filming.', 'In the Studio, Music On This Part sets how loud it is for the part picked in the timeline. Songs from Spotify or Apple Music cannot be used, because those apps do not allow it.']],
       ['How do I put player photos on the video?', ['On the Format And Players page, tap a player\u2019s circle to pick or take a photo, then move and zoom it to fit. Photos can show on the scoreboard and on the opening and final cards.']],

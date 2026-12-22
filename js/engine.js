@@ -62,7 +62,7 @@ export const COLORS = {
 export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 'Green', 'Pink', 'Gold', 'Navy', 'Brown', 'Slate'];
 
 export const DEFAULT_LOOK = {
-  shape: 'wide', corner: 'tr', style: 'Broadcast', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
+  shape: 'wide', corner: 'tr', style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
   icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
   photoBoard: false, photoCards: true, tracer: false, captions: false, shotInfo: true,
 };
