@@ -183,6 +183,29 @@ export function leadLine(r, S, final) {
   return R[0].name + (final ? ' wins' : ' leads');
 }
 
+/** The line on the right of the scorecard: who is ahead and by how much. */
+export function standing(r, S) {
+  const k = rules(r).score, R = ranked(r, S);
+  if (R.length < 2) return '';
+  if (rankKey(r, R[0]) === rankKey(r, R[1])) return k === 'holes' ? 'All square' : R.length === 2 || R.every((s) => rankKey(r, s) === rankKey(r, R[0])) ? 'All tied' : 'Tied for the lead';
+  const gap = rankKey(r, R[1]) - rankKey(r, R[0]);
+  if (k === 'holes' && R.length === 2) return R[0].name + ' ' + gap + ' up';
+  if (k === 'par') return R[0].name + ' leads by ' + gap;
+  if (k === 'points') return R[0].name + ' leads by ' + gap + (gap === 1 ? ' pt' : ' pts');
+  return R[0].name + ' leads';
+}
+/** The scorecard headline. Stroke and points games say how far along the round is; match play and skins say who won the hole. */
+function headline(r, h, S, winner) {
+  const R = rules(r), n = Object.keys(r.scores).filter((x) => +x <= h).length;
+  if (S.length < 2 || R.score === 'par' || R.score === 'points') return 'Through ' + n + (n === 1 ? ' hole' : ' holes');
+  if (R.score === 'skins') {
+    if (!winner) return R.carry !== false ? 'No winner, the skin carries over' : 'No winner on this hole';
+    const won = winner.skins - (calc(r, h).S.find((s) => s.id === winner.id).skins);
+    return winner.name + ' wins ' + won + (won === 1 ? ' skin' : ' skins');
+  }
+  return winner ? winner.name + ' wins the hole' : 'Hole halved';
+}
+
 export const played = (r) => Object.keys(r.scores).length;
 
 export function stats(r) {
@@ -220,8 +243,8 @@ export function shotKey(r, who) {
   return teamEntry(r) ? 'T' + p.team : p.id;
 }
 /** The shot number the next clip by `who` would get on hole `h`. */
-export const nextShot = (r, h, who) => r.clips.filter((c) => c.h === h && shotKey(r, c.who) === shotKey(r, who)).length + 1;
-const hitter = (r, who) => { const p = r.players.find((x) => x.id === who); return p && r.players.length > 1 ? p.name.trim().split(/\s+/)[0].slice(0, 9).toUpperCase() + ' ' : ''; };
+export const nextShot = (r, h, who) => r.clips.filter((c) => c.h === h && !c.x && shotKey(r, c.who) === shotKey(r, who)).length + 1;
+const hitter = (r, who) => { const p = r.players.find((x) => x.id === who); return p && r.players.length > 1 ? p.name.trim().split(/\s+/)[0].slice(0, 12).toUpperCase() + ' \u00b7 ' : ''; };
 
 export function boardModel(r, h, look, shot, who) {
   const { S, carry } = calc(r, h);
@@ -230,7 +253,9 @@ export function boardModel(r, h, look, shot, who) {
   return {
     hole: h + 1,
     label: look.label ? look.label.toUpperCase() : '',
-    meta: [look.par && 'PAR ' + parOf(r, h), look.dist && yd ? yd + ' YDS' : '', look.shots && shot ? hitter(r, who) + 'SHOT ' + shot : ''].filter(Boolean),
+    meta: [look.par && 'PAR ' + parOf(r, h), look.dist && yd ? yd + ' YDS' : ''].filter(Boolean),
+    // who is hitting and which shot it is, on its own line so a long name never pushes it off the board
+    now: look.shots && shot ? hitter(r, who) + 'SHOT ' + shot : '',
     rows: ordered(r, S).map((s) => ({
       name: s.name.toUpperCase(), sub: r.teams ? membersLine(s, ' \u00b7 ').toUpperCase() : '',
       color: s.color, score: display(r, S, s) || '\u2013', lead: lead(s), faces: faces(s),
@@ -252,9 +277,9 @@ export function fullModel(r, h) {
   const showPlayers = r.teams && !teamEntry(r) && S.length <= 5;
   return {
     hole: h + 1, par: parOf(r, h),
-    head: (S.length > 1 ? (solo ? S[v.indexOf(m)].name + ' takes the hole' : 'Hole ' + (h + 1) + ' is halved') : 'Hole ' + (h + 1) + ' complete').toUpperCase(),
-    lead: leadLine(r, S).toUpperCase(),
-    totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS' }[rules(r).score] || 'TOTAL',
+    head: headline(r, h, S, solo ? S[v.indexOf(m)] : null).toUpperCase(),
+    lead: standing(r, S).toUpperCase(),
+    totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS' }[rules(r).score] || 'TO PAR',
     cols,
     rows: ordered(r, S).map((s) => ({
       name: s.name, color: s.color, faces: faces(s), lead: lead(s), total: display(r, S, s) || '\u2013',
@@ -294,16 +319,22 @@ export function timeline(r, look) {
   const out = [];
   if (!r.started) return out;
   out.push({ k: 'intro', group: 'Open', label: 'Intro', len: INTRO_SECONDS });
+  // Extras are clips with no scoreboard: the filmed intro (hole -1), and anything else that is not a golf shot.
+  const extra = (c, i, group) => out.push({ k: 'clip', x: true, group, h: c.h, i, id: c.id, shot: 0, who: '', label: c.h < 0 ? 'Intro clip' : 'Extra', a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
+  r.clips.forEach((c, i) => { if (c.h < 0) extra(c, i, 'Open'); });
   const last = r.done ? r.holes : r.hole + 1;
   for (let h = 0; h < last; h++) {
     const count = {};
     r.clips.forEach((c, i) => {
-      if (c.h !== h) return;
+      if (c.h !== h || c.after) return;
+      if (c.x) return extra(c, i, 'Hole ' + (h + 1));
       const key = shotKey(r, c.who), shot = (count[key] = (count[key] || 0) + 1);
       out.push({ k: 'clip', group: 'Hole ' + (h + 1), h, i, id: c.id, shot, who: c.who || '', a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
     });
     const finished = r.scores[h] && (h < r.hole || r.stage === 'recap' || r.done);
     if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + (h + 1), h, label: 'Recap', len: RECAP_SECONDS });
+    // extras filmed after the hole was finished play after its scorecard
+    r.clips.forEach((c, i) => { if (c.h === h && c.after) extra(c, i, 'Hole ' + (h + 1)); });
   }
   if (r.done) out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS });
   return out;

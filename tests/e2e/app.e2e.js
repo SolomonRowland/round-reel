@@ -61,8 +61,12 @@ try {
   await page.fill('[data-look-label]', 'Sunday skins'); await noSideScroll('look');
   await page.click('[data-act=start]');
   await shot('07-film-intro');
-  await page.click('[data-act=tee]');
-  await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
+  // film an intro clip, which has no scoreboard, then go to the first tee
+  await page.click('[data-act=side]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
+  await page.click('#rec'); await wait(1200); await page.click('#rec');
+  await page.waitForFunction(() => document.body.textContent.includes('1 intro clip'), null, { timeout: 20000 });
+  await shot('07b-film-intro-clip');
+  await page.click('[data-act=tee]'); await page.waitForSelector('#rec');
   for (let hole = 0; hole < 2; hole++) {
     if (hole === 1) await page.click('[data-who]:nth-child(2)');
     await page.click('#rec'); await wait(2200);
@@ -72,8 +76,16 @@ try {
       assert.equal(await page.getAttribute('#rec', 'aria-pressed'), 'true', 'record button stays on');
       assert.ok(await page.isVisible('#badge'), 'timer stays visible');
     }
-    await page.click('#rec'); await page.waitForFunction((n) => document.body.textContent.includes(n + ' clip on this hole') || document.body.textContent.includes(n + ' clips on this hole'), 1, { timeout: 20000 });
+    await page.click('#rec'); await page.waitForFunction((n) => document.body.textContent.includes(n + ' clip on this hole'), 1, { timeout: 20000 });
     if (hole === 1) assert.match(await page.textContent('[data-who]:nth-child(2)'), /1 shot filmed/, 'tally shows on the picker');
+    if (hole === 0) { // an extra does not count as a shot, and the player's count carries on after it
+      await page.click('[data-who=extra]'); await page.click('#rec'); await wait(1200); await page.click('#rec');
+      await page.waitForFunction(() => document.body.textContent.includes('2 clips on this hole'), null, { timeout: 20000 });
+      assert.match(await page.textContent('[data-who]:nth-child(1)'), /1 shot filmed/, 'extra is not counted as a shot');
+      await shot('08b-film-extra');
+      await page.click('[data-who]:nth-child(1)');
+      assert.match(await page.textContent('body'), /shot 2 for Solo/, 'shot count resumes after an extra');
+    }
     await page.click('[data-par="5"]'); await page.fill('[data-yards]', '512');
     await page.click('[data-score][data-d="-1"]');
     await noSideScroll('film');
@@ -93,7 +105,7 @@ try {
   await page.waitForFunction(() => document.body.textContent.includes('1 clip on this hole'), null, { timeout: 20000 });
   await page.click('[data-go=studio]'); await wait(300);
   await page.setViewportSize({ width: 1280, height: 800 }); await wait(200); await shot('10-studio'); await noSideScroll('studio');
-  await page.click('[data-sel="1"]'); await wait(500); await shot('11-studio-clip');
+  await page.click('[data-sel="2"]'); await wait(500); await shot('11-studio-clip');
   await page.click('[data-size="720"]');
   await page.click('[data-act=export]');
   await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
@@ -110,7 +122,7 @@ try {
   const dur = +probe.format.duration;
   // intro 4 + two clips of about 2 + two recaps of 4.5 = about 17 seconds (round not finished, so no final card)
   assert.ok(a, 'no audio stream');
-  assert.ok(dur > 15 && dur < 20, 'unexpected length ' + dur);
+  assert.ok(dur > 18 && dur < 25, 'unexpected length ' + dur);
   console.log('video', v.codec_name, v.width + 'x' + v.height, '| audio', a ? a.codec_name + ' ' + a.sample_rate : 'none', '| seconds', dur.toFixed(1));
   assert.deepEqual(errors, [], 'page errors');
   console.log('app e2e passed');

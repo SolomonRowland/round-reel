@@ -148,14 +148,14 @@ export async function exportRound(r, look, opts) {
       await drawn(it.len, 30, async (time) => { if (advance) await advance(time); ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm, look, opts.photos, time / RECAP_GROW_SECONDS, from); });
       await done();
     } else if (it.len > 0.05) {
-      say(t / total, 'Hole ' + (it.h + 1) + ', clip ' + it.shot);
+      say(t / total, it.x ? it.label : 'Hole ' + (it.h + 1) + ', shot ' + it.shot);
       const blob = await opts.getClip(it.id);
       if (!blob) continue;
       const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
       const vt = await input.getPrimaryVideoTrack(), at = await input.getPrimaryAudioTrack();
       if (!vt || !(await vt.canDecode())) { input.dispose(); continue; }
-      lastClip[it.h] = it;
-      const base = t, bm = boardModel(r, it.h, look, it.shot, it.who);
+      if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
+      const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who);
       const vjob = (async () => {
         const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), put = painter(vt);
         let end = 0, prev = -1;
@@ -165,7 +165,7 @@ export async function exportRound(r, look, opts) {
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
           const d = s.duration || 1 / 30;
           put(s); s.close();
-          ctx.drawImage(back, 0, 0); drawBoard(ctx, W, H, bm, look, opts.photos);
+          ctx.drawImage(back, 0, 0); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos);
           await vs.add(base + ts, d); frames++; end = ts + d;
           if (frames % 6 === 0) say((base + ts) / total, '');
         }
