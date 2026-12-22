@@ -50,6 +50,25 @@ export function loadSpeech(say) {
 
 // things the speech model writes when it hears no words: sounds in brackets, and stock phrases from its training
 const NOISE = /^\s*([\[(].*[\])]|\*.*\*|you|thank you\.?|thanks for watching[.!]?|\.+|bye\.?)\s*$/i;
+const SUNG = /[\u266A\u266B\u266C\u2669]/; // the speech model marks words it takes to be sung with music notes
+
+/**
+ * Leaves out words that were not said to the camera. A song playing nearby reaches the microphone too, and its
+ * lyrics would be written down as if someone had said them. The people talking are close to the phone and loud;
+ * the song is in the background and quiet. So each caption's loudness is measured, and one that is far quieter
+ * than the loudest talking in the clip is dropped. `chunks` are { a, b, t } in seconds from the start of `pcm`.
+ */
+export function spokenOnly(chunks, pcm, rate = RATE) {
+  const win = Math.max(1, Math.round(rate * 0.05));
+  const level = (a, b) => { // how loud the louder moments between a and b are, so pauses between words do not count against it
+    const from = Math.max(0, Math.floor(a * rate)), to = Math.min(pcm.length, Math.ceil(b * rate)), v = [];
+    for (let i = from; i + win <= to; i += win) { let s = 0; for (let j = i; j < i + win; j++) s += pcm[j] * pcm[j]; v.push(Math.sqrt(s / win)); }
+    if (!v.length) return 0;
+    v.sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.floor(v.length * 0.8))];
+  };
+  const kept = chunks.filter((c) => !SUNG.test(c.t || '')), lv = kept.map((c) => level(c.a, c.b)), top = Math.max(0, ...lv);
+  return kept.filter((c, i) => lv[i] >= top * 0.25); // a quarter as loud is twelve decibels down
+}
 /** Long sentences are cut into pieces that fit on two lines, each given its share of the time. */
 export function fitCaptions(chunks, max = 64) {
   const out = [];
@@ -69,8 +88,9 @@ export async function hear(pcm, offset = 0) {
   const p = await loadSpeech();
   const res = await p(pcm, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });
   const len = pcm.length / RATE;
-  const chunks = (res.chunks || []).map((c) => ({ a: (c.timestamp[0] || 0) + offset, b: (c.timestamp[1] == null ? len : c.timestamp[1]) + offset, t: c.text }));
-  return fitCaptions(chunks.length || !res.text ? chunks : [{ a: offset, b: offset + len, t: res.text }]);
+  const heard = spokenOnly((res.chunks || []).map((c) => ({ a: c.timestamp[0] || 0, b: c.timestamp[1] == null ? len : c.timestamp[1], t: c.text })).filter((c) => !NOISE.test(String(c.t || '').trim())), pcm);
+  const chunks = heard.map((c) => ({ a: c.a + offset, b: c.b + offset, t: c.t }));
+  return fitCaptions(chunks.length || !res.text || (res.chunks || []).length ? chunks : [{ a: offset, b: offset + len, t: res.text }]);
 }
 
 /** The caption showing `time` seconds into a clip, or ''. */

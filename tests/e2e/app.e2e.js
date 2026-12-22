@@ -35,13 +35,14 @@ try {
   // settings: the gear opens a list with one row per section, and each row opens its own page
   const title = (t) => page.waitForFunction((x) => (document.querySelector('h1') || {}).textContent === x, t); // a tap changes the page a moment later
   await page.click('.gear'); await page.waitForSelector('.srow');
-  assert.deepEqual(await page.locator('.srow b').allTextContents(), ['Profile And Account', 'My Golf', 'New Rounds', 'Microphone', 'Appearance', 'Help Center', 'Version History', 'Storage'], 'the sections of Settings');
+  assert.deepEqual(await page.locator('.srow b').allTextContents(), ['Profile', 'New Rounds', 'Microphone', 'Appearance', 'Help Center', 'Version History', 'Storage'], 'the sections of Settings');
   await shot('01a-settings'); await noSideScroll('settings');
-  await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); await page.fill('[data-prof=name]', 'Solo'); await page.click('[data-go=settings]');
-  await page.click('[data-go="settings/golf"]'); await page.waitForSelector('[data-prof=hcp]'); await page.fill('[data-prof=hcp]', '12'); await page.fill('[data-club=driver]', '255'); await noSideScroll('my golf'); await page.click('[data-go=settings]');
-  assert.match(await page.textContent('[data-go="settings/profile"]'), /Solo/, 'the row shows the name'); assert.match(await page.textContent('[data-go="settings/golf"]'), /Handicap 12 · 1 club with distances/, 'and what is filled in');
+  await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); await page.fill('[data-prof=name]', 'Solo');
+  await page.fill('[data-prof=hcp]', '12'); await page.fill('[data-club=driver]', '255'); await noSideScroll('profile'); await page.click('[data-act=set-save]'); await page.waitForSelector('.srow');
+  assert.match(await page.textContent('#app'), /Saved\./, 'Save says so and goes back to Settings');
+  assert.match(await page.textContent('[data-go="settings/profile"]'), /Solo · Handicap 12 · 1 club with distances/, 'the row shows the name and what is filled in');
   await page.click('[data-go="settings/look"]'); await page.click('[data-theme-pick=dark]'); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'dark appearance is applied');
-  await page.click('[data-go=settings]'); await title('Settings'); await shot('01b-settings-dark'); await page.click('[data-go="settings/golf"]'); assert.equal(await page.inputValue('[data-club=driver]'), '255', 'club distances are kept'); await page.click('[data-go=settings]');
+  await page.click('[data-go=settings]'); await title('Settings'); await shot('01b-settings-dark'); await page.click('[data-go="settings/profile"]'); assert.equal(await page.inputValue('[data-club=driver]'), '255', 'club distances are kept'); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/look"]'); await page.click('[data-theme-pick=light]'); await page.click('[data-go=settings]');
   // the Help Center: guides by topic, a search box, and the Shot Tracer guide with its steps
   await page.click('[data-go="settings/help"]'); await page.waitForSelector('[data-helpq]');

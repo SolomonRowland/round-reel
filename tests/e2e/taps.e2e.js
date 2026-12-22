@@ -70,7 +70,7 @@ try {
   await sweep('studio');
   // settings: every row opens its page in one tap, and the choices on each page take one tap
   await page.goto(`http://localhost:${PORT}/#settings`); await page.waitForSelector('.srow');
-  for (const pg of ['profile', 'golf', 'rounds', 'mic', 'look', 'help', 'version', 'storage']) {
+  for (const pg of ['profile', 'rounds', 'mic', 'look', 'help', 'version', 'storage']) {
     await tap(`[data-go="settings/${pg}"]`); await page.waitForFunction((x) => location.hash === '#settings/' + x && !document.querySelector('[data-go="settings/profile"]'), pg);
     await sweep('settings ' + pg);
     await tap('[data-go=settings]'); await page.waitForSelector('[data-go="settings/profile"]');
