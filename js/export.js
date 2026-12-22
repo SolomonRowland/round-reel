@@ -6,7 +6,10 @@ import {
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
 import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts, drawTracer, traceMap, traceProgress, TRACE_COLORS } from './graphics.js';
+import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts, drawTracer, traceMap, traceProgress, TRACE_COLORS, TRACE_DEFAULT, drawCaption } from './graphics.js';
+import { captionAt } from './captions.js';
+
+const CARD_CAPTION = 0.7; // on the opening and winner cards the players sit along the bottom, so captions ride above them
 
 /** Read a clip's real size, length and frame rate. */
 export async function measure(blob) {
@@ -199,6 +202,9 @@ export async function exportRound(r, look, opts) {
       const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who);
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
       const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
+      // the spoken words, when the layout has captions on and this clip has some
+      const capClip = look.captions ? r.clips[it.i] : null, capBox = capClip && bm ? boardRect(W, H, bm, look) : null;
+      const caption = (ts) => { if (capClip && capClip.cap && capClip.cap.length) drawCaption(ctx, W, H, captionAt(capClip, it.a + ts), look, capBox, im && (it.au || ts < INTRO_SECONDS) ? CARD_CAPTION : wm && ts >= winAt ? CARD_CAPTION : 0); };
       const overlay = (ts) => {
         if (im && it.au) drawCard(ctx, W, H, im, look, opts.photos); // a voice intro: the opening card stays up for as long as the talking lasts
         else if (im && ts < INTRO_SECONDS) drawCard(ctx, W, H, im, look, opts.photos, Math.min(1, (INTRO_SECONDS - ts) / 0.6));
@@ -210,14 +216,14 @@ export async function exportRound(r, look, opts) {
         if (it.au) { // no picture was recorded, so the card is drawn over the board colour while the voice plays
           drawPlain(bctx, W, H, look);
           const fps = im ? 10 : 30, n = Math.max(1, Math.round((it.b - it.a) * fps));
-          for (let i = 0; i < n; i++) { ctx.drawImage(back, 0, 0); overlay(i / fps); await vs.add(base + i / fps, 1 / fps); frames++; if (i % 10 === 0) say((base + i / fps) / total, ''); }
+          for (let i = 0; i < n; i++) { ctx.drawImage(back, 0, 0); overlay(i / fps); caption(i / fps); await vs.add(base + i / fps, 1 / fps); frames++; if (i % 10 === 0) say((base + i / fps) / total, ''); }
           return n / fps;
         }
         const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), put = zoomed(painter(vt), it.z || 1);
         // a tracer drawn in the studio, moved from the clip's own picture to where the clip sits in this frame
         const tr = !it.x && look.tracer ? (r.clips[it.i] || {}).tr : null;
         const tm = tr && traceMap(vt.displayWidth, vt.displayHeight, W, H, look.fit === 'fit' && (vt.displayWidth >= vt.displayHeight) !== (W >= H), it.z || 1);
-        const tq = tm && [...tm.to(tr.q[0], tr.q[1]), ...tm.to(tr.q[2], tr.q[3]), ...tm.to(tr.q[4], tr.q[5])], tcol = TRACE_COLORS[look.traceColor] || TRACE_COLORS.Red;
+        const tq = tm && [...tm.to(tr.q[0], tr.q[1]), ...tm.to(tr.q[2], tr.q[3]), ...tm.to(tr.q[4], tr.q[5])], tcol = TRACE_COLORS[look.traceColor] || TRACE_COLORS[TRACE_DEFAULT];
         let end = 0, prev = -1;
         for await (const s of sink.samples(first + it.a, first + it.b)) {
           let ts = s.timestamp - first - it.a;
@@ -225,7 +231,7 @@ export async function exportRound(r, look, opts) {
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
           const d = s.duration || 1 / 30;
           put(s); s.close();
-          ctx.drawImage(back, 0, 0); if (tq) drawTracer(ctx, W, tq, traceProgress(tr, it.a + ts), tcol); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts);
+          ctx.drawImage(back, 0, 0); if (tq) drawTracer(ctx, W, tq, traceProgress(tr, it.a + ts), tcol); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts); caption(ts);
           await vs.add(base + ts, d); frames++; end = ts + d;
           if (frames % 6 === 0) say((base + ts) / total, '');
         }

@@ -358,3 +358,21 @@ test('a round can start on any hole, and the course numbers follow', async () =>
   const mid = E.newRound({ holes: 9 }); mid.start = 4; assert.deepEqual([E.holeNo(mid, 0), E.holeNo(mid, 5)], [5, 1]);
   assert.equal(E.holeNo(E.newRound({}), 3), 4); // a round with no starting hole set starts on the 1st
 });
+
+test('captions: long speech is cut to fit, noise is dropped, and typed lines keep their timing', async () => {
+  const C = await import('../js/captions.js');
+  const caps = C.fitCaptions([
+    { a: 0, b: 6, t: ' Alright, welcome to Sunday skins. We are on the first tee, it is a par four, and I am going with driver.' },
+    { a: 6, b: 8, t: ' [BLANK_AUDIO]' }, { a: 8, b: 9, t: '(wind blowing)' }, { a: 9, b: 10, t: 'Thank you.' }, { a: 10, b: 11, t: 'Nice shot!' },
+  ]);
+  assert.deepEqual(caps.map((c) => c.t), ['Alright, welcome to Sunday skins. We are on the first tee, it is', 'a par four, and I am going with driver.', 'Nice shot!']);
+  assert.ok(caps.every((c) => c.t.length <= 64)); assert.equal(caps[0].a, 0); assert.equal(caps[1].b, 6); assert.ok(caps[0].b > 3 && caps[0].b < 4.5);
+  const clip = { a: 0, b: 11, cap: caps };
+  assert.equal(C.captionAt(clip, 1), caps[0].t); assert.equal(C.captionAt(clip, 5.9), caps[1].t); assert.equal(C.captionAt(clip, 8), ''); assert.equal(C.captionAt(clip, 10.5), 'Nice shot!');
+  assert.equal(C.captionAt({}, 1), '');
+  // fixing a word keeps the timing; adding a line shares the clip out again
+  const fixed = C.retime(clip, caps.map((c) => c.t).join('\n').replace('skins', 'Skins'));
+  assert.deepEqual(fixed.map((c) => [c.a, c.b]), caps.map((c) => [c.a, c.b])); assert.match(fixed[0].t, /Sunday Skins/);
+  assert.deepEqual(C.retime({ a: 2, b: 8, cap: [] }, 'One\n\nTwo\nThree').map((c) => [c.a, c.b, c.t]), [[2, 4, 'One'], [4, 6, 'Two'], [6, 8, 'Three']]);
+  assert.deepEqual(C.retime(clip, '  '), []);
+});

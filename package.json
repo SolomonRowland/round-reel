@@ -10,6 +10,7 @@
     "test:app": "node tests/e2e/app.e2e.js",
     "test:taps": "node tests/e2e/taps.e2e.js",
     "test:login": "node tests/e2e/login.e2e.js",
-    "test:voice": "node tests/e2e/voice.e2e.js"
+    "test:voice": "node tests/e2e/voice.e2e.js",
+    "test:captions": "node tests/e2e/captions.e2e.js"
   }
 }
