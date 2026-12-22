@@ -12,7 +12,7 @@ export const FORMATS = [
   { id: 'stroke', name: 'Stroke Play', note: 'Every stroke counts. Each side with its score to par, ranked from first to last. A team adds up all of its players.', score: 'par', count: 'total' },
   { id: 'match', name: 'Match Play', note: 'Win a hole with the lower score. Shows who is up and by how many holes, for example 2 UP. A team uses its best ball.', score: 'holes', count: 'best' },
   { id: 'bestball', name: 'Best Ball', note: 'Everyone plays their own ball. The lowest score on the team counts on each hole.', score: 'par', count: 'best' },
-  { id: 'scramble', name: 'Scramble', note: 'Everyone hits, the team picks the best shot, and all play from there. One score per team on each hole.', score: 'par', count: 'team' },
+  { id: 'scramble', name: 'Scramble', note: 'Everyone hits, the team picks the best shot, and all play from there. One score per team on each hole.', score: 'par', count: 'team', tries: true },
   { id: 'shamble', name: 'Shamble', note: 'Everyone tees off and the team picks the best drive. From there each plays their own ball, and the lowest score on the team counts.', score: 'par', count: 'best' },
   { id: 'altshot', name: 'Alternate Shot', note: 'Partners take turns hitting one ball. One score per team, as a total to par.', score: 'par', count: 'team' },
   { id: 'skins', name: 'Skins', note: 'The lowest score wins the hole outright and takes the skin. A tied hole carries its skin to the next. A team uses its best ball.', score: 'skins', count: 'best', carry: true },
@@ -261,7 +261,29 @@ export function shotKey(r, who) {
   return teamEntry(r) ? 'T' + p.team : p.id;
 }
 /** The shot number the next clip by `who` would get on hole `h`. */
-export const nextShot = (r, h, who) => r.clips.filter((c) => c.h === h && !c.x && shotKey(r, c.who) === shotKey(r, who)).length + 1;
+/**
+ * In a scramble several players hit the same stroke, so counting clips would count too many.
+ * Each clip carries the stroke it belongs to instead.
+ */
+export const sharedStrokes = (r) => teamEntry(r) && !!rules(r).tries;
+/** A team's clips on a hole with the stroke each one counts as. An older clip with no stroke saved counts one on from the clip before. */
+export function strokesOn(r, h, key) {
+  let n = 0;
+  return r.clips.filter((c) => c.h === h && !c.x && shotKey(r, c.who) === key).map((c) => { n = c.s || n + 1; return { c, s: n }; });
+}
+/**
+ * The shot number the next clip by `who` would get on hole `h`.
+ * With shared strokes a teammate's hit stays on the same stroke, and it moves on when a player who has
+ * already hit this stroke hits again. `r.sOver` is the filmer's own correction for the next clip.
+ */
+export function nextShot(r, h, who) {
+  const key = shotKey(r, who), list = strokesOn(r, h, key);
+  if (!sharedStrokes(r)) return list.length + 1;
+  const o = r.sOver; if (o && o.h === h && o.key === key) return o.n;
+  if (!list.length) return 1;
+  const cur = list[list.length - 1].s;
+  return list.some((x) => x.s === cur && x.c.who === who) ? cur + 1 : cur;
+}
 const hitter = (r, who) => { const p = r.players.find((x) => x.id === who); return p && r.players.length > 1 ? p.name.trim().split(/\s+/)[0].slice(0, 12).toUpperCase() + ' \u00b7 ' : ''; };
 
 export function boardModel(r, h, look, shot, who) {
@@ -371,7 +393,7 @@ export function timeline(r, look) {
     r.clips.forEach((c, i) => {
       if (c.h !== h || c.after) return;
       if (c.x) return extra(c, i, 'Hole ' + (h + 1));
-      const key = shotKey(r, c.who), shot = (count[key] = (count[key] || 0) + 1);
+      const key = shotKey(r, c.who), shot = (count[key] = (sharedStrokes(r) && c.s) || (count[key] || 0) + 1);
       out.push({ k: 'clip', group: 'Hole ' + (h + 1), h, i, id: c.id, shot, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
     });
     const finished = r.scores[h] && (h < r.hole || r.stage === 'recap' || r.done);

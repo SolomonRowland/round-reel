@@ -3,7 +3,7 @@
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, fullModel, introModel, finalModel, finalCardModel, timeline, commitHole, setScore, scoreWord, fmtPar,
-  nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar,
+  nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
@@ -11,7 +11,7 @@ import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 31; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 32; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -377,11 +377,16 @@ function film() {
     <button class="btn" data-act="side">Back To The Scorecard</button>
     <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish The Round' : 'Go To Hole ' + (h + 2)}</button>${endHere}`;
   }
+  const shared = sharedStrokes(r), hitSide = sides(r).find((s) => s.members.some((p) => p.id === who(r))) || sides(r)[0];
   const one = r.players.length === 1, nx = r.clips.filter((c) => c.h === h && c.x).length;
   return `${top}${fr}${recorder(count(n, 'clip', 'clips') + ' on this hole')}
   <div class="col"><h2>${one ? 'What You Are Filming' : 'Who Is Hitting'}</h2>${whoPicker(r, r.extra ? 'extra' : who(r), 'who', h, true)}
     <p class="muted">${r.extra ? 'Extra is on. The next clip is plain video with no scoreboard, and it does not count as a shot. Pick ' + (one ? 'Golf Shot' : 'a player') + ' to go back to counting.'
-    : 'The next clip is <b>shot ' + nextShot(r, h, who(r)) + ' for ' + esc(whoName(r, who(r))) + '</b> on this hole.' + (one ? '' : ' Each player\'s shots are counted separately, in any order.')}</p></div>
+    : shared ? '' : 'The next clip is <b>shot ' + nextShot(r, h, who(r)) + ' for ' + esc(whoName(r, who(r))) + '</b> on this hole.' + (one ? '' : ' Each player\'s shots are counted separately, in any order.')}</p>
+    ${shared && !r.extra ? `<div class="card"><div class="prow"><span class="dot" style="background:${hitSide.color}"></span><div class="grow"><b>${esc(hitSide.name)}</b><br><span class="muted">Next clip is</span></div>
+      <button class="stepper" data-act="stroke" data-d="-1" aria-label="One stroke back" ${nextShot(r, h, who(r)) < 2 ? 'disabled' : ''}>−</button><span class="num" style="width:auto;font-size:22px;white-space:nowrap">Stroke ${nextShot(r, h, who(r))}</span>
+      <button class="stepper" data-act="stroke" data-d="1" aria-label="One stroke on">+</button></div></div>
+    <p class="muted">When teammates hit the same shot, it stays on one stroke. It moves to the next stroke by itself when a player hits again. If the number is wrong for the next clip, fix it with − and +.</p>` : ''}</div>
   <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
     <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div></div>
   <div class="col"><h2>Scores for hole ${h + 1}</h2>${scoreEntry(r, h)}</div>
@@ -395,7 +400,7 @@ const whoName = (r, id) => { const p = r.players.find((x) => x.id === id); retur
 /** `hole` adds each player's shot count on that hole under their name. */
 const whoPicker = (r, cur, attr, hole) => {
   const film = hole != null, nx = film ? r.clips.filter((c) => c.h === hole && c.x && !c.after).length : 0;
-  const btn = (p) => { const n = film ? nextShot(r, hole, p.id) - 1 : 0; return `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(r.players.length === 1 && film ? 'Golf Shot' : p.name)}${film ? `<br><span class="tally">${n} ${n === 1 ? 'shot' : 'shots'} filmed</span>` : ''}</button>`; };
+  const tries = film && sharedStrokes(r), btn = (p) => { const n = !film ? 0 : tries ? r.clips.filter((c) => c.h === hole && !c.x && c.who === p.id).length : nextShot(r, hole, p.id) - 1; return `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(r.players.length === 1 && film ? 'Golf Shot' : p.name)}${film ? `<br><span class="tally">${n} ${tries ? (n === 1 ? 'hit' : 'hits') : n === 1 ? 'shot' : 'shots'} filmed</span>` : ''}</button>`; };
   // in a team game each team gets its own column, under its name and color
   const list = r.teams ? `<div class="opts teamcols">${r.teamDefs.map((t, i) => { const ms = r.players.filter((p) => p.team === i); return ms.length ? `<div class="col" style="gap:6px"><span class="tname"><i style="background:${COLORS[t.color]}"></i>${esc(tName(t))}</span>${ms.map(btn).join('')}</div>` : ''; }).join('')}</div>`
     : `<div class="opts">${r.players.map(btn).join('')}</div>`;
@@ -433,6 +438,7 @@ function studio() {
     ${clip ? `<div class="card pad col"><h2>Trim this clip</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
+      ${clip && !clip.x && sharedStrokes(r) ? `<div class="row between"><span>Counts as</span><span class="row"><button class="stepper" data-act="cstroke" data-d="-1" aria-label="One stroke back" ${it.shot < 2 ? 'disabled' : ''}>−</button><b style="white-space:nowrap">Stroke ${it.shot}</b><button class="stepper" data-act="cstroke" data-d="1" aria-label="One stroke on">+</button></span></div>` : ''}
       ${clip ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">Delete This Clip</button></div>` : ''}
     ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${it.h + 1}</h2>${scoreEntry(r, it.h)}<p class="muted">Changing a score updates every scoreboard after it.</p></div>` : ''}
@@ -590,6 +596,7 @@ async function addClip(blob, seconds, filmed) {
   else if (r.stage === 'recap') { clip.x = true; clip.after = true; } // an extra after the hole's scorecard
   else if (r.extra) clip.x = true;
   if (filmed && !ui.hwZoom && (ui.zoom || 1) > 1.01) clip.z = ui.zoom; // zoomed by cropping, so the crop is applied wherever the clip is shown
+  if (!clip.x && sharedStrokes(r)) { clip.s = nextShot(r, clip.h, clip.who); delete r.sOver; } // the stroke this hit counts as
   r.clips.push(clip);
   ui.lastClip = { id, at: spot(r) };
   if (!m.ok) ui.msg = 'A clip was saved, but this browser may not be able to put it in the video: ' + (m.error || 'unknown format') + '.';
@@ -713,6 +720,8 @@ const ACT = {
     r.clips = r.clips.filter((c) => c.id !== id); await deleteClip(id).catch(() => {});
     ui.msg = 'That take was deleted. Tap record to film it again.'; change();
   },
+  stroke(d) { const r = round(), w = who(r); r.sOver = { h: r.hole, key: shotKey(r, w), n: Math.max(1, nextShot(r, r.hole, w) + +d.d) }; change(); },
+  cstroke(d) { const r = round(), it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c) c.s = Math.max(1, it.shot + +d.d); change(); },
   pcolor(d) { ui.pcolor = ui.pcolor === +d.i ? -1 : +d.i; redraw(); },
   outro() { ui.outro = true; go('film'); },
   async 'outro-done'() { if (cam.recording()) return; stopCount(); ui.outro = false; stayAwake(false); cam.closeCamera(); go('final'); },
