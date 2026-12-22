@@ -5,6 +5,7 @@
   color-scheme:light;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.45;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}
@@ -113,3 +114,4 @@ input[type=range]{width:100%;accent-color:var(--pine);min-height:32px}
 .award b{font-family:var(--display);font-size:22px;display:block;line-height:1.1}
 video.result{width:100%;border-radius:10px;background:#000}
 @media (prefers-reduced-motion:no-preference){.badge.on i{animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.25}}}
+.frame .count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:700;font-size:min(40vw,200px);line-height:1;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.6);background:rgba(14,21,18,.35);font-variant-numeric:tabular-nums}

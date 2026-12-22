@@ -153,7 +153,7 @@ function film() {
   const k = lookOf(r), h = r.hole, n = r.clips.filter((c) => c.h === h).length, lastHole = h === r.holes - 1;
   const camOn = cam.cameraOpen();
   const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'Opening' : 'Hole ' + (h + 1) + ' of ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
-  const fr = `<div class="sticky">${frame(k, `<video id="live" playsinline muted autoplay></video>${camOn || r.stage !== 'play' ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Add clips from your phone instead.'}</div>`}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
+  const fr = `<div class="sticky">${frame(k, `<video id="live" playsinline muted autoplay></video>${camOn || r.stage !== 'play' ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Add clips from your phone instead.'}</div>`}${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
   if (r.stage === 'intro') {
     return `${top}${fr}<p class="muted">This opening card starts your video. The scoreboard is added to your clips when you export, so the footage itself stays clean.</p>
     <button class="btn primary big" data-act="tee">Start hole 1</button>`;
@@ -165,7 +165,9 @@ function film() {
   }
   return `${top}${fr}${message()}${camOn ? `<p class="warn" id="turn" ${turned(k) ? '' : 'hidden'}>${k.shape === 'tall' ? 'Turn your phone upright. This video is tall, so a sideways clip gets its sides cropped.' : 'Turn your phone sideways. This video is wide, so an upright clip gets its top and bottom cropped.'}</p>` : ''}
   <div class="row between"><div class="col" style="gap:2px"><b>${n} ${n === 1 ? 'clip' : 'clips'} on this hole</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
-    ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording()}" aria-label="${cam.recording() ? 'Stop recording' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
+    ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
+  ${camOn ? `<div class="col"><h2>Start Timer</h2><div class="seg">${DELAYS.map(([n, t]) => `<button data-delay="${n}" aria-pressed="${(r.delay || 0) === n}">${t}</button>`).join('')}</div>
+    <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. It beeps for the last 3 seconds and when it starts.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}
   ${r.players.length > 1 ? `<div class="col"><h2>Who Is Hitting</h2>${whoPicker(r, who(r), 'who')}<p class="muted">The next clip is shot ${nextShot(r, h, who(r))} for ${esc(whoName(r, who(r)))} on this hole.</p></div>` : ''}
   <label class="btn">Add clips from this phone<input type="file" accept="video/*" multiple data-import></label>
   <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
@@ -279,7 +281,7 @@ let clipUrl = '', clipFor = '', tick = 0;
 
 function render() {
   const v = view(), screens = { home, players, look: lookScreen, film, final: finalScreen, studio };
-  if (v !== 'film' && cam.cameraOpen() && !cam.recording()) cam.closeCamera();
+  if (v !== 'film') { stopCount(); if (cam.cameraOpen() && !cam.recording()) { cam.closeCamera(); stayAwake(false); } }
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
   app.className = v === 'studio' ? 'wide' : '';
@@ -330,16 +332,48 @@ async function importFiles(files) {
   for (const f of files) { try { await addClip(f, 0); } catch (e) { ui.msg = String(e.message || e); } }
   ui.busy = ''; redraw();
 }
-async function toggleRecord() {
-  const btn = document.getElementById('rec'), badge = document.getElementById('badge');
-  // the screen can be redrawn while recording, so the timer looks the badge up each time
+/* The start timer: tap record, get ready, and the clip starts by itself. */
+const DELAYS = [[0, 'Off'], [5, '5 sec'], [15, '15 sec'], [30, '30 sec'], [60, '1 min']];
+let countEnd = 0, countTick = 0, lastBeep = 0, audio = null, awake = null;
+const counting = () => countEnd > 0;
+const countLeft = () => Math.max(0, Math.ceil((countEnd - performance.now()) / 1000));
+function beep(high) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = high ? 1320 : 880; g.gain.value = 0.25;
+    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + (high ? 0.45 : 0.12));
+  } catch (e) { /* no sound on this device */ }
+}
+function stopCount() { clearInterval(countTick); countEnd = 0; }
+async function stayAwake(on) {
+  try {
+    if (on && !awake && navigator.wakeLock) { awake = await navigator.wakeLock.request('screen'); awake.addEventListener('release', () => { awake = null; }); }
+    if (!on && awake) { await awake.release(); awake = null; }
+  } catch (e) { /* not supported */ }
+}
+function beginRecording() {
   const show = () => { const b = document.getElementById('badge'); if (b) b.querySelector('span').textContent = 'REC ' + time(cam.elapsed()); };
+  try { cam.startRecording(); } catch (e) { ui.msg = 'Recording could not start: ' + (e.message || e); return redraw(); }
+  clearInterval(tick); tick = setInterval(show, 250);
+  redraw();
+}
+async function toggleRecord() {
+  const r = round();
+  if (counting()) { stopCount(); return redraw(); } // a second tap during the countdown calls it off
   if (!cam.recording()) {
-    try { cam.startRecording(); } catch (e) { ui.msg = 'Recording could not start: ' + (e.message || e); return redraw(); }
-    btn.setAttribute('aria-pressed', 'true'); btn.setAttribute('aria-label', 'Stop recording');
-    badge.hidden = false; badge.classList.add('on');
-    clearInterval(tick); tick = setInterval(show, 250); show();
-    return;
+    const wait = r.delay || 0;
+    if (!wait) return beginRecording();
+    if (audio && audio.state === 'suspended') audio.resume();
+    beep(false); // also unlocks sound on iPhone, which needs a tap first
+    countEnd = performance.now() + wait * 1000; lastBeep = wait;
+    countTick = setInterval(() => {
+      const left = countLeft(), el = document.getElementById('count');
+      if (el) el.textContent = left;
+      if (left <= 3 && left > 0 && left < lastBeep) { lastBeep = left; beep(false); }
+      if (left <= 0) { stopCount(); beep(true); beginRecording(); }
+    }, 100);
+    return redraw();
   }
   clearInterval(tick);
   const got1 = await cam.stopRecording();
@@ -402,22 +436,22 @@ const ACT = {
   start() {
     const r = S.draft;
     if (r.teams && r.teamDefs.some((t, i) => !r.players.some((p) => p.team === i))) { ui.msg = 'Every team needs at least one player. Go back a step to fix the teams.'; return redraw(); }
-    named(r); r.started = true; r.created = Date.now(); r.look = { ...r.look, tracer: r.look.tracer }; S.rounds.push(r); S.current = r.id;
+    named(r); r.delay = S.lastDelay || 0; r.started = true; r.created = Date.now(); r.look = { ...r.look, tracer: r.look.tracer }; S.rounds.push(r); S.current = r.id;
     S.lastLook = { ...r.look, tracer: false }; // the tracer is off for every new round
     S.draft = null; ui.msg = ''; save(); keepStorage(); go('film');
   },
   tee() { round().stage = 'play'; change(); },
   async camera() {
     const r = round();
-    try { await cam.openCamera(liveVideo, lookOf(r).shape); ui.msg = ''; }
+    try { await cam.openCamera(liveVideo, lookOf(r).shape); ui.msg = ''; stayAwake(true); }
     catch (e) { ui.msg = e && e.name === 'NotAllowedError' ? 'Camera access was turned down. Allow the camera for this site in your browser settings, or add clips from this phone.' : 'The camera could not start: ' + (e.message || e); }
     redraw();
   },
   rec() { toggleRecord(); },
-  'hole-done'() { const r = round(); if (cam.recording()) return; commitHole(r, r.hole); r.stage = 'recap'; save(); render(); paint(true); },
+  'hole-done'() { const r = round(); if (cam.recording()) return; stopCount(); commitHole(r, r.hole); r.stage = 'recap'; save(); render(); paint(true); },
   replay() { paint(true); },
   next() { const r = round(); r.hole++; r.stage = 'play'; save(); render(); },
-  finish() { const r = round(); if (cam.recording()) return; r.done = true; save(); cam.closeCamera(); go('final'); },
+  finish() { const r = round(); if (cam.recording()) return; stopCount(); stayAwake(false); r.done = true; save(); cam.closeCamera(); go('final'); },
   resume() { const r = round(); r.done = false; save(); go('film'); },
   async 'del-clip'(d) {
     if (ui.confirm !== d.id) { ui.confirm = d.id; return redraw(); }
@@ -450,6 +484,7 @@ app.addEventListener('click', (ev) => {
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
   if (d.who) { r.who = d.who; return change(); }
+  if (d.delay) { r.delay = +d.delay; S.lastDelay = r.delay; return change(); }
   if (d.clipwho) { const it = timeline(r, lookOf(r))[ui.sel]; if (it && r.clips[it.i]) r.clips[it.i].who = d.clipwho; return change(); }
   if (d.par) { r.pars[r.hole] = +d.par; return change(); }
   if (d.score) { setScore(r, +d.h, d.score, +d.d); return change(); }
@@ -482,6 +517,8 @@ app.addEventListener('change', async (ev) => {
 });
 window.addEventListener('hashchange', () => { ui.msg = ''; ui.confirm = ''; render(); });
 window.addEventListener('resize', () => { const el = document.getElementById('turn'), r = round(); if (el && r) el.hidden = !turned(lookOf(r)); });
+// the screen lock is dropped when the app goes to the background, so take it again on return
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cam.cameraOpen()) stayAwake(true); });
 window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });
 
 loadFonts().then(() => paint());
