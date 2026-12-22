@@ -200,3 +200,26 @@ test('intro clips and extras have no shot number and sit in the right place', ()
   assert.deepEqual(T.map((x) => (x.k === 'clip' ? x.id + (x.x ? '' : x.shot) : x.k)), ['intro', 'i', 'a1', 'x', 'b2', 'recap', 'z']);
   assert.equal(E.nextShot(r, 0, 'p1'), 3);
 });
+
+test('the opening card can ride on the intro clip, and the final scorecard on a closing video', () => {
+  const r = round('stroke', false, [[4, 5, 4, 6]]);
+  r.holes = 1; r.hole = 0; r.stage = 'recap'; r.done = true;
+  r.clips = [{ id: 'i', h: -1, x: true, a: 0, b: 8 }, { id: 'a', h: 0, who: 'p1', a: 0, b: 2 }, { id: 'e', h: 1, x: true, end: true, a: 0, b: 3 }];
+  const keys = (look) => E.timeline(r, look).map((x) => (x.k === 'clip' ? x.id + (x.card ? ':' + x.card : '') : x.k));
+  assert.deepEqual(keys(E.DEFAULT_LOOK), ['intro', 'i', 'a', 'recap', 'final']);
+  assert.deepEqual(keys({ ...E.DEFAULT_LOOK, introBg: 'clip', finalBg: 'clip' }), ['i:intro', 'a', 'recap', 'e:final']);
+  // a short closing video is held long enough to read the scorecard
+  assert.equal(E.timeline(r, { ...E.DEFAULT_LOOK, finalBg: 'clip' }).pop().len, E.FINAL_SECONDS);
+  // with nothing filmed, both fall back to the plain versions
+  r.clips = [r.clips[1]];
+  assert.deepEqual(keys({ ...E.DEFAULT_LOOK, introBg: 'clip', finalBg: 'clip' }), ['intro', 'a', 'recap', 'final']);
+});
+
+test('the closing scorecard lists every hole and marks the winner', () => {
+  const r = round('stroke', false, [[3, 5, 4, 6], [4, 4, 4, 4]]);
+  r.holes = 9; r.done = true;
+  const m = E.finalCardModel(r);
+  assert.equal(m.cols.length, 9); assert.equal(m.head, 'SOLOMON WINS');
+  assert.deepEqual(m.rows.map((x) => x.win), [true, false, false, false]);
+  assert.deepEqual(m.rows[0].cells.slice(0, 3).map((c) => c && c.v), [3, 4, null]);
+});

@@ -7,7 +7,7 @@ Everything happens on the device. Clips are stored in the browser, the video is 
 ## How it works
 
 1. **Create a video.** Pick one of nine formats (stroke play, match play, best ball, scramble, shamble, alternate shot, skins, Stableford, modified Stableford) or design a Custom one with its own scoring, 9 or 18 holes, solo or teams, and up to 12 players with optional photos.
-2. **Design the video.** Four scoreboard styles, 20 board colors, 20 accent colors, four typefaces, icons, a label, and switches for par, yardage, shot counter, photos and the end of hole card. Looks can be saved as templates.
+2. **Video Layout.** Four scoreboard styles, 20 board colors, 20 accent colors, four typefaces, icons, a label, and switches for par, yardage, shot counter, photos and the end of hole card. Looks can be saved as templates.
 3. **Film.** Record with the in-app camera or upload videos already on the phone. Pick who is hitting so shots are counted per player, film an intro or extras with no scoreboard, use a start timer when filming alone. Set par and yardage, enter scores, finish the hole.
 4. **Studio.** Review the timeline, trim clips, fix scores, add background music and set its level part by part, then build the video and save it.
 
