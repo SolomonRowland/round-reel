@@ -9,15 +9,15 @@ const MODIFIED = { albatross: 8, eagle: 5, birdie: 2, par: 0, bogey: -1, double:
  *   count: how a team gets its number on a hole: 'best' ball, 'total' of every ball, or one 'team' ball
  */
 export const FORMATS = [
-  { id: 'stroke', name: 'Stroke Play', note: 'Each side with its score to par, ranked from first to last.', score: 'par', count: 'best' },
-  { id: 'match', name: 'Match Play', note: 'Who is up and by how many holes, for example 2 UP.', score: 'holes', count: 'best' },
-  { id: 'bestball', name: 'Best Ball', note: 'Each team with its best score on every hole, as a total to par.', score: 'par', count: 'best' },
-  { id: 'scramble', name: 'Scramble', note: 'One score per team on each hole, as a total to par.', score: 'par', count: 'team' },
-  { id: 'shamble', name: 'Shamble', note: 'Team total to par, counting the best ball after the shared drive.', score: 'par', count: 'best' },
+  { id: 'stroke', name: 'Stroke Play', note: 'Every stroke counts. Each side with its score to par, ranked from first to last. A team adds up all of its players.', score: 'par', count: 'total' },
+  { id: 'match', name: 'Match Play', note: 'Win a hole with the lower score. Shows who is up and by how many holes, for example 2 UP. A team uses its best ball.', score: 'holes', count: 'best' },
+  { id: 'bestball', name: 'Best Ball', note: 'Everyone plays their own ball. The lowest score on the team counts on each hole.', score: 'par', count: 'best' },
+  { id: 'scramble', name: 'Scramble', note: 'Everyone hits, the team picks the best shot, and all play from there. One score per team on each hole.', score: 'par', count: 'team' },
+  { id: 'shamble', name: 'Shamble', note: 'Everyone tees off and the team picks the best drive. From there each plays their own ball, and the lowest score on the team counts.', score: 'par', count: 'best' },
   { id: 'altshot', name: 'Alternate Shot', note: 'Partners take turns hitting one ball. One score per team, as a total to par.', score: 'par', count: 'team' },
-  { id: 'skins', name: 'Skins', note: 'Skins won per side, and how many are riding on this hole.', score: 'skins', count: 'best', carry: true },
-  { id: 'stableford', name: 'Stableford', note: 'Points per side. Par is 2, birdie 3, eagle 4, bogey 1.', score: 'points', count: 'best', points: STABLEFORD },
-  { id: 'modified', name: 'Modified Stableford', note: 'Points that reward attacking. Birdie 2, eagle 5, par 0, bogey \u22121, double bogey or worse \u22123.', score: 'points', count: 'best', points: MODIFIED },
+  { id: 'skins', name: 'Skins', note: 'The lowest score wins the hole outright and takes the skin. A tied hole carries its skin to the next. A team uses its best ball.', score: 'skins', count: 'best', carry: true },
+  { id: 'stableford', name: 'Stableford', note: 'Points on each hole. Albatross 5, eagle 4, birdie 3, par 2, bogey 1, double bogey or worse 0. Most points wins. A team uses its best ball.', score: 'points', count: 'best', points: STABLEFORD },
+  { id: 'modified', name: 'Modified Stableford', note: 'Points that reward attacking. Albatross 8, eagle 5, birdie 2, par 0, bogey \u22121, double bogey or worse \u22123. A team uses its best ball.', score: 'points', count: 'best', points: MODIFIED },
   { id: 'custom', name: 'Custom', note: 'Design your own game.', score: 'par', count: 'best' },
 ];
 
@@ -178,8 +178,25 @@ export function leaderTest(r, S) {
   return (s) => split && rankKey(r, s) === best;
 }
 
+/**
+ * How a two side match ended. A match is over once a side is up by more holes than are left, which is
+ * written like "3 & 2": three up with two to play. A match that goes the distance is won "1 UP".
+ */
+export function matchResult(r) {
+  const S = sides(r); if (rules(r).score !== 'holes' || S.length !== 2) return null;
+  let up = 0, n = 0;
+  for (let h = 0; h < r.holes; h++) {
+    if (!r.scores[h]) continue;
+    const a = sideHole(r, S[0], h), b = sideHole(r, S[1], h); up += a < b ? 1 : a > b ? -1 : 0; n++;
+    const left = r.holes - (h + 1);
+    if (Math.abs(up) > left) return { winner: S[up > 0 ? 0 : 1], text: left ? Math.abs(up) + ' & ' + left : Math.abs(up) + ' UP' };
+  }
+  return null; // level, or stopped before it was decided
+}
+
 export function leadLine(r, S, final) {
-  const R = ranked(r, S);
+  const R = ranked(r, S), m = final ? matchResult(r) : null;
+  if (m) return m.winner.name + ' wins ' + m.text;
   if (R.length < 2 || rankKey(r, R[0]) === rankKey(r, R[1])) return final ? 'It ends in a tie' : rules(r).score === 'holes' ? 'All square' : 'All tied up';
   return R[0].name + (final ? ' wins' : ' leads');
 }

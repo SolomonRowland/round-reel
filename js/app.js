@@ -3,7 +3,7 @@
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, fullModel, introModel, finalModel, finalCardModel, timeline, commitHole, setScore, scoreWord, fmtPar,
-  nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS,
+  nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
@@ -11,7 +11,7 @@ import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 30; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 31; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -319,10 +319,14 @@ function lookScreen() {
 }
 
 function scoreEntry(r, h) {
+  // In a team game with a score per player, show which ball counts and what the team makes on the hole.
+  const R = rules(r), teamGame = r.teams && !teamEntry(r), S = teamGame ? sides(r) : [];
+  const counts = (id, v) => { const s = S.find((x) => x.members.some((p) => p.id === id)); return s && s.members.length > 1 && R.count !== 'total' && v === sideHole(r, s, h); };
+  const sum = teamGame ? `<p class="muted">${R.count === 'total' ? 'Every score on the team is added together.' : 'The lowest score on each team is the one that counts.'} This hole: ${S.map((s) => `<b>${esc(s.name)} ${sideHole(r, s, h)}</b> (${fmtPar(sideHole(r, s, h) - sidePar(r, s, h))})`).join(', ')}.</p>` : '';
   return `<div class="card">${units(r).map((u) => { const v = got(r, h, u.id); return `<div class="prow"><span class="dot" style="background:${u.color}"></span>
-    <div class="grow"><b>${esc(u.name)}</b><br><span class="muted">${scoreWord(v - parOf(r, h))}</span></div>
+    <div class="grow"><b>${esc(u.name)}</b><br><span class="muted">${scoreWord(v - parOf(r, h))}${counts(u.id, v) ? ' · <b class="now">Counts</b>' : ''}</span></div>
     <button class="stepper" data-score="${esc(u.id)}" data-d="-1" data-h="${h}" aria-label="One less for ${esc(u.name)}">−</button><span class="num">${v}</span>
-    <button class="stepper" data-score="${esc(u.id)}" data-d="1" data-h="${h}" aria-label="One more for ${esc(u.name)}">+</button></div>`; }).join('')}</div>`;
+    <button class="stepper" data-score="${esc(u.id)}" data-d="1" data-h="${h}" aria-label="One more for ${esc(u.name)}">+</button></div>`; }).join('')}</div>${sum}`;
 }
 
 function film() {

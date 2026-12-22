@@ -223,3 +223,33 @@ test('the closing scorecard lists every hole and marks the winner', () => {
   assert.deepEqual(m.rows.map((x) => x.win), [true, false, false, false]);
   assert.deepEqual(m.rows[0].cells.slice(0, 3).map((c) => c && c.v), [3, 4, null]);
 });
+
+test('team stroke play adds up every ball on the team', () => {
+  const r = round('stroke', true, [[4, 5, 4, 4], [3, 4, 5, 4]]);
+  const { S } = E.calc(r, 2);
+  assert.deepEqual(S.map((s) => s.strokes), [16, 17]);
+  assert.deepEqual(show(r, 2), ['E', '+1']);
+});
+
+test('a shamble counts the best ball on the team', () => {
+  const r = round('shamble', true, [[5, 3, 4, 6]]);
+  assert.deepEqual(show(r, 1), ['\u22121', 'E']);
+  assert.equal(E.teamEntry(r), false);
+});
+
+test('team stableford, skins and match play all use the best ball', () => {
+  assert.deepEqual(show(round('stableford', true, [[6, 3, 4, 5]]), 1), ['3 PTS', '2 PTS']);
+  assert.deepEqual(show(round('modified', true, [[6, 3, 5, 7]]), 1), ['2 PTS', '-1 PTS']);
+  assert.deepEqual(show(round('skins', true, [[4, 6, 4, 5], [6, 3, 4, 4]]), 2), ['2', '0']);
+  assert.deepEqual(show(round('match', true, [[6, 3, 4, 4]]), 1), ['1 UP', '']);
+});
+
+test('a match ends once a side is up by more than the holes left', () => {
+  const r = round('match', true, [[3, 4, 4, 4], [3, 4, 4, 4], [4, 4, 4, 4]]); r.holes = 3;
+  assert.deepEqual(E.matchResult(r).text, '2 & 1');
+  assert.equal(E.leadLine(r, E.calc(r, 3).S, true), 'Team Blue wins 2 & 1');
+  const full = round('match', true, [[3, 4, 4, 4], [4, 4, 3, 4], [3, 4, 4, 4]]); full.holes = 3;
+  assert.equal(E.matchResult(full).text, '1 UP');
+  const early = round('match', true, [[3, 4, 4, 4]]);
+  assert.equal(E.matchResult(early), null);
+});
