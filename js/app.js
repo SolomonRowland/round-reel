@@ -216,23 +216,45 @@ function film() {
   const k = lookOf(r), h = r.hole, n = r.clips.filter((c) => c.h === h).length, lastHole = h === r.holes - 1;
   const camOn = cam.cameraOpen();
   const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'Opening' : 'Hole ' + (h + 1) + ' of ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
-  const fr = `<div class="sticky">${frame(k, `<video id="live" playsinline muted autoplay></video>${camOn || r.stage !== 'play' ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Add clips from your phone instead.'}</div>`}${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
-  if (r.stage === 'intro') {
-    return `${top}${fr}<p class="muted">This opening card starts your video. The scoreboard is added to your clips when you export, so the footage itself stays clean.</p>
-    <button class="btn primary big" data-act="tee">Start hole 1</button>`;
-  }
-  if (r.stage === 'recap') {
-    return `${top}${fr}<p class="muted">This card plays for a few seconds after the hole. Scores can still be fixed in the studio.</p>
-    <button class="btn" data-act="replay">Replay the card</button>
-    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish the round' : 'Go to hole ' + (h + 2)}</button>`;
-  }
-  return `${top}${fr}${message()}${camOn ? `<p class="warn" id="turn" ${turned(k) ? '' : 'hidden'}>${k.shape === 'tall' ? 'Turn your phone upright for the best picture. This video is tall.' : 'Turn your phone sideways for the best picture. This video is wide.'}</p>` : ''}
-  <div class="row between"><div class="col" style="gap:2px"><b>${n} ${n === 1 ? 'clip' : 'clips'} on this hole</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
+  const fr = `<div class="sticky">${frame(k, `<video id="live" playsinline muted autoplay></video>${camOn || (r.stage !== 'play' && !ui.side) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Add clips from your phone instead.'}</div>`}${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
+  // The camera controls, shared by golf shots, the filmed intro and extras.
+  const turn = camOn ? `<p class="warn" id="turn" ${turned(k) ? '' : 'hidden'}>${k.shape === 'tall' ? 'Turn your phone upright for the best picture. This video is tall.' : 'Turn your phone sideways for the best picture. This video is wide.'}</p>` : '';
+  const recorder = (label) => `${message()}${turn}
+  <div class="row between"><div class="col" style="gap:2px"><b>${label}</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
     ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
   ${camOn ? `<div class="col"><h2>Start Timer</h2><div class="seg">${DELAYS.map(([n, t]) => `<button data-delay="${n}" aria-pressed="${(r.delay || 0) === n}">${t}</button>`).join('')}</div>
-    <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. It beeps for the last 3 seconds and when it starts.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}
-  ${r.players.length > 1 ? `<div class="col"><h2>Who Is Hitting</h2>${whoPicker(r, who(r), 'who', h)}<p class="muted">The next clip is <b>shot ${nextShot(r, h, who(r))} for ${esc(whoName(r, who(r)))}</b> on this hole. Each player's shots are counted separately, in any order.</p></div>` : ''}
-  <label class="btn">Add clips from this phone<input type="file" accept="video/*" multiple data-import></label>
+    <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. It beeps for the last 3 seconds and when it starts.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}`;
+  const addFiles = '<label class="btn">Add clips from this phone<input type="file" accept="video/*" multiple data-import></label>';
+  const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  if (r.stage === 'intro') {
+    const ni = r.clips.filter((c) => c.h < 0).length;
+    if (!ui.side) return `${top}${fr}<p class="muted">This opening card starts your video. You can film an intro to play right after it, as one clip or several, or go straight to the first tee.</p>
+    <button class="btn primary big" data-act="side">${svg(CAMERA)} ${ni ? 'Film More Intro' : 'Film An Intro'}</button>
+    <button class="btn big" data-act="tee">${ni ? 'Start Hole 1' : 'Skip To Hole 1'}</button>
+    ${ni ? `<p class="muted">${count(ni, 'intro clip', 'intro clips')} filmed.</p>` : ''}`;
+    return `${top}${fr}${recorder(count(ni, 'intro clip', 'intro clips'))}
+    <p class="muted">Intro clips play after the opening card, with no scoreboard on them. Film as many as you like.</p>
+    ${addFiles}
+    <button class="btn primary big" data-act="tee">Start Hole 1</button>`;
+  }
+  if (r.stage === 'recap') {
+    const na = r.clips.filter((c) => c.h === h && c.after).length;
+    if (!ui.side) return `${top}${fr}<p class="muted">This card plays for a few seconds after the hole. Scores can still be fixed in the studio.</p>
+    <button class="btn" data-act="replay">Replay the card</button>
+    <button class="btn" data-act="side">${svg(CAMERA)} Film An Extra${na ? ' (' + na + ' filmed)' : ''}</button>
+    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish the round' : 'Go to hole ' + (h + 2)}</button>`;
+    return `${top}${fr}${recorder(count(na, 'extra', 'extras') + ' after this hole')}
+    <p class="muted">Extras are for anything that is not a golf shot. They play after this hole's scorecard, with no scoreboard on them.</p>
+    ${addFiles}
+    <button class="btn" data-act="side">Back To The Scorecard</button>
+    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish the round' : 'Go to hole ' + (h + 2)}</button>`;
+  }
+  const one = r.players.length === 1, nx = r.clips.filter((c) => c.h === h && c.x).length;
+  return `${top}${fr}${recorder(count(n, 'clip', 'clips') + ' on this hole')}
+  <div class="col"><h2>${one ? 'What You Are Filming' : 'Who Is Hitting'}</h2>${whoPicker(r, r.extra ? 'extra' : who(r), 'who', h, true)}
+    <p class="muted">${r.extra ? 'Extra is on. The next clip is plain video with no scoreboard, and it does not count as a shot. Pick ' + (one ? 'Golf Shot' : 'a player') + ' to go back to counting.'
+    : 'The next clip is <b>shot ' + nextShot(r, h, who(r)) + ' for ' + esc(whoName(r, who(r))) + '</b> on this hole.' + (one ? '' : ' Each player\'s shots are counted separately, in any order.')}</p></div>
+  ${addFiles}
   <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
     <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div></div>
   <div class="col"><h2>Scores for hole ${h + 1}</h2>${scoreEntry(r, h)}</div>
@@ -243,7 +265,8 @@ function film() {
 const who = (r) => (r.players.some((p) => p.id === r.who) ? r.who : r.players[0].id);
 const whoName = (r, id) => { const p = r.players.find((x) => x.id === id); return p ? p.name : ''; };
 /** `hole` adds each player's shot count on that hole under their name. */
-const whoPicker = (r, cur, attr, hole) => `<div class="opts">${r.players.map((p) => { const n = hole == null ? 0 : nextShot(r, hole, p.id) - 1; return `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(p.name)}${hole == null ? '' : `<br><span class="tally">${n} ${n === 1 ? 'shot' : 'shots'} filmed</span>`}</button>`; }).join('')}</div>`;
+const whoPicker = (r, cur, attr, hole) => { const nx = hole == null ? 0 : r.clips.filter((c) => c.h === hole && c.x && !c.after).length; return `<div class="opts">${r.players.map((p) => { const n = hole == null ? 0 : nextShot(r, hole, p.id) - 1; return `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(r.players.length === 1 && hole != null ? 'Golf Shot' : p.name)}${hole == null ? '' : `<br><span class="tally">${n} ${n === 1 ? 'shot' : 'shots'} filmed</span>`}</button>`; }).join('')}
+  <button class="chip" data-${attr}="extra" aria-pressed="${cur === 'extra'}">Extra${hole == null ? '' : `<br><span class="tally">${nx ? nx + ' filmed, ' : ''}no scoreboard</span>`}</button></div>`; };
 /** True on a phone held the wrong way for the chosen video shape. */
 const turned = (k) => matchMedia('(pointer: coarse)').matches && (k.shape === 'tall') === (innerWidth > innerHeight);
 const camLine = () => { const i = cam.info(); return i.w ? `Camera is on at ${i.w} × ${i.h}` : 'Camera is on'; };
@@ -271,12 +294,12 @@ function studio() {
   return `<div class="bar"><button class="btn icon" data-go="${r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
   <h1>Review and export</h1>${message()}
   <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}
-    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? (x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
+    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? (x.x ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
   <div class="insp col">
     ${clip ? `<div class="card pad col"><h2>Trim this clip</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
-      ${r.players.length > 1 ? `<span>Who hit this shot</span>${whoPicker(r, clip.who, 'clipwho')}` : ''}
+      ${clip ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${ui.confirm === clip.id ? 'Tap again to delete this clip' : 'Delete this clip'}</button></div>` : ''}
     ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${it.h + 1}</h2>${scoreEntry(r, it.h)}<p class="muted">Changing a score updates every scoreboard after it.</p></div>` : ''}
     <div class="card pad col"><h2>Export</h2>
@@ -324,7 +347,8 @@ function paint(animate) {
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, 2, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, 2), k, ph, 1, null); } }
     else { scene(); drawBoard(ctx, W, H, boardModel(s, 3, k, 2), k, ph); }
   } else if (v === 'film') {
-    if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
+    if (ui.side || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
+    else if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
     else if (r.stage === 'recap') { if (animate) animateFull(ctx, W, H, r, k, r.hole); else drawFull(ctx, W, H, fullModel(r, r.hole), k, ph, 1, null); }
     else drawBoard(ctx, W, H, boardModel(r, r.hole, k, nextShot(r, r.hole, who(r)), who(r)), k, ph);
   } else if (v === 'final') drawCard(ctx, W, H, finalModel(r), k, ph);
@@ -334,7 +358,7 @@ function paint(animate) {
     else if (it.k === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
     else if (it.k === 'final') drawCard(ctx, W, H, finalModel(r), k, ph);
     else if (it.k === 'recap') { const pic = bgFor(r, k, it.h); if (pic) drawCover(ctx, pic, W, H); else drawScene(ctx, W, H); drawFull(ctx, W, H, fullModel(r, it.h), k, ph, 1, null); }
-    else drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who), k, ph);
+    else if (!it.x) drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who), k, ph);
   }
 }
 
@@ -359,6 +383,7 @@ function render() {
   paint();
   if (ui.exp && ui.exp.running) progress(ui.exp.p, ui.exp.label);
   window.scrollTo(0, ui.keepScroll ? y : 0); ui.keepScroll = false;
+  flash();
 }
 const redraw = () => { ui.keepScroll = true; render(); };
 const change = () => { save(); redraw(); };
@@ -388,7 +413,11 @@ async function addClip(blob, seconds) {
   const m = await measure(blob);
   const dur = Math.round((m.dur > 0 ? m.dur : seconds || 0) * 100) / 100;
   if (!dur) { await deleteClip(id); throw new Error('That file could not be read as a video.'); }
-  r.clips.push({ id, who: who(r), h: r.hole, a: 0, b: dur, dur, w: m.w, vh: m.h, fps: m.fps });
+  const clip = { id, who: who(r), h: r.hole, a: 0, b: dur, dur, w: m.w, vh: m.h, fps: m.fps };
+  if (r.stage === 'intro') { clip.h = -1; clip.x = true; } // a filmed intro
+  else if (r.stage === 'recap') { clip.x = true; clip.after = true; } // an extra after the hole's scorecard
+  else if (r.extra) clip.x = true;
+  r.clips.push(clip);
   if (!m.ok) ui.msg = 'A clip was saved, but this browser may not be able to put it in the video: ' + (m.error || 'unknown format') + '.';
   save();
 }
@@ -510,7 +539,8 @@ const ACT = {
     S.lastLook = { ...r.look, tracer: false }; // the tracer is off for every new round
     S.draft = null; ui.msg = ''; save(); keepStorage(); go('film');
   },
-  tee() { round().stage = 'play'; change(); },
+  side() { ui.side = !ui.side; if (!ui.side) stopCount(); redraw(); },
+  tee() { if (cam.recording()) return; stopCount(); ui.side = false; round().stage = 'play'; change(); },
   async camera() {
     const r = round();
     try { await cam.openCamera(liveVideo, lookOf(r).shape); ui.msg = ''; stayAwake(true); }
@@ -520,8 +550,8 @@ const ACT = {
   rec() { toggleRecord(); },
   'hole-done'() { const r = round(); if (cam.recording()) return; stopCount(); commitHole(r, r.hole); r.stage = 'recap'; save(); render(); paint(true); },
   replay() { paint(true); },
-  next() { const r = round(); r.hole++; r.stage = 'play'; save(); render(); },
-  finish() { const r = round(); if (cam.recording()) return; stopCount(); stayAwake(false); r.done = true; save(); cam.closeCamera(); go('final'); },
+  next() { const r = round(); if (cam.recording()) return; stopCount(); ui.side = false; r.hole++; r.stage = 'play'; save(); render(); },
+  finish() { const r = round(); if (cam.recording()) return; stopCount(); ui.side = false; stayAwake(false); r.done = true; save(); cam.closeCamera(); go('final'); },
   resume() { const r = round(); r.done = false; save(); go('film'); },
   async 'del-clip'(d) {
     if (ui.confirm !== d.id) { ui.confirm = d.id; return redraw(); }
@@ -532,8 +562,20 @@ const ACT = {
 };
 const lastLook = () => ({ ...DEFAULT_LOOK, ...(S.lastLook || {}), tracer: false });
 
+// A tap redraws the screen, which would wipe the pressed look before it is seen. The button that
+// was tapped is found again after the redraw and lit for a moment.
+let tapped = '';
+const tapKey = (el) => el.tagName + JSON.stringify(el.dataset);
+function flash() {
+  if (!tapped) return;
+  const el = [...app.querySelectorAll('button')].find((b) => tapKey(b) === tapped);
+  tapped = '';
+  if (el) { el.classList.add('lit'); setTimeout(() => el.classList.remove('lit'), 320); }
+}
+document.addEventListener('touchstart', () => {}, { passive: true }); // lets :active work on iPhone
 app.addEventListener('click', (ev) => {
   const el = ev.target.closest('button,a,[data-go]'); if (!el || el.disabled) return;
+  if (el.tagName === 'BUTTON') { tapped = tapKey(el); el.classList.add('lit'); setTimeout(flash, 0); }
   const d = el.dataset, r = subject(), k = r && r.look;
   if (d.act !== 'del-round' && d.act !== 'del-clip') ui.confirm = '';
   if (d.go) return go(d.go);
@@ -556,9 +598,9 @@ app.addEventListener('click', (ev) => {
   }
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
-  if (d.who) { r.who = d.who; return change(); }
+  if (d.who) { r.extra = d.who === 'extra'; if (!r.extra) r.who = d.who; return change(); }
   if (d.delay) { r.delay = +d.delay; S.lastDelay = r.delay; return change(); }
-  if (d.clipwho) { const it = timeline(r, lookOf(r))[ui.sel]; if (it && r.clips[it.i]) r.clips[it.i].who = d.clipwho; return change(); }
+  if (d.clipwho) { const it = timeline(r, lookOf(r))[ui.sel]; const c = it && r.clips[it.i]; if (c) { c.x = d.clipwho === 'extra'; if (!c.x) { c.who = d.clipwho; delete c.after; if (c.h < 0) c.h = 0; } } return change(); }
   if (d.par) { r.pars[r.hole] = +d.par; return change(); }
   if (d.score) { setScore(r, +d.h, d.score, +d.d); return change(); }
   if (d.sel) { ui.sel = +d.sel; return redraw(); }
@@ -598,7 +640,7 @@ app.addEventListener('pointerup', () => { dragAt = null; });
 app.addEventListener('pointercancel', () => { dragAt = null; });
 // The app does not zoom. Safari ignores the viewport setting for pinch, so the gesture is stopped here too.
 ['gesturestart', 'gesturechange'].forEach((n) => document.addEventListener(n, (ev) => ev.preventDefault(), { passive: false }));
-window.addEventListener('hashchange', () => { ui.msg = ''; ui.confirm = ''; render(); });
+window.addEventListener('hashchange', () => { ui.side = false; ui.msg = ''; ui.confirm = ''; render(); });
 window.addEventListener('resize', () => { const el = document.getElementById('turn'), r = round(); if (el && r) el.hidden = !turned(lookOf(r)); });
 // the screen lock is dropped when the app goes to the background, so take it again on return
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cam.cameraOpen()) stayAwake(true); });

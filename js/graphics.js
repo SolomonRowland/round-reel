@@ -89,7 +89,7 @@ export function boardRect(W, H, m, look) {
   const dense = m.rows.length > 5, compact = !look.full;
   const w = (style === 'Minimal' ? (compact ? 23 : 28) : compact ? 26 : 33) * u;
   const rh = (dense ? 3.3 : compact ? 4.8 : style === 'Minimal' ? 5 : 6.2) * u;
-  const h = (m.label ? 2.9 * u : 0) + 3.7 * u + m.rows.length * rh + (m.footer ? 3 * u : 0);
+  const h = (m.label ? 2.9 * u : 0) + 3.7 * u + (m.now ? 3 * u : 0) + m.rows.length * rh + (m.footer ? 3 * u : 0);
   return { x: left ? pad : W - pad - w, y: top ? pad : H - pad - h, w, h, rh, dense, compact };
 }
 
@@ -137,6 +137,16 @@ export function drawBoard(ctx, W, H, m, look, photos) {
     if (minimal) { ctx.fillStyle = t.ac; ctx.fillRect(R.x, y + hh - 0.4 * u, R.w, 0.4 * u); }
   }
   y += hh;
+  if (m.now) { // who is hitting, and which shot
+    const nh = 3 * u;
+    pen(ctx, look, 700, 1.8 * u);
+    if (!minimal && !classic) { ctx.fillStyle = t.sh; ctx.fillRect(R.x, y, R.w, nh); }
+    ctx.fillStyle = minimal ? '#FFFFFF' : classic ? t.fg : lum(t.bg) < 0.6 === lum(t.ac) < 0.6 ? t.fg : t.ac;
+    ctx.textAlign = classic ? 'center' : 'left';
+    ctx.fillText(clipText(ctx, spaced(m.now), R.w - 2.8 * u), classic ? R.x + R.w / 2 : R.x + (minimal ? 0 : 1.4 * u), y + nh / 2 + 0.05 * u);
+    if (classic) { ctx.fillStyle = t.ln; ctx.fillRect(R.x, y + nh - Math.max(1, 0.08 * u), R.w, Math.max(1, 0.08 * u)); }
+    y += nh;
+  }
   // rows
   const rh = R.rh, nameSize = (R.dense ? 2.2 : R.compact ? 2.6 : 3) * u, scoreSize = (R.dense ? 2.4 : R.compact ? 3 : 3.6) * u;
   const scW = minimal ? 0 : (R.dense ? 6.2 : R.compact ? 7 : 8.4) * u;
@@ -196,9 +206,10 @@ function ticker(ctx, m, look, t, u, R, photos) {
   if (iconW) { icon(ctx, look.icon, x, R.y + R.h / 2, 2.5 * u, t.acf); x += iconW; }
   ctx.fillStyle = t.acf; ctx.textAlign = 'left'; ctx.fillText(holeText, x, cy);
   x = R.x + chipW;
-  if (m.meta.length) {
+  const meta = m.now ? [...m.meta, m.now.replace(' \u00b7 ', ' ')] : m.meta;
+  if (meta.length) {
     pen(ctx, look, 600, 1.9 * u);
-    const text = m.meta.join(' \u00b7 '), mw = ctx.measureText(text).width + 2.8 * u;
+    const text = meta.join(' \u00b7 '), mw = ctx.measureText(text).width + 2.8 * u;
     ctx.fillStyle = t.sh; ctx.fillRect(x, R.y, mw, R.h);
     ctx.fillStyle = t.sub; ctx.fillText(text, x + 1.4 * u, cy); x += mw;
   }

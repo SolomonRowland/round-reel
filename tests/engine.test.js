@@ -66,7 +66,8 @@ test('the board for a hole shows standings through the holes before it', () => {
   r.yards[2] = 385;
   const m = E.boardModel(r, 2, E.DEFAULT_LOOK, 3);
   assert.equal(m.hole, 3);
-  assert.deepEqual(m.meta, ['PAR 4', '385 YDS', 'SHOT 3']);
+  assert.deepEqual(m.meta, ['PAR 4', '385 YDS']);
+  assert.equal(m.now, 'SHOT 3');
   assert.deepEqual(m.rows.map((x) => [x.name, x.score, x.lead]), [['TEAM BLUE', '\u22121', true], ['TEAM RED', 'E', false]]);
   assert.equal(m.rows[0].sub, 'SOLOMON \u00b7 JOHN');
   assert.deepEqual(E.boardModel(r, 0, E.DEFAULT_LOOK, 0).rows.map((x) => x.lead), [false, false]);
@@ -75,10 +76,19 @@ test('the board for a hole shows standings through the holes before it', () => {
 test('the full card marks the hole winner and fills cells up to that hole', () => {
   const r = round('bestball', true, [[3, 4, 4, 4], [4, 4, 5, 4], [5, 5, 4, 6]]);
   const m = E.fullModel(r, 1);
-  assert.equal(m.head, 'HOLE 2 IS HALVED');
+  assert.equal(m.head, 'THROUGH 2 HOLES');
+  assert.equal(m.lead, 'TEAM BLUE LEADS BY 1');
+  assert.equal(m.totLabel, 'TO PAR');
   assert.equal(m.cols.length, 9);
   assert.deepEqual(m.rows[0].cells.slice(0, 3), [{ v: 3, d: -1 }, { v: 4, d: 0 }, null]);
-  assert.equal(E.fullModel(r, 2).head, 'TEAM RED TAKES THE HOLE');
+  assert.equal(E.fullModel(r, 2).lead, 'ALL TIED');
+  const mp = round('match', true, [[3, 4, 4, 4], [4, 4, 4, 4]]);
+  assert.equal(E.fullModel(mp, 0).head, 'TEAM BLUE WINS THE HOLE');
+  assert.equal(E.fullModel(mp, 1).head, 'HOLE HALVED');
+  assert.equal(E.fullModel(mp, 1).lead, 'TEAM BLUE 1 UP');
+  const sk = round('skins', false, [[4, 4, 4, 4], [3, 4, 4, 4]]);
+  assert.equal(E.fullModel(sk, 0).head, 'NO WINNER, THE SKIN CARRIES OVER');
+  assert.equal(E.fullModel(sk, 1).head, 'SOLOMON WINS 2 SKINS');
   assert.equal(E.fullModel(round('stroke', false, Array(12).fill([4, 4, 4, 4])), 10).cols[0].n, 10);
 });
 
@@ -118,7 +128,8 @@ test('an empty team is left off the board', () => {
   const r = round('bestball', true, [[4, 4, 4, 4]]);
   r.players.forEach((p) => { p.team = 0; });
   assert.equal(E.sides(r).length, 1);
-  assert.equal(E.fullModel(r, 0).head, 'HOLE 1 COMPLETE');
+  assert.equal(E.fullModel(r, 0).head, 'THROUGH 1 HOLE');
+  assert.equal(E.fullModel(r, 0).lead, '');
 });
 
 test('alternate shot is one score per team', () => {
@@ -147,7 +158,8 @@ test('custom: points with your own table, most points takes the hole', () => {
   r.custom = { name: 'Birdie hunt', score: 'points', count: 'best', points: { albatross: 10, eagle: 6, birdie: 3, par: 1, bogey: 0, double: -1 } };
   const { S } = E.calc(r, 1);
   assert.deepEqual(S.map((s) => s.pts), [3, 1, 0, 1]);
-  assert.equal(E.fullModel(r, 0).head, 'SOLOMON TAKES THE HOLE');
+  assert.equal(E.fullModel(r, 0).head, 'THROUGH 1 HOLE');
+  assert.equal(E.fullModel(r, 0).lead, 'SOLOMON LEADS BY 2 PTS');
   assert.equal(E.display(r, S, S[0]), '3 PTS');
 });
 
@@ -167,7 +179,7 @@ test('shots are counted per player on each hole', () => {
   assert.deepEqual(clips.map((x) => x.who + ':' + x.shot), ['p1:1', 'p2:1', 'p1:2']);
   assert.equal(E.nextShot(r, 0, 'p1'), 3);
   assert.equal(E.nextShot(r, 0, 'p3'), 1);
-  assert.ok(E.boardModel(r, 0, E.DEFAULT_LOOK, 2, 'p1').meta.includes('SOLOMON SHOT 2'));
+  assert.equal(E.boardModel(r, 0, E.DEFAULT_LOOK, 2, 'p1').now, 'SOLOMON \u00b7 SHOT 2');
 });
 
 test('a team ball counts shots per team', () => {
@@ -175,4 +187,16 @@ test('a team ball counts shots per team', () => {
   r.clips = [{ id: 'a', h: 0, who: 'p1', a: 0, b: 2 }, { id: 'b', h: 0, who: 'p2', a: 0, b: 2 }];
   assert.equal(E.nextShot(r, 0, 'p1'), 3);
   assert.equal(E.nextShot(r, 0, 'p3'), 1);
+});
+
+test('intro clips and extras have no shot number and sit in the right place', () => {
+  const r = round('stroke', false, [[4, 4, 4, 4]]);
+  r.hole = 1; r.stage = 'play';
+  r.clips = [
+    { id: 'i', h: -1, x: true, a: 0, b: 2 }, { id: 'a', h: 0, who: 'p1', a: 0, b: 2 }, { id: 'x', h: 0, who: 'p1', x: true, a: 0, b: 2 },
+    { id: 'b', h: 0, who: 'p1', a: 0, b: 2 }, { id: 'z', h: 0, who: 'p1', x: true, after: true, a: 0, b: 2 },
+  ];
+  const T = E.timeline(r, E.DEFAULT_LOOK);
+  assert.deepEqual(T.map((x) => (x.k === 'clip' ? x.id + (x.x ? '' : x.shot) : x.k)), ['intro', 'i', 'a1', 'x', 'b2', 'recap', 'z']);
+  assert.equal(E.nextShot(r, 0, 'p1'), 3);
 });
