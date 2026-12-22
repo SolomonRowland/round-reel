@@ -8,11 +8,12 @@ import {
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, fitArc, traceMap, traceProgress, drawTracer, TRACE_COLORS } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
+import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
 import { searchCourses, getCourse, applyCourse } from './courses.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 35; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 36; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -190,7 +191,44 @@ function home() {
   <div class="note col" style="gap:6px"><b>Where your clips are</b><span>Clips are kept on this phone, in this browser's storage for Round Reel. Nothing is uploaded, and they are not in your Photos.</span>
     ${ui.store ? `<span>Round Reel is using <b>${mb(ui.store.usage)}</b>${ui.store.quota ? ' of about ' + mb(ui.store.quota) + ' this browser allows' : ''}.</span>` : ''}
     <span>Build and save your video within a few days of filming, then delete the round to get the space back. Adding this page to your Home Screen keeps the browser from clearing clips you have not opened in a while.</span></div>
+  ${S.account ? `<div class="row between note"><span>Signed in as <b>${esc(S.account.name || S.account.email)}</b></span><button class="btn ghost" data-act="sign-out">Sign Out</button></div>` : ''}
   <p class="muted" style="text-align:center">Version ${VERSION}</p>${tabs('home')}`;
+}
+
+/* ---------- sign in ----------
+ * Shown first when accounts are switched on and nobody has signed in on this phone. Once someone has,
+ * the phone remembers them, so the app still opens on the course with no signal.
+ */
+const needLogin = () => cloudOn() && !S.account;
+function login() {
+  const A = (ui.auth = ui.auth || { mode: 'up', name: '', email: '', pw: '', msg: '' }), up = A.mode === 'up';
+  const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
+  return `<div class="login">
+  <div class="login-logo"><svg viewBox="0 0 512 512" width="112" height="112" role="img" aria-label="Round Reel"><rect width="512" height="512" rx="112" fill="#17694A"/><circle cx="256" cy="256" r="150" fill="none" stroke="#fff" stroke-width="34"/><rect x="226" y="150" width="20" height="200" fill="#fff"/><path d="M246 150l110 46-110 46z" fill="#F2C230"/></svg>
+    <span class="mark big">ROUND<b>REEL</b></span><span class="muted">Film the round. The video builds itself.</span></div>
+  <p class="lead">${up ? 'Create your account to start filming.' : 'Welcome back. Sign in to keep going.'}</p>
+  ${cloudOn() ? '' : '<p class="note">This is a preview of the sign in page. Accounts are not switched on yet, so nothing is sent.</p>'}
+  <p class="warn" role="alert" ${A.msg ? '' : 'hidden'}>${esc(A.msg)}</p>
+  <form class="login-form" data-auth novalidate>
+    ${up ? field('Full Name', `<input type="text" name="name" autocomplete="name" autocapitalize="words" maxlength="60" value="${esc(A.name)}" placeholder="First and last name" required>`) : ''}
+    ${field('Email', `<input type="email" name="email" inputmode="email" autocapitalize="off" autocomplete="username" value="${esc(A.email)}" placeholder="name@example.com" required>`)}
+    ${field('Password', `<span class="passbox"><input type="${A.show ? 'text' : 'password'}" name="password" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="8" value="${esc(A.pw)}" ${up ? 'placeholder="At least 8 characters"' : ''} required><button type="button" class="btn ghost" data-act="auth-peek" aria-pressed="${!!A.show}">${A.show ? 'Hide' : 'Show'}</button></span>`)}
+    <div class="seg" role="group" aria-label="What would you like to do?"><button type="button" data-authmode="up" aria-pressed="${up}">Create Account</button><button type="button" data-authmode="in" aria-pressed="${!up}">Sign In</button></div>
+    <button class="btn primary big" type="submit" ${A.busy ? 'disabled' : ''}>${A.busy ? 'One moment…' : up ? 'Create Account' : 'Sign In'}</button>
+  </form>
+  ${cloudOn() ? '' : '<button class="btn ghost" data-go="home">Back To Round Reel</button>'}</div>`;
+}
+async function submitAuth() {
+  const A = ui.auth, up = A.mode === 'up', name = A.name.trim(), email = A.email.trim();
+  A.msg = up && name.split(/\s+/).filter(Boolean).length < 2 ? 'Enter your full name, first and last.'
+    : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? 'Enter your email address.'
+    : A.pw.length < 8 ? 'Your password needs at least 8 characters.' : '';
+  if (A.msg) return redraw();
+  if (!cloudOn()) { A.msg = 'Accounts are not switched on yet. This page is a preview.'; return redraw(); }
+  A.busy = true; redraw();
+  try { S.account = up ? await signUp(name, email, A.pw) : await signIn(email, A.pw); if (!S.account.name) S.account.name = name; ui.auth = null; save(); return go('home'); }
+  catch (e) { A.msg = explain(e); }
+  A.busy = false; redraw();
 }
 
 /* The three home tabs: rounds you film, layouts you design, and the studio where videos are built. */
@@ -600,13 +638,15 @@ function paintCamera() {
 let clipUrl = '', clipFor = '', tick = 0;
 
 function render() {
-  const v = view(), screens = { home, layouts, studios, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
+  if (needLogin() && view() !== 'login') return go('login');
+  if (S.account && view() === 'login') return go('home');
+  const v = view(), screens = { login, home, layouts, studios, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
   if (v !== 'film') { stopCount(); if (cam.cameraOpen() && !cam.recording()) { cam.closeCamera(); stayAwake(false); } }
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
   const ov = document.getElementById('clipv'); if (ov && clipFor && ov.readyState) ui.vt = { id: clipFor, t: ov.currentTime }; // a redraw keeps the clip where it was
   if (v !== 'studio') ui.draw = null;
-  app.className = v === 'studio' ? 'wide' : screens[v] === lookScreen || ['players', 'film', 'final'].includes(v) ? '' : 'tabbed';
+  app.className = v === 'studio' ? 'wide' : screens[v] === lookScreen || ['players', 'film', 'final', 'login'].includes(v) ? '' : 'tabbed';
   app.innerHTML = html + cropper() + asker() + noter() + building();
   paintCrop();
   if (v === 'film') {
@@ -820,6 +860,8 @@ const ACT = {
   'course-open'() { ui.course = { ...(ui.course || {}), open: true }; redraw(); },
   'course-close'() { ui.course.open = false; redraw(); },
   'course-clear'() { const r = S.draft; if (r.look.label === r.courseLabel) r.look.label = ''; delete r.courseLabel; delete r.course; r.pars = Array(18).fill(4); r.yards = {}; r.si = {}; ui.course = {}; change(); },
+  'auth-peek'() { ui.auth.show = !ui.auth.show; redraw(); },
+  'sign-out'() { ask('Sign out?', 'Your rounds and clips stay on this phone. You will need a signal to sign back in.', async () => { await signOut(); S.account = null; save(); go(cloudOn() ? 'login' : 'home'); }); },
   pcolor(d) { ui.pcolor = ui.pcolor === +d.i ? -1 : +d.i; redraw(); },
   outro() { ui.outro = true; go('film'); },
   async 'outro-done'() { if (cam.recording()) return; stopCount(); ui.outro = false; stayAwake(false); cam.closeCamera(); go('final'); },
@@ -917,6 +959,7 @@ app.addEventListener('click', (ev) => {
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
+  if (d.authmode) { ui.auth.mode = d.authmode; ui.auth.msg = ''; return redraw(); }
   if (d.tee) { const c = ui.course && ui.course.detail; if (c) applyCourse(r, c, d.tee); return change(); }
   if (d.trcolor) { r.look.traceColor = d.trcolor; return change(); }
   if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
@@ -938,6 +981,7 @@ app.addEventListener('input', (ev) => {
   else if (d.hcp != null) { const n = Math.max(0, Math.min(54, Math.round(+el.value || 0))); r.players[+d.hcp].hcp = n; save(); }
   else if ('trdur' in d) { const it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c && c.tr) { c.tr.dur = +el.value; const o = document.getElementById('trdur'); if (o) o.textContent = c.tr.dur.toFixed(1) + ' seconds'; save(); } }
   else if ('si' in d) { const n = parseInt(el.value, 10); r.si = r.si || {}; if (n > 0) r.si[r.hole] = Math.min(18, n); else delete r.si[r.hole]; save(); }
+  else if (el.form && 'auth' in el.form.dataset) { ui.auth[el.name === 'password' ? 'pw' : el.name] = el.value; }
   else if ('courseQ' in d) { ui.course = ui.course || {}; ui.course.q = el.value; }
   else if ('tplName' in d) { r.tplName = el.value; save(); }
   else if ('saveName' in d) { ui.saveName = el.value; }
@@ -981,6 +1025,7 @@ app.addEventListener('change', async (ev) => {
   // throw away the keyboard, so the redraw waits for the next change.
   if (d.playerName != null || d.teamName != null || d.hcp != null) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text],input[type=number]'))) redraw(); }, 0);
 });
+app.addEventListener('submit', (ev) => { if ('auth' in ev.target.dataset) { ev.preventDefault(); submitAuth(); } });
 app.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset && 'courseQ' in ev.target.dataset) { ev.preventDefault(); ev.target.blur(); ACT['course-search'](); } });
 // drag to move the photo in the cropper
 let dragAt = null;
