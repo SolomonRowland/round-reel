@@ -25,7 +25,9 @@ const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n 
 
 export function theme(look) {
   const bg = COLORS[look.theme] || COLORS.Black, dark = lum(bg) < 0.6, ac = COLORS[look.accent] || COLORS.Yellow;
+  const n = parseInt(bg.slice(1), 16), glass = !!look.glass;
   return {
+    glass, panel: glass ? `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},.6)` : bg, cell: glass ? 'rgba(0,0,0,0)' : bg,
     bg, fg: dark ? '#FFFFFF' : '#13231C',
     sub: dark ? 'rgba(255,255,255,.82)' : 'rgba(19,35,28,.78)',
     ln: dark ? 'rgba(255,255,255,.2)' : 'rgba(19,35,28,.16)',
@@ -101,7 +103,7 @@ export function drawBoard(ctx, W, H, m, look, photos) {
   if (minimal) { ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 0.9 * u; ctx.shadowOffsetY = 0.15 * u; }
   else {
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2.2 * u; ctx.shadowOffsetY = 0.5 * u;
-    ctx.fillStyle = t.bg; box(ctx, R.x, R.y, R.w, R.h, (classic ? 0.5 : 0.9) * u); ctx.fill(); ctx.restore();
+    ctx.fillStyle = t.panel; if (t.glass) ctx.shadowColor = 'transparent'; box(ctx, R.x, R.y, R.w, R.h, (classic ? 0.5 : 0.9) * u); ctx.fill(); ctx.restore();
     box(ctx, R.x, R.y, R.w, R.h, (classic ? 0.5 : 0.9) * u); ctx.clip();
   }
   let y = R.y;
@@ -156,7 +158,7 @@ export function drawBoard(ctx, W, H, m, look, photos) {
     const right = R.x + R.w - scW, showSub = look.full && row.sub && !R.dense;
     // score block
     if (!minimal) {
-      ctx.fillStyle = classic ? t.bg : row.lead ? t.ac : t.sh; ctx.fillRect(right, y + (i > 0 || !classic ? Math.max(1, 0.08 * u) : 0), scW, rh);
+      ctx.fillStyle = classic ? t.cell : row.lead ? t.ac : t.sh; ctx.fillRect(right, y + (i > 0 || !classic ? Math.max(1, 0.08 * u) : 0), scW, rh);
       if (classic) { ctx.fillStyle = t.fg; ctx.fillRect(right, y, Math.max(1, 0.08 * u), rh); }
     }
     pen(ctx, look, 700, scoreSize);
@@ -183,7 +185,7 @@ const spaced = (s) => s;
 
 function ticker(ctx, m, look, t, u, R, photos) {
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2.2 * u; ctx.shadowOffsetY = 0.5 * u;
-  ctx.fillStyle = t.bg; box(ctx, R.x, R.y, R.w, R.h, 0.9 * u); ctx.fill(); ctx.restore();
+  ctx.fillStyle = t.panel; if (t.glass) ctx.shadowColor = 'transparent'; box(ctx, R.x, R.y, R.w, R.h, 0.9 * u); ctx.fill(); ctx.restore();
   box(ctx, R.x, R.y, R.w, R.h, 0.9 * u); ctx.clip();
   const cy = R.y + R.h / 2 + 0.05 * u;
   pen(ctx, look, 700, 2.5 * u);
@@ -234,7 +236,7 @@ export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
   ctx.globalAlpha = 0.35 + 0.65 * e;
   const x0 = -PW / 2, y0 = -PH / 2;
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 4 * pu; ctx.shadowOffsetY = pu;
-  ctx.fillStyle = t.bg; box(ctx, x0, y0, PW, PH, 1.2 * pu); ctx.fill(); ctx.restore();
+  ctx.fillStyle = t.panel; if (t.glass) ctx.shadowColor = 'transparent'; box(ctx, x0, y0, PW, PH, 1.2 * pu); ctx.fill(); ctx.restore();
   box(ctx, x0, y0, PW, PH, 1.2 * pu); ctx.clip();
   ctx.textBaseline = 'middle';
   // header
