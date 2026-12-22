@@ -58,6 +58,9 @@ try {
   await page.click('[data-between=photo]'); await page.setInputFiles('[data-bgs]', path.join(out, 'face.png'));
   await page.waitForSelector('.thumb'); await wait(400); await shot('06c-look-between-photo');
   if (process.env.BETWEEN !== 'photo') await page.click('[data-between=replay]');
+  // a chosen template stays lit until another one, or Build From Scratch, is picked
+  { const first = page.locator('[data-tpl]').first(); await first.click(); assert.equal(await first.getAttribute('aria-pressed'), 'true', 'template stays selected');
+    await page.click('[data-tpl=scratch]'); assert.equal(await page.getAttribute('[data-tpl=scratch]', 'aria-pressed'), 'true'); assert.equal(await first.getAttribute('aria-pressed'), 'false'); }
   // music: off by default, turn it on, play a sample, choose a track
   assert.equal(await page.getAttribute('[data-act=music-on]', 'aria-pressed'), 'false', 'music is off by default');
   await page.click('[data-act=music-on]'); await page.click('[data-act=sample][data-id=porch]'); await wait(600);
