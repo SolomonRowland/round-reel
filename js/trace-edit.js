@@ -7,14 +7,15 @@
 // The editor owns its own piece of the page and redraws only what changes, so the clip never reloads
 // while a dot is being dragged.
 
-import { shapeOf, withSync, topFor, airTime, tidy, bez } from './tracer.js';
+import { shapeOf, withSync, topFor, airTime, tidy, pointAt } from './tracer.js';
+import { watchCamera, mover, covers } from './steady.js';
 import { drawTrace, traceMap, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS } from './graphics.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const icon = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
 const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z', BACK1 = 'M6 6h2v12H6zm12 0v12l-8.500-6z', FWD1 = 'M16 6h2v12h-2zM6 6l8.500 6L6 18z';
-const NAMES = { a: 'Ball', m: 'Top', b: 'Lands' };
+const NAMES = { a: 'Ball', m: 'Top', b: 'Lands', n: 'Curve' };
 
 /**
  * Opens the editor inside `root`.
@@ -33,7 +34,7 @@ export function tracerEditor(root, o) {
   const lo = c.a || 0, hi = Math.max(lo + 0.1, (c.b || c.dur || 1) - 0.02);
   const fps = c.fps > 5 && c.fps < 130 ? c.fps : 30, frame = 1 / fps, guess = airTime(c.club), putt = c.club === 'putter';
   if (!s.step) { // first time in
-    if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft }; s.step = 'tune'; s.time = clamp(c.tr.t0, lo, hi); }
+    if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft, k: c.tr.k || 0, ap: c.tr.ap || 0, cam: c.tr.cam || null }; s.camRaw = s.d.cam; s.cam = 'done'; s.step = 'tune'; s.time = clamp(c.tr.t0, lo, hi); }
     else { s.d = { t0: 0, dur: 0, sync: [], yd: 0, ft: putt }; s.step = 'hit'; s.time = lo; }
     s.fold = {}; s.dirty = false; s.touched = false; s.slow = false;
   }
@@ -48,8 +49,13 @@ export function tracerEditor(root, o) {
   </div><div class="trx-panel col" id="trxpanel"></div></div>`;
   const $ = (q) => root.querySelector(q), v = $('#trxv'), cv = $('#trxcv'), ctx = cv.getContext('2d'), scrub = $('#trxscrub'), panel = $('#trxpanel');
   if (o.contain) v.style.objectFit = 'contain';
-  const map = traceMap(c.w, c.vh, W, H, o.contain), to = (q) => map.to(q[0], q[1]);
-  const from = (p, wide) => { const q = map.from(p[0], p[1]), r = wide ? 0.7 : 0.03; return [clamp(q[0], -r, 1 + r), clamp(q[1], -r, 1 + r)]; };
+  const map = traceMap(c.w, c.vh, W, H, o.contain);
+  // A dot is kept as a spot on the course, as it sat in the picture at the hit. When the camera moved, that spot is somewhere
+  // else in the picture being looked at now, so every dot is moved with the scenery on its way to the screen and back.
+  const moved = () => (s.d.cam && s.d.a ? mover(s.d.cam, s.d.t0, cur(), map.asp) : null);
+  const to = (q) => { const mv = moved(), r = mv ? mv.to(q) : q; return map.to(r[0], r[1]); };
+  const from = (p, wide) => { const mv = moved(), f = map.from(p[0], p[1]), q = mv ? mv.from(f) : f, r = wide || mv ? 0.9 : 0.03; return [clamp(q[0], -r, 1 + r), clamp(q[1], -r, 1 + r)]; };
+  const pathOn = (sh, t0 = 0, t1 = 1) => { ctx.beginPath(); for (let i = 0; i <= 48; i++) { const q = to(pointAt(sh, t0 + ((t1 - t0) * i) / 48)); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); } };
 
   /* ---------- the clip: where it is, moving through it, playing ---------- */
   let dead = false, shown = s.time, want = null, sent = null, stopAt = 0, scrubbing = false, px = 1, head = null, headAt = 0;
@@ -102,22 +108,33 @@ export function tracerEditor(root, o) {
       <p>The clip has skipped ahead to about where the ball comes down. Move the slider if it lands sooner or later. Then <b>tap where it lands</b>.</p>
       <p class="muted">If the ball flies out of the picture, tap the spot where it leaves. If you cannot see it land, tap your best guess. Both can be changed afterwards.</p>
       <button class="btn ghost" data-tx="tohit">Back To The Hit</button>`;
+    if (s.step === 'wait') return `${steps(2)}<h2>Checking the camera</h2>
+      <p>The app is watching the clip to see whether the phone moved, so the line can stay on the course.</p>
+      <div class="trx-prog"><i id="trxprog" style="width:${Math.round((s.camPct || 0) * 100)}%"></i></div>
+      <button class="btn ghost" data-tx="skipcam">Skip This</button>`;
     const col = look.traceColor || TRACE_DEFAULT, sty = look.traceStyle || 'line', wid = look.traceWidth || 1, n = (d.sync || []).length;
+    const camNote = s.cam === 'run' ? '<p class="muted">Still checking whether the phone moved…</p>'
+      : s.camRaw ? `<div class="card"><div class="prow"><div class="grow">${d.cam ? 'Line locked to the course' : 'Line not following the camera'}<br><span class="muted">${d.cam ? 'The phone moved while filming.' : 'Turn this on if the line slides off the ball.'}</span></div><div class="seg" style="flex:none"><button data-tx="lock" aria-pressed="${!d.cam}" ${d.cam ? '' : 'disabled'}>Off</button><button data-tx="lock" aria-pressed="${!!d.cam}" ${d.cam ? 'disabled' : ''}>On</button></div></div></div>` : '';
     return `${steps(3)}<h2>Shape it and watch</h2>
       <p>${putt ? 'Drag the <b>middle</b> dot onto the path the ball rolled along.' : 'Drag the <b>Top</b> dot to the highest point of the flight. For a putt, drag it onto the path the ball rolled along.'} Any dot can be moved.</p>
       <button class="btn primary" data-tx="watch">Watch It</button>
+      ${camNote}
       <div class="card"><div class="prow"><div class="grow">The hit<br><span class="muted">${d.t0.toFixed(2)} seconds into the clip</span></div><button class="stepper" data-tx="t0-" aria-label="The hit, one frame earlier">−</button><button class="stepper" data-tx="t0+" aria-label="The hit, one frame later">+</button></div>
         <div class="prow"><div class="grow">Time in the air<br><span class="muted">${d.dur.toFixed(1)} seconds</span></div><button class="stepper" data-tx="dur-" aria-label="Less time in the air">−</button><button class="stepper" data-tx="dur+" aria-label="More time in the air">+</button></div></div>
       ${n ? `<p class="note">You matched the line to the ball at ${n === 1 ? 'one moment' : n + ' moments'}. <button class="btn ghost" data-tx="unsync" style="min-height:32px">Undo The Matching</button></p>`
     : '<p class="muted">Line ahead of the ball, or behind it? Pause during the flight and drag the ringed dot along the line onto the ball.</p>'}
+      ${putt ? '' : '<p class="muted">Did the ball curve on the way down? Drag the <b>Curve</b> dot sideways.</p>'}
       <details class="card pad" data-txfold="look" ${s.fold.look ? 'open' : ''}><summary>Line Color And Style</summary><div class="col" style="margin-top:10px">
         <div class="opts trc">${Object.entries(TRACE_COLORS).map(([name, hex]) => `<button class="chip" data-txcolor="${name}" aria-pressed="${col === name}"><i style="background:${hex}"></i>${name}</button>`).join('')}</div>
         <div class="seg">${TRACE_STYLES.map(([id, name]) => `<button data-txstyle="${id}" aria-pressed="${sty === id}">${name}</button>`).join('')}</div>
         <div class="seg">${TRACE_WIDTHS.map(([w, name]) => `<button data-txwidth="${w}" aria-pressed="${wid === w}">${name}</button>`).join('')}</div>
+        <div class="prow"><div class="grow">Mark the top of the flight</div><div class="seg" style="flex:none"><button data-txapex="0" aria-pressed="${!look.traceApex}">Off</button><button data-txapex="1" aria-pressed="${!!look.traceApex}">On</button></div></div>
+        <div class="prow"><div class="grow">After the ball lands</div><div class="seg" style="flex:none"><button data-txstay="0" aria-pressed="${!look.traceStay}">Fade</button><button data-txstay="1" aria-pressed="${!!look.traceStay}">Stay</button></div></div>
         <p class="muted">Every tracer in this video uses the same color and style. Comet leaves a tail that fades behind the ball.</p></div></details>
-      <details class="card pad" data-txfold="dist" ${s.fold.dist || d.yd ? 'open' : ''}><summary>Distance On The Line</summary><div class="col" style="margin-top:10px">
+      <details class="card pad" data-txfold="dist" ${s.fold.dist || d.yd || d.ap ? 'open' : ''}><summary>Distance And Height</summary><div class="col" style="margin-top:10px">
         <div class="row"><input type="number" inputmode="numeric" min="1" max="999" data-txyd value="${d.yd || ''}" placeholder="How far it went" aria-label="How far the shot went"><div class="seg" style="flex:none"><button data-txunit="yd" aria-pressed="${!d.ft}">Yards</button><button data-txunit="ft" aria-pressed="${!!d.ft}">Feet</button></div></div>
-        <p class="muted">Optional. The number counts up beside the ball as it flies and stops on your distance when it lands. Leave it empty for a plain line.</p></div></details>
+        <p class="muted">Optional. The number counts up beside the ball as it flies and stops on your distance when it lands. Leave it empty for a plain line.</p>
+        ${putt ? '' : `<input type="number" inputmode="numeric" min="1" max="999" data-txap value="${d.ap || ''}" placeholder="How high it went, in feet" aria-label="How high the shot went, in feet"><p class="muted">Optional. Shown beside the top of the flight when Mark The Top Of The Flight is on.</p>`}</div></details>
       <button class="btn ghost" data-tx="again">Start Over</button>`;
   };
   const marks = () => { // where the hit and the landing sit on the slider
@@ -128,10 +145,11 @@ export function tracerEditor(root, o) {
 
   /* ---------- drawing ---------- */
   const measure = () => { const w = cv.getBoundingClientRect().width; px = w > 0 ? W / w : 1; }; // picture dots per dot on the screen
-  const pos = (k) => { const q = to(s.d[k]), e = 13 * px; return [clamp(q[0], e, W - e), clamp(q[1], e, H - e)]; }; // a dot dragged out of the picture waits at its edge
+  const spot = (k) => (k === 'n' ? (() => { const sh = shapeOf(s.d, map.upright); return pointAt(sh, sh.tn); })() : s.d[k]); // the Curve dot rides on the line, part of the way down
+  const pos = (k) => { const q = to(spot(k)), e = 13 * px; return [clamp(q[0], e, W - e), clamp(q[1], e, H - e)]; }; // a dot dragged out of the picture waits at its edge
   const live = () => ({ ...s.d, sync: (s.drag && s.drag.sync) || s.d.sync });
   function dot(k) {
-    const p = pos(k), on = !!(s.drag && s.drag.k === k), r = 9 * px;
+    const p = pos(k), on = !!(s.drag && s.drag.k === k), r = (k === 'n' ? 6.5 : 9) * px;
     ctx.save();
     ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.lineWidth = 6 * px; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
     ctx.lineWidth = 3 * px; ctx.strokeStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.stroke();
@@ -155,7 +173,7 @@ export function tracerEditor(root, o) {
     ctx.fillStyle = '#0E1512'; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
     ctx.translate(x, y); ctx.scale(z, z); ctx.translate(-p[0], -p[1]);
     if (v.videoWidth) { const k = (o.contain ? Math.min : Math.max)(W / v.videoWidth, H / v.videoHeight); try { ctx.drawImage(v, (W - v.videoWidth * k) / 2, (H - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k); } catch (e) { /* the picture is not ready */ } }
-    if (sh) { const A = to(sh.a), C = to(sh.c), B = to(sh.b); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(C[0], C[1], B[0], B[1]); ctx.lineWidth = 1.2 * px; ctx.strokeStyle = 'rgba(253,200,47,.95)'; ctx.stroke(); }
+    if (sh) { pathOn(sh); ctx.lineWidth = 1.2 * px; ctx.strokeStyle = 'rgba(253,200,47,.95)'; ctx.stroke(); }
     ctx.restore();
     ctx.save();
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = 5 * px; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke(); ctx.lineWidth = 2.5 * px; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
@@ -170,22 +188,22 @@ export function tracerEditor(root, o) {
     head = null;
     if (sh && !v.paused) drawTrace(ctx, W, H, live(), t, map, look, sh); // playing: exactly what the video will show
     else if (sh) {
-      const A = to(sh.a), C = to(sh.c), B = to(sh.b), flying = t > d.t0 + 0.004 && t < d.t0 + d.dur - 0.004;
+      const flying = t > d.t0 + 0.004 && t < d.t0 + d.dur - 0.004;
       // the whole path as a dotted line, then the line itself: all of it, or as far as the ball has got at this moment
       ctx.save(); ctx.setLineDash([7 * px, 7 * px]); ctx.lineWidth = 2 * px; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 3 * px;
-      ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(C[0], C[1], B[0], B[1]); ctx.stroke(); ctx.restore();
-      const got = drawTrace(ctx, W, H, live(), flying ? t : Infinity, map, look, sh);
+      pathOn(sh); ctx.stroke(); ctx.restore();
+      const got = drawTrace(ctx, W, H, live(), flying ? t : Infinity, map, look, sh, t);
       if (flying && got && s.step === 'tune') { // the ball at this moment, ringed because it can be dragged onto the real one
         head = got.head; headAt = got.t;
         ctx.save(); ctx.beginPath(); ctx.arc(head[0], head[1], 13 * px, 0, 7); ctx.lineWidth = 5 * px; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke(); ctx.lineWidth = 2.5 * px; ctx.strokeStyle = s.drag && s.drag.k === 'head' ? '#FDC82F' : '#FFFFFF'; ctx.stroke(); ctx.restore();
       }
-      if (!(s.drag && s.drag.k === 'head')) ['a', 'b', 'm'].forEach(dot);
+      if (!(s.drag && s.drag.k === 'head')) (sh.air && !putt ? ['a', 'b', 'n', 'm'] : ['a', 'b', 'm']).forEach(dot);
     } else {
       if (d.a && d.b) { const A = to(d.a), B = to(d.b); ctx.save(); ctx.setLineDash([7 * px, 7 * px]); ctx.lineWidth = 2 * px; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.restore(); }
       if (d.a) dot('a');
       if (d.b) dot('b');
     }
-    if (s.drag && s.drag.loupe && (s.drag.k !== 'head' || head)) loupe(s.drag.k === 'head' ? head : to(d[s.drag.k]), sh);
+    if (s.drag && s.drag.loupe && (s.drag.k !== 'head' || head)) loupe(s.drag.k === 'head' ? head : to(spot(s.drag.k)), sh);
   }
 
   /* ---------- fingers on the picture ---------- */
@@ -193,26 +211,32 @@ export function tracerEditor(root, o) {
   // The place on the line nearest the finger, found by sliding along the line from where the dot is. A shot filmed from
   // straight behind goes up and comes down almost the same path, and the dot must not hop from one side to the other.
   const slide = (p, sh, at) => {
-    const A = to(sh.a), C = to(sh.c), B = to(sh.b), off = (t) => { const q = bez(A, C, B, t); return (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; };
+    const off = (t) => { const q = to(pointAt(sh, t)); return (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; };
     for (let st = 0.02; st > 1e-4; st /= 2) { while (at + st <= 0.99 && off(at + st) < off(at)) at += st; while (at - st >= 0.01 && off(at - st) < off(at)) at -= st; }
     return at;
   };
   const move = (p) => {
     const g = s.drag, d = s.d; if (!g) return;
     if (g.k === 'head') { g.at = slide([p[0] + g.dx, p[1] + g.dy], shapeOf(d), g.at); g.sync = withSync(d.sync, cur() - d.t0, g.at); }
+    else if (g.k === 'n') { const sh = shapeOf({ ...d, k: 0 }, map.upright), q = from([p[0] + g.dx, p[1] + g.dy], true); d.k = clamp(q[0] - pointAt(sh, sh.tn)[0], -0.5, 0.5); if (Math.abs(d.k) < 0.004) d.k = 0; } // only sideways counts; near the plain line it snaps back to it
     else d[g.k] = from([p[0] + g.dx, p[1] + g.dy], g.k === 'm');
     paint();
   };
   cv.addEventListener('pointerdown', (ev) => {
     if (ev.button > 0 || s.drag) return;
     ev.preventDefault(); measure(); if (!v.paused) v.pause();
-    const p = point(ev), d = s.d, reach = 36 * px, grab = (k) => { const q = to(d[k]); return { k, dx: q[0] - p[0], dy: q[1] - p[1], loupe: true }; };
+    const p = point(ev), d = s.d, reach = 36 * px, grab = (k) => { const q = to(spot(k)); return { k, dx: q[0] - p[0], dy: q[1] - p[1], loupe: k !== 'n' }; };
     let g = null;
+    if (s.step === 'wait') return;
     if (s.step === 'tune') {
-      const k = ['m', 'b', 'a'].filter((n) => far(pos(n), p) < reach).sort((x, y) => far(pos(x), p) - far(pos(y), p))[0];
+      const air = !putt && shapeOf(d, map.upright).air, k = (air ? ['m', 'b', 'a', 'n'] : ['m', 'b', 'a']).filter((n) => far(pos(n), p) < reach).sort((x, y) => far(pos(x), p) - far(pos(y), p))[0];
       if (head && far(head, p) < reach && (!k || far(head, p) < far(pos(k), p))) g = { k: 'head', at: clamp(headAt, 0.01, 0.99), dx: head[0] - p[0], dy: head[1] - p[1], loupe: true };
       else if (k) g = grab(k);
-    } else if (s.step === 'hit') { d.a = from(p); d.t0 = cur(); g = { k: 'a', dx: 0, dy: 0, loupe: true, placing: true }; }
+    } else if (s.step === 'hit') {
+      delete d.cam; d.a = from(p);
+      // the sound of the hit is known far more finely than one picture: when the clip is still on the picture the sound fell in, the hit is put at the sound
+      const on = cur(); d.t0 = s.heard >= 0 && s.heard >= on - 0.002 && s.heard < on + frame ? Math.max(lo, s.heard - 0.006) : on;
+      g = { k: 'a', dx: 0, dy: 0, loupe: true, placing: true }; }
     else if (d.a && far(pos('a'), p) < reach) g = grab('a'); // on the landing step the ball's dot can still be put right
     else { d.b = from(p); g = { k: 'b', dx: 0, dy: 0, loupe: true, placing: true }; }
     if (!g) return;
@@ -224,13 +248,36 @@ export function tracerEditor(root, o) {
     const g = s.drag, d = s.d; if (!g) return;
     s.drag = null; s.dirty = true; s.touched = true;
     if (g.k === 'head') { if (g.sync) d.sync = g.sync; }
-    else if (g.placing && g.k === 'a') { s.step = 'land'; s.jumped = false; seek(Math.min(hi, d.t0 + guess)); } // on to the landing, starting from about where it comes down
-    else if (g.placing && g.k === 'b') {
-      const air = cur() - d.t0; d.dur = Math.round((air > 0.25 ? air : Math.max(0.3, Math.min(guess, hi - d.t0))) * 100) / 100;
-      d.m = topFor(d.a, d.b, putt, (c.w || W) / (c.vh || H)); s.step = 'tune';
-    }
+    else if (g.placing && g.k === 'a') { s.step = 'land'; s.jumped = false; camStart(); seek(Math.min(hi, d.t0 + guess)); } // on to the landing, starting from about where it comes down; meanwhile the clip is checked for camera movement
+    else if (g.placing && g.k === 'b') { s.landAt = cur(); if (s.cam === 'run') s.step = 'wait'; else landed(); }
     refresh(); paint();
   };
+  /** The landing has been tapped, on the picture at s.landAt, and the camera's movement is known: finish the line. */
+  function landed() {
+    const d = s.d;
+    const air = s.landAt - d.t0; d.dur = Math.round((air > 0.25 ? air : Math.max(0.3, Math.min(guess, hi - d.t0))) * 100) / 100;
+    d.m = topFor(d.a, d.b, putt, (c.w || W) / (c.vh || H)); d.k = 0; s.step = 'tune';
+  }
+  /* ---------- did the phone move? ---------- */
+  let camJob = null;
+  function camStart() {
+    const d = s.d;
+    if (s.cam === 'done' && (s.camRaw ? covers(s.camRaw, d.t0) : s.camFrom <= d.t0 && d.t0 <= s.camTo)) { d.cam = s.camOff ? null : s.camRaw; return; } // already watched
+    if (camJob) camJob.stop();
+    s.cam = 'run'; s.camPct = 0; s.camRaw = null; delete d.cam;
+    const a = Math.max(lo, d.t0 - 0.5), b = Math.min(hi, d.t0 + 14), job = (camJob = watchCamera(o.url, a, b, { host: root, onProgress: (k) => { s.camPct = k; const bar = $('#trxprog'); if (bar) bar.style.width = Math.round(k * 100) + '%'; } }));
+    job.then((res) => {
+      if (dead || camJob !== job) return;
+      const cam = s.camSkip ? null : res.cam, t = s.d;
+      camJob = null; s.cam = 'done'; s.camRaw = cam; s.camFrom = a; s.camTo = b; s.camOff = false; s.camSkip = false;
+      // a landing tapped before the movement was known was taken as a place in its own picture: put it where that spot was at the hit
+      const at = s.step === 'wait' ? s.landAt : s.step === 'land' && s.drag && s.drag.k === 'b' ? cur() : null, mv = cam && at != null && t.b ? mover(cam, t.t0, at, map.asp) : null;
+      if (mv) { const q = mv.from(t.b); t.b = [clamp(q[0], -0.9, 1.9), clamp(q[1], -0.9, 1.9)]; }
+      t.cam = cam;
+      if (s.step === 'wait') landed();
+      refresh(); paint();
+    });
+  }
   cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
 
   /* ---------- buttons ---------- */
@@ -241,8 +288,10 @@ export function tracerEditor(root, o) {
     play: () => { s.touched = true; if (v.paused) play(); else v.pause(); },
     slow: () => { s.slow = !s.slow; v.playbackRate = s.slow ? 0.25 : 1; $('[data-tx=slow]').setAttribute('aria-pressed', s.slow); },
     hear: () => { s.touched = true; s.jumped = true; seek(s.heard); refresh(); },
-    tohit: () => { s.step = 'hit'; delete s.d.b; delete s.d.m; s.jumped = false; seek(s.d.t0); refresh(); },
-    again: () => { s.d = { t0: 0, dur: 0, sync: [], yd: s.d.yd, ft: s.d.ft }; s.step = 'hit'; s.dirty = true; s.jumped = false; if (s.heard >= lo && s.heard <= hi) { seek(s.heard); s.jumped = true; } refresh(); paint(); },
+    tohit: () => { s.step = 'hit'; delete s.d.b; delete s.d.m; delete s.d.cam; s.jumped = false; seek(s.d.t0); refresh(); },
+    again: () => { s.d = { t0: 0, dur: 0, sync: [], yd: s.d.yd, ft: s.d.ft, ap: s.d.ap }; s.step = 'hit'; s.dirty = true; s.jumped = false; if (s.heard >= lo && s.heard <= hi) { seek(s.heard); s.jumped = true; } refresh(); paint(); },
+    skipcam: () => { s.camSkip = true; if (camJob) camJob.stop(); },
+    lock: () => { s.camOff = !s.camOff; s.d.cam = s.camOff ? null : s.camRaw; s.dirty = true; refresh(); paint(); },
     watch: () => { play(Math.max(lo, s.d.t0 - 0.8), Math.min(hi, s.d.t0 + s.d.dur + 1.2)); },
     unsync: () => { s.d.sync = []; s.dirty = true; refresh(); paint(); },
   };
@@ -260,6 +309,8 @@ export function tracerEditor(root, o) {
     if (d.txcolor) { look.traceColor = d.txcolor; o.onLook({ traceColor: d.txcolor }); }
     else if (d.txstyle) { look.traceStyle = d.txstyle; o.onLook({ traceStyle: d.txstyle }); }
     else if (d.txwidth) { look.traceWidth = +d.txwidth; o.onLook({ traceWidth: +d.txwidth }); }
+    else if (d.txapex) { look.traceApex = d.txapex === '1'; o.onLook({ traceApex: look.traceApex }); }
+    else if (d.txstay) { look.traceStay = d.txstay === '1'; o.onLook({ traceStay: look.traceStay }); }
     else if (d.txunit) { t.ft = d.txunit === 'ft'; s.dirty = true; }
     else return;
     s.fold.look = true; refresh(); paint();
@@ -275,6 +326,7 @@ export function tracerEditor(root, o) {
   scrub.addEventListener('pointerdown', () => { scrubbing = true; });
   for (const n of ['pointerup', 'pointercancel', 'change']) scrub.addEventListener(n, () => { scrubbing = false; });
   scrub.addEventListener('input', () => { s.touched = true; if (!v.paused) v.pause(); seek(+scrub.value); });
+  root.addEventListener('input', (ev) => { if ('txap' in ev.target.dataset) { const n = parseInt(ev.target.value, 10); s.d.ap = n > 0 ? Math.min(999, n) : 0; s.dirty = true; s.fold.dist = true; paint(); } });
   root.addEventListener('input', (ev) => { if ('txyd' in ev.target.dataset) { const n = parseInt(ev.target.value, 10); s.d.yd = n > 0 ? Math.min(999, n) : 0; s.dirty = true; s.fold.dist = true; paint(); } });
   root.addEventListener('toggle', (ev) => { const id = ev.target.dataset && ev.target.dataset.txfold; if (id) s.fold[id] = ev.target.open; }, true);
   const keys = (ev) => {
@@ -288,6 +340,7 @@ export function tracerEditor(root, o) {
   // the hit, found by its sound: a new tracer starts there unless the user has already moved off
   if (s.heard === undefined && o.heard) o.heard.then((sec) => { if (dead) return; s.heard = sec >= lo && sec <= hi ? sec : -1; if (s.heard >= 0 && s.step === 'hit' && !s.touched) { s.jumped = true; seek(s.heard); } refresh(); }).catch(() => { s.heard = -1; });
 
+  if (s.cam === 'run') { if (s.step === 'wait') s.step = 'land'; if (s.step === 'land') delete s.d.b; s.cam = ''; camStart(); } // the editor was closed part way through the check: start it again
   measure(); refresh(); showTime(); paint();
-  return () => { dead = true; release(); s.time = cur(); s.drag = null; document.removeEventListener('keydown', keys); window.removeEventListener('resize', measure); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ } };
+  return () => { dead = true; if (camJob) camJob.stop(); release(); s.time = cur(); s.drag = null; document.removeEventListener('keydown', keys); window.removeEventListener('resize', measure); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ } };
 }

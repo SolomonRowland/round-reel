@@ -18,7 +18,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 47; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 48; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -595,6 +595,8 @@ function lookScreen() {
   ${k.tracer ? `<div class="col"><h2>Tracer Line</h2><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_STYLES.map(([id, n]) => `<button data-trstyle="${id}" aria-pressed="${(k.traceStyle || 'line') === id}">${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div>
+    <div class="card">${toggle('traceApex', 'Mark the top of the flight', k.traceApex, 'A small APEX label where the ball is highest')}
+    ${toggle('traceStay', 'Keep the line after the ball lands', k.traceStay, 'When off, the line fades out a moment after landing')}</div>
     <p class="muted">Every tracer in the video uses this color and style. Comet leaves a tail that fades behind the ball.</p></div>` : ''}
   <div class="col"><h2>Clips Filmed The Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill The Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
     <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
@@ -941,7 +943,7 @@ function paint(animate) {
       const c = r.clips[it.i], vid = document.getElementById('clipv');
       if (c && c.tr && k.tracer) { // flying while the clip plays or is stopped mid flight; otherwise the whole line, so it can be seen at a glance
         const at = vid ? vid.currentTime : 0, mid = vid && (!vid.paused || (at > c.tr.t0 && at < c.tr.t0 + (c.tr.dur || 3)));
-        drawTrace(ctx, W, H, c.tr, mid ? at : Infinity, traceMap(c.w, c.vh, W, H, whole(c, k)), k);
+        drawTrace(ctx, W, H, c.tr, mid ? at : Infinity, traceMap(c.w, c.vh, W, H, whole(c, k)), k, undefined, at);
       }
       drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who, it), k, ph);
     }

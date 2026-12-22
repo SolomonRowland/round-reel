@@ -75,12 +75,13 @@ try {
   await tap(0.47, 0.86); assert.match(await panel(), /Find the landing/);
   // step 2: the landing, a little earlier than the app's guess
   await scrubTo(heard + 4.2); await shot('3-landing'); await tap(0.58, 0.48);
+  await page.waitForFunction(() => /Shape it and watch/.test(document.getElementById('trxpanel').textContent), null, { timeout: 30000 }); // the clip is checked for camera movement first
   // step 3: the line is there, with its top above the landing
   assert.match(await panel(), /Shape it and watch/); assert.ok(!(await page.isDisabled('[data-tx=done]')), 'three marks make a tracer');
   assert.match(await panel(), /4\.2 seconds/, 'the time in the air is the time between the two taps'); await shot('4-line');
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(500);
   let s = await saved(); const first = s.clip.tr;
-  assert.ok(first && first.a && first.m && first.b && !first.q, 'saved as three marks'); near(first.t0, heard, 0.05, 'the hit'); near(first.dur, 4.2, 0.06, 'the time in the air');
+  assert.ok(first && first.a && first.m && first.b && !first.q, 'saved as three marks'); assert.ok(!first.cam, 'a camera that did not move leaves nothing extra on the tracer'); near(first.t0, heard, 0.05, 'the hit'); near(first.dur, 4.2, 0.06, 'the time in the air');
   assert.ok(first.m[1] < first.b[1] - 0.1 && first.m[1] < first.a[1] - 0.3, 'the top starts above the landing'); assert.ok(s.look.tracer, 'tracers are turned on for the video');
   assert.match(await page.textContent('[data-act=trace-edit]'), /Change The Tracer/); assert.equal(await page.locator('.tl button.tr').count(), 1, 'the shot is marked on the timeline');
   await shot('5-studio');
@@ -112,7 +113,7 @@ try {
   await page.click('summary >> text=Line Color And Style'); await page.click('[data-txcolor=Yellow]'); await page.click('[data-txstyle=comet]'); await page.click('[data-txwidth="1.5"]');
   assert.equal(await page.getAttribute('[data-txcolor=Yellow]', 'aria-pressed'), 'true'); assert.equal(await page.getAttribute('[data-txstyle=comet]', 'aria-pressed'), 'true'); await shot('10-look');
   // distance on the line
-  await page.click('summary >> text=Distance On The Line'); await page.fill('[data-txyd]', '152'); await wait(200); await shot('11-distance');
+  await page.click('summary >> text=Distance And Height'); await page.fill('[data-txyd]', '152'); await wait(200); await shot('11-distance');
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(400);
   s = await saved(); const third = s.clip.tr;
   assert.equal(third.sync.length, 1, 'the match is saved'); near(third.sync[0][0], sec, 0.03, 'at the moment it was made'); near(third.sync[0][1], at.tAhead, 0.03, 'at the place the dot was dragged to');

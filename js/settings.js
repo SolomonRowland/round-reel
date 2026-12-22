@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [48, 'December 22, 2026', ['Shot Tracer: the line now stays on the course when the phone moves, pans or zooms. The app checks each clip for camera movement after you mark the landing.', 'Shot Tracer: a Curve dot for shots that bend on the way down, an optional APEX label at the top of the flight, and the line fades out after the ball lands unless you choose Stay.', 'Shot Tracer: the hit is timed from the exact moment of the strike sound, which is finer than one frame.']],
   [47, 'December 22, 2026', ['Two new scoreboards: Pills, where each side floats in its own capsule, and Blade, the angled sports channel look with each score in that side’s colour.', 'Two new scorecards: Color Marks fills birdies and bogeys in colour, and Paper Card looks like a clubhouse card. Pick one under Scorecard Style on the Video Layout page.', 'Course search is more forgiving. You can type the name with the town or state, such as Edgebrook Sandwich IL, and the best matches come first.']],
   [46, 'December 22, 2026', ['The app opens within three seconds on a weak signal, from the copy saved on your phone.']],
   [45, 'December 22, 2026', [
@@ -78,15 +79,16 @@ export const HELP = [
     steps: [
       ['Open the shot', 'Open the round on the Studio tab and tap the shot in the timeline. In the Shot Tracer box, tap Add A Tracer. The tracer opens on its own screen.'],
       ['Tap the ball at the hit', 'The app listens for the sound of the hit and jumps to it. If it is a little off, use the arrows beside Play to move one frame at a time. Then tap the ball. Keep your finger down to see a magnifier, and slide to place the dot exactly.'],
-      ['Tap where it lands', 'The clip skips ahead to about where the ball comes down. Move the slider to the moment it lands, then tap that spot. If the ball leaves the picture, tap where it leaves.'],
-      ['Drag the Top', 'The line appears. Drag the dot named Top to the highest point of the flight. Any of the three dots can be moved, and the line always passes through all three.'],
+      ['Tap where it lands', 'The clip skips ahead to about where the ball comes down. Move the slider to the moment it lands, then tap that spot. If the ball leaves the picture, tap where it leaves. The app then checks whether the phone moved, which takes a few seconds.'],
+      ['Drag the Top', 'The line appears. Drag the dot named Top to the highest point of the flight. Any of the three dots can be moved, and the line always passes through all three. If the ball curved on its way down, drag the small Curve dot sideways.'],
       ['Watch it', 'Tap Watch It. The line leaves fast, hangs at the top and comes down the way a ball does when it is filmed from behind. Slow plays it at quarter speed.'],
       ['Fine tune, then Done', 'The \u2212 and + beside The Hit move the start one frame. Time In The Air moves the landing. Done saves the tracer and takes you back to the Studio.'],
     ],
     tips: [
-      'Film from behind the player, looking down the line of the shot, and keep the phone still. Leaning it on the bag or the cart works well.',
+      'Film from behind the player, looking down the line of the shot. A still phone gives the cleanest line, and leaning it on the bag or the cart works well.',
       'Leave sky above the player so the ball has room to climb.',
-      'Do not zoom or move the phone while the ball is in the air. The line is drawn on the picture, so it would drift off the ball.',
+      'If the phone moves, pans or zooms while the ball is in the air, the app locks the line to the course so it does not slide with the camera. It needs trees, ground or a horizon in the picture to hold on to, so it cannot lock on a frame that is all sky.',
+      'Line Color And Style has two more choices: mark the top of the flight with an APEX label, and fade the line out after the ball lands or keep it.',
       'White or yellow stands out against trees, and black or red against a bright sky. Comet leaves a tail that fades, and Neon glows.',
       'After the first tracer, Trace The Next Shot in the Studio takes you straight to the next shot without one.',
     ],
