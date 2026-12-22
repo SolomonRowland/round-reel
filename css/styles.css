@@ -169,7 +169,51 @@ details>summary{cursor:pointer;min-height:32px;display:flex;align-items:center;f
 .tname i{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:0 0 0 1px var(--line)}
 canvas.mini{width:132px;aspect-ratio:16/9;border-radius:8px;flex:none;background:#1b2b22}
 canvas.mini.tall{width:74px;aspect-ratio:9/16}
-.frame canvas.over.draw{pointer-events:auto;touch-action:none;cursor:crosshair;outline:3px solid var(--flag);outline-offset:-3px}
+/* the tracer editor: a screen of its own, with the picture on top and the steps under it */
+.trx{position:fixed;inset:0;z-index:10;background:var(--paper);display:flex;flex-direction:column;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));--pich:44dvh}
+.trx>.bar{flex:none}
+.trx-main{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+.trx-pic{flex:none;display:flex;flex-direction:column;gap:6px;min-width:0}
+.trx .frame{width:min(100%,calc(var(--pich) * 16 / 9));margin:0 auto}
+.trx.up{--pich:50dvh}
+.trx.up .frame{aspect-ratio:9/16;width:min(100%,calc(var(--pich) * 9 / 16))}
+/* a finger held on the picture or on a frame arrow must not select anything or open the phone's own menu */
+.trx .frame,.trx .frame canvas,.trx-bar button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.trx .frame canvas{touch-action:none;cursor:crosshair}
+.trx-bar{display:flex;align-items:center;gap:8px}
+.trx-bar .chip{width:auto;min-height:44px;padding:0 14px}
+#trxtime{font-family:var(--display);font-weight:600;font-size:20px;font-variant-numeric:tabular-nums;text-align:center}
+.trx-scrub{position:relative}
+.trx-scrub i{position:absolute;top:-3px;width:4px;height:10px;border-radius:2px;margin-left:-2px;pointer-events:none;left:calc(var(--at) * (100% - 20px) + 10px)}
+#trxhit{background:var(--rec)}
+#trxland{background:var(--pine)}
+.trx-panel{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:12px}
+.trx-panel p{margin:0}
+.trx-panel>.btn{flex:none}
+.trx-steps{display:flex;align-items:center;gap:6px}
+.trx-steps b{width:28px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:14px;border:2px solid var(--line);color:var(--muted)}
+.trx-steps b.on{background:var(--pine);border-color:var(--pine);color:var(--onpine)}
+.trx-steps b.was{border-color:var(--pine);color:var(--pine)}
+.trx-steps i{flex:none;width:22px;height:2px;background:var(--line)}
+/* a wide window, or a phone on its side: the picture on the left and the steps beside it */
+@media (min-aspect-ratio:1/1){
+  .trx,.trx.up{--pich:calc(100dvh - 180px)}
+  .trx-main{flex-direction:row;gap:16px}
+  .trx-pic{flex:1}
+  .trx-panel{flex:none;width:min(340px,40vw)}
+}
+/* a phone on its side has no height to spare: Cancel and Done move above the steps, and the picture takes the full height */
+@media (min-aspect-ratio:1/1) and (max-height:520px){
+  .trx,.trx.up{display:grid;grid-template-columns:minmax(0,1fr) min(300px,38vw);grid-template-rows:auto minmax(0,1fr);gap:6px 14px;--pich:calc(100dvh - 106px - env(safe-area-inset-bottom))}
+  .trx-main{display:contents}
+  .trx-pic{grid-column:1;grid-row:1 / span 2}
+  .trx>.bar{grid-column:2;grid-row:1}
+  .trx>.bar .step{display:none}
+  .trx-panel{grid-column:2;grid-row:2;width:auto}
+}
+/* a shot that has a tracer carries a small mark in the timeline */
+.tl button.tr{position:relative}
+.tl button.tr::after{content:'';position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:4px;background:var(--pine)}
 .login{display:flex;flex-direction:column;gap:16px;padding-top:12px;min-height:calc(100vh - 80px);justify-content:center}
 .login-logo{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
 .login-logo img{border-radius:26px;box-shadow:0 6px 24px rgba(23,105,74,.25);display:block}

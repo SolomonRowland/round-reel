@@ -6,8 +6,10 @@ import {
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   CLUBS, clubName, suggestClub,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, fitArc, traceMap, traceProgress, drawTracer, TRACE_COLORS, TRACE_DEFAULT, drawCaption } from './graphics.js';
-import { captionAt, retime } from './captions.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption } from './graphics.js';
+import { captionAt, retime, speechOf } from './captions.js';
+import { hitMoment } from './tracer.js';
+import { tracerEditor } from './trace-edit.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
@@ -16,7 +18,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 43; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 44; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -587,8 +589,12 @@ function lookScreen() {
     : '<p class="muted">The last shot of the hole plays again behind the scorecard.</p>'}</div>` : ''}
     ${toggle('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
     ${toggle('photoCards', 'Player photos on the cards', k.photoCards)}
-    ${toggle('tracer', 'Ball tracer', k.tracer, 'You draw each shot\u2019s path in the studio')}
+    ${toggle('tracer', 'Shot tracer', k.tracer, 'A line that follows the ball. You add one to each shot in the Studio')}
     ${toggle('captions', 'Captions', k.captions, 'What is said shows as words on the video. They are written in the studio')}</div></div>
+  ${k.tracer ? `<div class="col"><h2>Tracer Line</h2><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
+    <div class="seg">${TRACE_STYLES.map(([id, n]) => `<button data-trstyle="${id}" aria-pressed="${(k.traceStyle || 'line') === id}">${n}</button>`).join('')}</div>
+    <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div>
+    <p class="muted">Every tracer in the video uses this color and style. Comet leaves a tail that fades behind the ball.</p></div>` : ''}
   <div class="col"><h2>Clips Filmed The Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill The Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
     <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
   <div class="col"><h2>Music</h2>${musicPanel(r, k, tpl)}</div>
@@ -824,13 +830,24 @@ function studio() {
   const k = lookOf(r), T = timeline(r, k), total = T.reduce((a, x) => a + x.len, 0);
   ui.sel = Math.min(ui.sel, Math.max(0, T.length - 1));
   const it = T[ui.sel], clip = it && it.k === 'clip' ? r.clips[it.i] : null;
+  if (ui.trx) { if (clip && clip.id === ui.trx.id && !clip.x && !clip.au) return '<div id="trx"></div>'; ui.trx = null; } // the tracer editor takes the whole screen
+  const nextBare = clip && clip.tr ? T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.x && !(r.clips[x.i] || {}).tr) : -1;
   const groups = []; T.forEach((x, i) => { let g = groups[groups.length - 1]; if (!g || g.name !== x.group) groups.push(g = { name: x.group, items: [] }); g.items.push([x, i]); });
+  // the tracer comes first for a golf shot: it is the one thing in the Studio that is made here rather than adjusted
+  const tracerCard = clip && !clip.x && !clip.au ? `<div class="card pad col"><h2>Shot Tracer</h2>
+      ${clip.tr ? `<p class="muted">This shot has a tracer. The line starts ${clip.tr.t0.toFixed(1)} seconds into the clip and the ball is in the air for ${(clip.tr.dur || 3).toFixed(1)} seconds. Play the clip to watch it fly.</p>
+        ${k.tracer ? '' : '<p class="warn">Tracers are turned off for this video.</p><button class="btn" data-act="trace-on">Turn Tracers On</button>'}
+        <div class="row"><button class="btn grow" data-act="trace-edit">Change The Tracer</button><button class="btn ghost danger" data-act="trace-del">Remove</button></div>
+        ${nextBare >= 0 ? '<button class="btn" data-act="trace-next">Trace The Next Shot</button>' : ''}`
+    : `<p class="muted">Draw this shot’s flight as a line that follows the ball. It takes three taps: the ball, where it lands, and the top of the flight.</p><button class="btn primary" data-act="trace-edit">Add A Tracer</button>`}
+      <button class="btn ghost" data-act="help" data-id="tracer">How To Trace A Shot</button></div>` : '';
   const e = ui.exp, nclips = T.filter((x) => x.k === 'clip').length;
   return `<div class="bar"><button class="btn icon" data-go="${ui.back === 'studios' ? 'studios' : r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
   <h1>Review And Export</h1>${message()}
-  <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}${clip && clip.zk ? '<p class="muted">You zoomed while this clip recorded. The zoom shows in the finished video, not in this preview.</p>' : it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. The zoom shows in the finished video, not in this preview.</p>` : ''}
-    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
+  <div class="studio"><div class="pv col">${frame(k, clip ? `<video id="clipv" playsinline controls preload="metadata"${whole(clip, k) ? ' style="object-fit:contain"' : ''}></video>` : '')}${clip && clip.zk ? '<p class="muted">You zoomed while this clip recorded. The zoom shows in the finished video, not in this preview.</p>' : it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. The zoom shows in the finished video, not in this preview.</p>` : ''}
+    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? ((r.clips[x.i] || {}).tr ? 'tr' : '') : 'cd'}" ${x.k === 'clip' && (r.clips[x.i] || {}).tr ? 'title="Has a tracer"' : ''} style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
   <div class="insp col">
+    ${tracerCard}
     ${clip ? `<div class="card pad col"><h2>${clip.au ? 'Trim this voice recording' : 'Trim this clip'}</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
@@ -844,15 +861,6 @@ function studio() {
       <p class="muted">${k.shotInfo === false ? 'Showing these on the video is switched off in this layout.' : 'When filled in, these show on the scoreboard during this shot.'}</p>`}
       <div class="card"><button class="toggle" data-act="cd-star" aria-pressed="${!!clip.star}"><span>Highlight<br><span class="muted">Marks the clip with a star in the timeline</span></span><span class="track"><i></i></span></button></div>
       <label class="col" style="gap:4px">Note to yourself<input type="text" data-cdnote maxlength="80" value="${esc(clip.note || '')}" placeholder="Not shown on the video" aria-label="Note for this clip"></label></div>` : ''}
-    ${clip && !clip.x ? `<div class="card pad col"><h2>Ball Tracer</h2>
-      ${ui.draw ? `<p><b>Draw the ball's path on the picture.</b> Start on the ball and drag to where it lands, in one go. It does not have to be neat. The app turns it into a smooth arc.</p><button class="btn" data-act="trace-cancel">Cancel</button>`
-    : clip.tr ? `<p class="muted">The tracer starts ${time(clip.tr.t0)} into the clip. Play the clip to watch it fly.</p>
-        <label class="col" style="gap:0"><span class="row between"><span>Time in the air</span><span class="muted" id="trdur">${clip.tr.dur.toFixed(1)} seconds</span></span><input type="range" min="1" max="8" step="0.1" value="${clip.tr.dur}" data-trdur aria-label="Time in the air"></label>
-        <div class="col" style="gap:6px"><span>Tracer color</span><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div><p class="muted">The color is used for every tracer in this video.</p></div>
-        ${k.tracer ? '' : '<p class="warn">Tracers are turned off for this video.</p><button class="btn" data-act="trace-on">Turn Tracers On</button>'}
-        <div class="row"><button class="btn grow" data-act="trace-draw">Draw It Again</button><button class="btn ghost danger" data-act="trace-del">Remove</button></div>`
-    : `<p class="muted">Pause the clip on the moment the ball is hit. Then tap Draw and trace the ball's path with your finger. The app turns it into a clean, smooth arc. It works best when the phone was held still.</p><button class="btn" data-act="trace-draw">Draw The Tracer</button>`}
-      ${ui.draw ? '' : '<button class="btn ghost" data-act="help" data-id="tracer">How To Trace A Shot</button>'}</div>` : ''}
     ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${holeNo(r, it.h)}</h2>${scoreEntry(r, it.h)}<p class="muted">Changing a score updates every scoreboard after it.</p></div>` : ''}
     ${musicOf(k).on && it ? `<div class="col"><h2>Music On This Part</h2><div class="seg">${LEVELS.map(([v, n]) => `<button data-mlev="${v}" aria-pressed="${((r.mlev || {})[partKey(it)] ?? 1) === v}">${n}</button>`).join('')}</div>
       <p class="muted">Sets the music for the part picked in the timeline: ${it.k === 'clip' ? (it.x ? it.label.toLowerCase() : 'this shot') : it.label.toLowerCase()}. Tap another part to set it separately.</p></div>` : ''}
@@ -879,6 +887,9 @@ function studio() {
 
 /* ---------- drawing the canvases ---------- */
 let raf = 0;
+const SAMPLE_TRACE = { a: [0.47, 0.9], m: [0.53, 0.2], b: [0.57, 0.5], t0: 0, dur: 5 }; // the line shown on the layout preview
+/** True when a clip filmed the other way round is shown whole inside the frame, instead of filling it. */
+const whole = (c, k) => k.fit === 'fit' && !!c.w && !!c.vh && (c.w >= c.vh) !== (k.shape !== 'tall');
 function sampleFor(r) { // look previews use a few made-up holes so the board has something to show
   const s = named(JSON.parse(JSON.stringify(r))); s.scores = {}; s.yards = { 0: 385, 1: 164, 2: 512, 3: 402 };
   const us = units(s); [[4, 5, 4, 6], [3, 3, 2, 4], [5, 4, 6, 5]].forEach((row, h) => { s.scores[h] = {}; us.forEach((u, i) => { s.scores[h][u.id] = row[(i + h) % 4] - (s.pars[h] === 4 ? 0 : 4 - s.pars[h]); }); });
@@ -908,7 +919,7 @@ function paint(animate) {
     else if (ui.preview === 'winner') { s.done = true; if (k.finalBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, finalModel(s), k, ph, 1); } else drawCard(ctx, W, H, finalModel(s), k, ph); }
     else if (ui.preview === 'final') { s.done = true; if (k.finalBg === 'clip') drawScene(ctx, W, H); else drawPlain(ctx, W, H, k); drawFull(ctx, W, H, finalCardModel(s), k, ph, 1, null); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, 2, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, 2), k, ph, 1, null); } }
-    else { scene(); drawBoard(ctx, W, H, boardModel(s, 3, k, 2, (s.players[1] || s.players[0]).id, { yd: 152, club: '7i' }), k, ph); }
+    else { scene(); if (k.tracer) drawTrace(ctx, W, H, SAMPLE_TRACE, Infinity, traceMap(W, H, W, H, false), k); drawBoard(ctx, W, H, boardModel(s, 3, k, 2, (s.players[1] || s.players[0]).id, { yd: 152, club: '7i' }), k, ph); }
   } else if (v === 'film') {
     if (ui.side || ui.outro || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
     else if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
@@ -916,6 +927,7 @@ function paint(animate) {
     else drawBoard(ctx, W, H, boardModel(r, r.hole, k, nextShot(r, r.hole, who(r)), who(r), r.next), k, ph);
   } else if (v === 'final') { backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
   else if (v === 'studio') {
+    if (ui.trx) return; // the tracer editor paints its own picture
     const it = timeline(r, k)[ui.sel];
     if (!it) drawScene(ctx, W, H);
     else if (it.k === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
@@ -926,13 +938,13 @@ function paint(animate) {
     else if (it.card === 'final') { if (it.au) backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
     else if (!it.x) {
       const c = r.clips[it.i], vid = document.getElementById('clipv');
-      if (c && c.tr && k.tracer && !ui.draw) { // the whole line while paused, flying while the clip plays
-        const m = traceMap(c.w, c.vh, W, H, false), q = [...m.to(c.tr.q[0], c.tr.q[1]), ...m.to(c.tr.q[2], c.tr.q[3]), ...m.to(c.tr.q[4], c.tr.q[5])];
-        drawTracer(ctx, W, q, vid && !vid.paused ? traceProgress(c.tr, vid.currentTime) : 1, TRACE_COLORS[k.traceColor] || TRACE_COLORS[TRACE_DEFAULT]);
+      if (c && c.tr && k.tracer) { // flying while the clip plays or is stopped mid flight; otherwise the whole line, so it can be seen at a glance
+        const at = vid ? vid.currentTime : 0, mid = vid && (!vid.paused || (at > c.tr.t0 && at < c.tr.t0 + (c.tr.dur || 3)));
+        drawTrace(ctx, W, H, c.tr, mid ? at : Infinity, traceMap(c.w, c.vh, W, H, whole(c, k)), k);
       }
-      if (!ui.draw) drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who, it), k, ph);
+      drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who, it), k, ph);
     }
-    if (it && it.k === 'clip' && k.captions && !ui.draw) { // the words being said at this moment of the clip
+    if (it && it.k === 'clip' && k.captions) { // the words being said at this moment of the clip
       const c = r.clips[it.i], vid = document.getElementById('clipv');
       if (c && c.cap && c.cap.length) drawCaption(ctx, W, H, captionAt(c, vid ? vid.currentTime : c.a), k, it.x ? null : boardRect(W, H, boardModel(r, it.h, k, it.shot, it.who, it), k), it.card === 'intro' ? 0.7 : 0);
     }
@@ -980,8 +992,9 @@ function render() {
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
   const ov = document.getElementById('clipv'); if (ov && clipFor && ov.readyState) ui.vt = { id: clipFor, t: ov.currentTime }; // a redraw keeps the clip where it was
-  if (v !== 'studio') ui.draw = null;
-  app.className = v === 'studio' ? 'wide' : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings'].includes(v) ? '' : 'tabbed';
+  if (v !== 'studio') ui.trx = null;
+  if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
+  app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings'].includes(v) ? '' : 'tabbed';
   app.innerHTML = html + cropper() + asker() + noter() + building();
   paintCrop();
   if (v === 'film') {
@@ -990,9 +1003,8 @@ function render() {
     const fr = document.getElementById('frame'); if (fr) zoomGestures(fr);
     if (!camLoop) paintCamera();
   }
-  if (v === 'studio') loadClipPreview();
+  if (v === 'studio') { if (ui.trx) openTracer(); else loadClipPreview(); }
   paint(); paintMinis();
-  if (ui.draw) { const cv = document.getElementById('cv'); if (cv) cv.classList.add('draw'); }
   if (ui.exp && ui.exp.running) progress(ui.exp.p, ui.exp.label);
   window.scrollTo(0, ui.keepScroll ? y : 0); ui.keepScroll = false;
   flash();
@@ -1000,16 +1012,22 @@ function render() {
 const redraw = () => { ui.keepScroll = true; render(); };
 const change = () => { save(); redraw(); };
 
+/** The clip's file as an address a <video> can play. One is kept at a time. */
+async function clipSource(id) {
+  if (clipFor !== id) {
+    if (clipUrl) URL.revokeObjectURL(clipUrl);
+    clipUrl = ''; clipFor = id;
+    const blob = await getClip(id).catch(() => null);
+    if (clipFor !== id) return '';
+    if (blob) clipUrl = URL.createObjectURL(blob);
+  }
+  return clipUrl;
+}
 async function loadClipPreview() {
   const r = round(), it = timeline(r, lookOf(r))[ui.sel], el = document.getElementById('clipv');
   if (!el || !it || it.k !== 'clip') return;
-  if (clipFor !== it.id) {
-    if (clipUrl) URL.revokeObjectURL(clipUrl);
-    clipUrl = ''; clipFor = it.id;
-    const blob = await getClip(it.id).catch(() => null);
-    if (clipFor !== it.id) return;
-    if (blob) clipUrl = URL.createObjectURL(blob);
-  }
+  await clipSource(it.id);
+  if (clipFor !== it.id) return;
   const now = document.getElementById('clipv');
   if (!now) return;
   if (!clipUrl) { ui.msg = 'This clip is missing from this device.'; return; }
@@ -1018,6 +1036,32 @@ async function loadClipPreview() {
   now.onplay = () => { const loop = () => { paint(); if (!now.paused && now.isConnected) requestAnimationFrame(loop); }; loop(); };
   now.onpause = now.onseeked = () => paint();
   now.ontimeupdate = () => { const c = r.clips[it.i]; if (c && now.currentTime >= c.b) now.pause(); };
+}
+
+/* ---------- the tracer editor ---------- */
+const heard = {}; // the moment of the hit in each clip, found by its sound
+function hearHit(c) {
+  const key = c.id + ':' + c.a + ':' + c.b;
+  if (!(key in heard)) heard[key] = (async () => {
+    if (c.size > 150e6 || c.dur > 150) return -1; // too much to hold in memory at once
+    const blob = await getClip(c.id).catch(() => null), pcm = blob && (await speechOf(blob, c.a, c.b)), at = pcm ? hitMoment(pcm, 16000) : -1;
+    return at < 0 ? -1 : c.a + at;
+  })().catch(() => -1);
+  return heard[key];
+}
+async function openTracer() {
+  const root = document.getElementById('trx'), r = round(), c = selClip(), t = ui.trx;
+  if (!root || !c || !t) return;
+  const url = await clipSource(c.id);
+  if (ui.trx !== t || !root.isConnected) return;
+  if (!url) { ui.trx = null; ui.msg = 'This clip is missing from this device.'; return redraw(); }
+  const k = lookOf(r), [W, H] = size(k);
+  t.kill = tracerEditor(root, {
+    url, clip: c, look: r.look, W, H, contain: whole(c, k), state: t.s, heard: c.tr ? null : hearHit(c),
+    onDone(tr) { c.tr = tr; r.look.tracer = true; ui.trx = null; ui.msg = ''; ui.vt = { id: c.id, t: Math.max(c.a, tr.t0 - 0.6) }; save(); render(); }, // back in the Studio, ready to play from just before the hit
+    onCancel(changed) { if (changed) ask('Leave without saving?', 'The tracer you were working on will be lost.', async () => { ui.trx = null; }, 'Leave'); else { ui.trx = null; redraw(); } },
+    onLook(change) { Object.assign(r.look, change); save(); },
+  });
 }
 
 /* ---------- clips ---------- */
@@ -1203,9 +1247,9 @@ const ACT = {
     } catch (e) { ui.msg = navigator.onLine === false ? 'There is no signal. The speech model has to be downloaded once before captions can be written.' : 'Captions could not be written: ' + (e && e.message ? e.message : e); }
     ui.cap = null; change();
   },
-  'trace-draw'() { const v = document.getElementById('clipv'); if (v) v.pause(); ui.draw = { t0: v ? v.currentTime : 0, pts: null }; redraw(); const f = document.getElementById('frame'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
-  'trace-cancel'() { ui.draw = null; redraw(); },
-  'trace-del'() { const c = selClip(); if (!c || !c.tr) return; ask('Remove this tracer?', 'The line drawn on this shot is deleted. The clip itself is not touched.', async () => { delete c.tr; save(); }, 'Remove'); },
+  'trace-edit'() { const c = selClip(); if (!c || c.x || c.au) return; ui.trx = { id: c.id, s: {} }; render(); },
+  'trace-next'() { const r = round(), T = timeline(r, lookOf(r)), i = T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.x && !(r.clips[x.i] || {}).tr); if (i < 0) return; ui.sel = i; ui.trx = { id: T[i].id, s: {} }; render(); },
+  'trace-del'() { const c = selClip(); if (!c || !c.tr) return; ask('Remove this tracer?', 'The line on this shot is deleted. The clip itself is not touched.', async () => { delete c.tr; save(); }, 'Remove'); },
   'trace-on'() { round().look.tracer = true; change(); },
   async 'course-search'() {
     const c = (ui.course = ui.course || {}), q = (c.q || '').trim(); if (q.length < 3) { c.err = 'Type at least three letters of the course name.'; return redraw(); }
@@ -1372,7 +1416,7 @@ app.addEventListener('click', (ev) => {
   if (d.fit) { k.fit = d.fit; return change(); }
   if (d.glass) { k.glass = d.glass === '1'; return change(); }
   if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : k[d.lookToggle]); if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap';
-    if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'Ball Tracer Needs A Steady Camera', text: 'The tracer is a line drawn over the picture, so the phone has to stay completely still for the whole shot. Put it on a tripod or prop it against your bag, behind the golfer and looking down the target line. On a hand held clip the line will drift away from the ball.', more: 'You draw each tracer yourself in the studio. Pause the clip on the hit, tap Draw The Tracer, and trace the ball\u2019s path with a finger. The app turns it into a smooth arc.' };
+    if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'The Shot Tracer Needs A Steady Camera', text: 'The tracer is a line drawn over the picture, so the phone has to stay completely still for the whole shot. Put it on a tripod or prop it against your bag, behind the golfer and looking down the target line. On a hand held clip the line will drift away from the ball.', more: 'You add each tracer in the Studio with three taps: the ball, where it lands, and the top of the flight.' };
     return change(); }
   for (const key of ['shape', 'style', 'corner', 'theme', 'accent', 'font', 'icon']) {
     const val = d['look' + key[0].toUpperCase() + key.slice(1)];
@@ -1390,6 +1434,8 @@ app.addEventListener('click', (ev) => {
   if (d.profHoles) { profile().holes = +d.profHoles; return change(); }
   if (d.vtee) { ui.course.viewTee = d.vtee; return redraw(); }
   if (d.trcolor) { r.look.traceColor = d.trcolor; return change(); }
+  if (d.trstyle) { r.look.traceStyle = d.trstyle; return change(); }
+  if (d.trwidth) { r.look.traceWidth = +d.trwidth; return change(); }
   if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
   if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); loadFonts([r.look.font]).then(() => paint()); } return change(); }
   if (d.introBg) { k.introBg = d.introBg; ui.preview = 'intro'; return change(); }
@@ -1415,7 +1461,6 @@ app.addEventListener('input', (ev) => {
   else if (d.club) { const p = profile(), n = parseInt(el.value, 10); if (n > 0) p.clubs[d.club] = Math.min(400, n); else delete p.clubs[d.club]; save(); }
   else if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
   else if (d.hcp != null) { const n = Math.max(0, Math.min(54, Math.round(+el.value || 0))); r.players[+d.hcp].hcp = n; save(); }
-  else if ('trdur' in d) { const it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c && c.tr) { c.tr.dur = +el.value; const o = document.getElementById('trdur'); if (o) o.textContent = c.tr.dur.toFixed(1) + ' seconds'; save(); } }
   else if (d.ch) { // a correction in the hole by hole table
     const h = +d.h, n = parseInt(el.value, 10); r.si = r.si || {};
     if (d.ch === 'par') r.pars[h] = n || 4;
@@ -1492,25 +1537,8 @@ app.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.da
 let dragAt = null;
 app.addEventListener('pointerdown', (ev) => { if (ev.target.id === 'cropcv') { dragAt = [ev.clientX, ev.clientY]; ev.target.setPointerCapture(ev.pointerId); } });
 app.addEventListener('pointermove', (ev) => { if (!dragAt || !ui.crop) return; ui.crop.x += ev.clientX - dragAt[0]; ui.crop.y += ev.clientY - dragAt[1]; dragAt = [ev.clientX, ev.clientY]; paintCrop(); });
-// drawing a tracer: the finger line is shown as it is drawn, then replaced by the arc that fits it
-const drawPoint = (ev) => { const cv = document.getElementById('cv'), b = cv.getBoundingClientRect(); return [(ev.clientX - b.left) / b.width * cv.width, (ev.clientY - b.top) / b.height * cv.height]; };
-app.addEventListener('pointerdown', (ev) => { if (!ui.draw || ev.target.id !== 'cv') return; ev.preventDefault(); ui.draw.pts = [drawPoint(ev)]; ev.target.setPointerCapture(ev.pointerId); });
-app.addEventListener('pointermove', (ev) => {
-  if (!ui.draw || !ui.draw.pts) return;
-  const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), a = ui.draw.pts[ui.draw.pts.length - 1], b = drawPoint(ev); ui.draw.pts.push(b);
-  ctx.lineCap = 'round'; ctx.lineWidth = cv.width * 0.005; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-});
-const endDraw = () => {
-  if (!ui.draw || !ui.draw.pts) return;
-  const r = round(), it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i], cv = document.getElementById('cv');
-  const m = c && cv && traceMap(c.w, c.vh, cv.width, cv.height, false), q = m && fitArc(ui.draw.pts.map((p) => m.from(p[0], p[1])));
-  if (q) { c.tr = { q, t0: Math.max(0, Math.round(ui.draw.t0 * 100) / 100), dur: (c.tr && c.tr.dur) || 3 }; r.look.tracer = true; ui.draw = null; ui.msg = ''; }
-  else { ui.draw.pts = null; ui.msg = 'That was too short to be a ball flight. Drag from the ball to where it lands.'; }
-  change();
-};
-app.addEventListener('pointerup', endDraw);
 app.addEventListener('pointerup', () => { dragAt = null; });
-app.addEventListener('pointercancel', () => { dragAt = null; if (ui.draw) { ui.draw.pts = null; redraw(); } });
+app.addEventListener('pointercancel', () => { dragAt = null; });
 // Two fingers on the camera picture zoom the camera, as in the phone's own camera app. The listeners
 // sit on the picture itself, so the rest of the page scrolls without waiting on them, and a redraw in
 // the middle of a pinch does not cut it off.

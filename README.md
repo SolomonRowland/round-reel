@@ -23,6 +23,7 @@ npm test               # scoring, graphics data and camera zoom rules
 npm run test:app       # full walk through in a browser with a fake camera (needs Playwright and ffmpeg)
 npm run test:taps      # touch screen sweep: every choice works with one tap
 npm run test:zoom      # the camera starts on the standard lens, never goes wider, and zooms while recording
+npm run test:tracer    # the shot tracer: three taps, matching the ball, the line in the built video (needs ffmpeg)
 npm run test:voice     # voice only intro and closing
 npm run test:login     # sign in, with the account service stood in for
 npm run test:captions  # captions from speech (needs espeak-ng and a connection for the speech model)
@@ -51,5 +52,5 @@ The camera only works on `https` or `localhost`.
 ## Known limits
 
 - Camera quality in a web app is set by the browser, and on iPhone it is lower than the Camera app. For the best picture today, film in the Camera app and use **Upload Video**. A native iPhone build (Capacitor) is the plan once the design is settled.
-- The ball tracer is drawn by hand in the Studio. The app does not track the ball.
+- The shot tracer is made by hand in the Studio with three taps (the ball, where it lands, the top of the flight). The app finds the hit by its sound but does not track the ball.
 - Rounds and clips live on one device. The account signs you in and nothing is synced.
