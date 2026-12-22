@@ -14,7 +14,7 @@ import { CLUBS, CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 40; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 41; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -197,6 +197,7 @@ function home() {
 
 /* ---------- settings ---------- */
 const GEAR = ['M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.2a3.2 3.2 0 1 1 0-6.4 3.2 3.2 0 0 1 0 6.4z'];
+const MIC = ['M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z'];
 const gear = () => `<button class="gear" data-go="settings" aria-label="Settings">${svg(GEAR, 'width="26" height="26"')}</button>`;
 /** The owner of this phone: who they are, their golf, and how they like the app. */
 function profile() {
@@ -235,6 +236,11 @@ function settings() {
     <div class="col" style="gap:6px"><span>My clubs and how far I hit each, in yards</span>
       <div class="clubs">${CLUBS.map(([id, n, d]) => `<label><span>${n}</span><input type="number" inputmode="numeric" min="1" max="400" data-club="${id}" value="${esc(p.clubs[id] || '')}" placeholder="${d}" aria-label="${n} yards"></label>`).join('')}</div>
       <p class="muted">Leave a club empty if it is not in your bag. The grey numbers are only examples. Your handicap is used in games that play with handicaps. Club distances are saved for you now and are not shown in videos yet.</p></div></div></div>
+  <div class="col"><h2>Microphone</h2><div class="card pad col">
+    <div><b>${p.micId ? esc(p.micName || 'Chosen microphone') : 'Phone\u2019s Choice'}</b><br><span class="muted">${p.micId ? 'Used for every clip and voice recording. If it is not connected, the phone\u2019s own microphone is used.' : 'The phone picks. With an external microphone plugged in or paired, most phones switch to it by themselves.'}</span></div>
+    ${ui.mics ? `<div class="opts"><button class="chip" data-mic="" aria-pressed="${!p.micId}">Phone\u2019s Choice</button>${ui.mics.map((m) => `<button class="chip" data-mic="${esc(m.id)}" aria-pressed="${p.micId === m.id}">${esc(m.name)}</button>`).join('')}</div>${ui.mics.length ? '' : '<p class="muted">No microphones were found.</p>'}` : ''}
+    <button class="btn" data-act="mic-find">${ui.mics ? 'Look Again' : 'Find Microphones'}</button>
+    <p class="muted">To use an external microphone, plug it in or pair it over Bluetooth first, then tap ${ui.mics ? 'Look Again' : 'Find Microphones'} and choose it. The phone will ask to use the microphone the first time.</p></div></div>
   <div class="col"><h2>Appearance</h2><div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match Phone']].map(([id, n]) => `<button data-theme-pick="${id}" aria-pressed="${p.theme === id}">${n}</button>`).join('')}</div>
     <p class="muted">This changes the app only. The look of your videos is set in each layout.</p></div>
   <div class="col"><h2>New Rounds Start With</h2><div class="seg">${[9, 18].map((n) => `<button data-prof-holes="${n}" aria-pressed="${(p.holes === 9 ? 9 : 18) === n}">${n} Holes</button>`).join('')}</div></div>
@@ -502,23 +508,25 @@ function film() {
   if (r.done && !ui.outro) return go('final'), '';
   const k = lookOf(r), h = r.hole, n = r.clips.filter((c) => c.h === h).length, lastHole = h === r.holes - 1;
   const camOn = cam.cameraOpen();
+  const micOn = cam.micOnly(), voiceOk = ui.outro || (r.stage === 'intro' && ui.side); // voice only is for the intro and the closing
   const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'Opening' : 'Hole ' + holeNo(r, h) + ' of ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
-  const fr = `<div class="sticky">${frame(k, `<canvas id="camcv" width="${size(k)[0]}" height="${size(k)[1]}"></canvas>${camOn || (r.stage !== 'play' && !ui.side) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Use Upload Video instead.'}</div>`}${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
+  const fr = `<div class="sticky">${frame(k, `<canvas id="camcv" width="${size(k)[0]}" height="${size(k)[1]}"></canvas>${micOn && voiceOk ? `<div class="msg">${svg(MIC, 'width="40" height="40"')}<br>Voice only. ${ui.outro ? 'The final scorecard' : 'The opening card'} shows while you talk.</div>` : ''}${camOn || (r.stage !== 'play' && !ui.side) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Use Upload Video instead.'}</div>`}${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
   // The camera controls, shared by golf shots, the filmed intro and extras.
   const turn = '';
   const recorder = (label) => `${message()}${turn}
-  <div class="row between"><div class="col" style="gap:2px"><b>${label}</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
+  <div class="row between"><div class="col" style="gap:2px"><b>${label}</b><span class="muted" id="caminfo">${ui.busy || (micOn ? 'Microphone is on. No picture is recorded.' : camOn ? camLine() : '')}${camOn && profile().micId && cam.micName() ? '<br>Sound from ' + esc(cam.micName()) : ''}</span></div>
     ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn On Camera</button>' : ''}</div>
+  ${voiceOk && cam.cameraSupported() && !cam.recording() && !counting() ? (micOn ? '<button class="btn" data-act="camera">Switch To Camera</button>' : `<button class="btn" data-act="mic">${svg(MIC)} ${camOn ? 'Switch To Voice Only' : 'Record Voice Only'}</button>`) : ''}
   ${ui.lastClip && ui.lastClip.at === spot(r) && !cam.recording() && !counting() && r.clips.some((c) => c.id === ui.lastClip.id) ? `<div class="note row between"><span><b>Saved.</b> Not happy with it?</span><button class="btn" data-act="redo">Redo</button></div>` : ''}
-  ${camOn ? `<label class="col" style="gap:0"><span class="row between"><b>Zoom</b><span class="muted" id="zoomval">${(ui.zoom || 1).toFixed(1)}×</span></span>
+  ${camOn && !micOn ? `<label class="col" style="gap:0"><span class="row between"><b>Zoom</b><span class="muted" id="zoomval">${(ui.zoom || 1).toFixed(1)}×</span></span>
     <input type="range" min="1" max="4" step="0.1" value="${ui.zoom || 1}" data-camzoom aria-label="Zoom" ${cam.recording() ? 'disabled' : ''}></label>` : ''}
   ${camOn ? `<div class="col"><h2>Start Timer</h2><div class="seg">${DELAYS.map(([n, t]) => `<button data-delay="${n}" aria-pressed="${(r.delay || 0) === n}">${t}</button>`).join('')}</div>
     <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. You hear beep, beep, ding, and recording starts right after the ding.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}`;
   const closing = r.clips.find((c) => c.end);
   const addFiles = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload Video<input type="file" accept="video/*" multiple data-import></label><p class="muted">Use a video you already filmed with your phone's camera. You can pick several at once.</p>`;
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-  if (ui.outro) return `<div class="bar"><button class="btn icon" data-act="outro-done" aria-label="Back">${svg(BACK)}</button><span class="step">Closing Video</span><span style="width:48px"></span></div>${fr}${recorder(closing ? 'Closing video filmed, ' + time(closing.b - closing.a) : 'No closing video yet')}
-    <p class="muted">The final scorecard plays over this video. A slow view of the course, the clubhouse or the group works well. Filming again replaces the one you have.</p>
+  if (ui.outro) return `<div class="bar"><button class="btn icon" data-act="outro-done" aria-label="Back">${svg(BACK)}</button><span class="step">Closing Video</span><span style="width:48px"></span></div>${fr}${recorder(closing ? (closing.au ? 'Closing voice recorded, ' : 'Closing video filmed, ') + time(closing.b - closing.a) : 'No closing video yet')}
+    <p class="muted">The final scorecard plays over this video. A slow view of the course, the clubhouse or the group works well. Or record your voice only, and the scorecard plays on a plain color while you talk. Recording again replaces the one you have.</p>
     ${addFiles}
     <button class="btn primary big" data-act="outro-done">Done</button>`;
   if (r.stage === 'intro') {
@@ -528,7 +536,7 @@ function film() {
     <button class="btn big" data-act="tee">${ni ? 'Start Hole 1' : 'Skip To Hole 1'}</button>
     ${ni ? `<p class="muted">${count(ni, 'intro clip', 'intro clips')} filmed.</p>` : ''}`;
     return `${top}${fr}${recorder(count(ni, 'intro clip', 'intro clips'))}
-    <p class="muted">Intro clips play after the opening card, with no scoreboard on them. Film as many as you like.</p>
+    <p class="muted">Intro clips play after the opening card, with no scoreboard on them. Film as many as you like. A voice only recording plays with the opening card on screen.</p>
     ${addFiles}
     <button class="btn primary big" data-act="tee">Start Hole 1</button>`;
   }
@@ -587,8 +595,8 @@ function finalScreen() {
   ${aw.length ? `<div class="row wrap">${aw.map((a) => `<div class="award"><span class="muted">${a.t}</span><b>${esc(a.n)}</b><span class="muted">${a.d}</span></div>`).join('')}</div>` : ''}
   ${played(r) ? `<div class="card scroll"><table><tr><th>${teamEntry(r) ? 'Team' : 'Player'}</th><th>Strokes</th><th>To par</th><th>Birdies</th><th>Pars</th><th>Bogeys+</th></tr>
     ${st.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.st}</td><td>${fmtPar(x.toPar)}</td><td>${x.b}</td><td>${x.p}</td><td>${x.bo}</td></tr>`).join('')}</table></div>` : '<p class="note">No holes were scored.</p>'}
-  <button class="btn" data-act="outro">${svg(CAMERA)} ${r.clips.some((c) => c.end) ? 'Change The Closing Video' : 'Film A Closing Video'}</button>
-  <p class="muted">Optional. The final scorecard plays over it. Without one, the scorecard plays on a plain color.</p>
+  <button class="btn" data-act="outro">${svg(CAMERA)} ${r.clips.some((c) => c.end) ? 'Change The Closing Video' : 'Film A Closing Video Or Voice'}</button>
+  <p class="muted">Optional. The final scorecard plays over it. You can film a video or record your voice only. Without one, the scorecard plays on a plain color.</p>
   <button class="btn primary big" data-go="studio">Review And Export The Video</button>
   ${canResume ? '<button class="btn" data-act="resume">Keep Playing This Round</button>' : ''}`;
 }
@@ -605,11 +613,11 @@ function studio() {
   <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}${it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. The zoom shows in the finished video, not in this preview.</p>` : ''}
     <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? (x.x ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
   <div class="insp col">
-    ${clip ? `<div class="card pad col"><h2>Trim this clip</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
+    ${clip ? `<div class="card pad col"><h2>${clip.au ? 'Trim this voice recording' : 'Trim this clip'}</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
       ${clip && !clip.x && sharedStrokes(r) ? `<div class="row between"><span>Counts as</span><span class="row"><button class="stepper" data-act="cstroke" data-d="-1" aria-label="One stroke back" ${it.shot < 2 ? 'disabled' : ''}>−</button><b style="white-space:nowrap">Stroke ${it.shot}</b><button class="stepper" data-act="cstroke" data-d="1" aria-label="One stroke on">+</button></span></div>` : ''}
-      ${clip ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
+      ${clip && !clip.au ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">Delete This Clip</button></div>` : ''}
     ${clip && !clip.x ? `<div class="card pad col"><h2>Ball Tracer</h2>
       ${ui.draw ? `<p><b>Draw the ball's path on the picture.</b> Start on the ball and drag to where it lands, in one go. It does not have to be neat. The app turns it into a smooth arc.</p><button class="btn" data-act="trace-cancel">Cancel</button>`
@@ -682,8 +690,8 @@ function paint(animate) {
     else if (it.k === 'winner') drawCard(ctx, W, H, finalModel(r), k, ph);
     else if (it.k === 'final') { backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
     else if (it.k === 'recap') { const pic = bgFor(r, k, it.h); if (pic) drawCover(ctx, pic, W, H); else drawScene(ctx, W, H); drawFull(ctx, W, H, fullModel(r, it.h), k, ph, 1, null); }
-    else if (it.card === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph, 1);
-    else if (it.card === 'final') drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null);
+    else if (it.card === 'intro') { if (it.au) drawCard(ctx, W, H, introModel(r, k), k, ph); else drawCard(ctx, W, H, introModel(r, k), k, ph, 1); }
+    else if (it.card === 'final') { if (it.au) backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
     else if (!it.x) {
       const c = r.clips[it.i], vid = document.getElementById('clipv');
       if (c && c.tr && k.tracer && !ui.draw) { // the whole line while paused, flying while the clip plays
@@ -780,8 +788,9 @@ async function addClip(blob, seconds, filmed) {
   await putClip(id, blob);
   const m = await measure(blob);
   const dur = Math.round((m.dur > 0 ? m.dur : seconds || 0) * 100) / 100;
-  if (!dur) { await deleteClip(id); throw new Error('That file could not be read as a video.'); }
+  if (!dur) { await deleteClip(id); throw new Error('That recording could not be read.'); }
   const clip = { id, who: who(r), h: r.hole, a: 0, b: dur, dur, w: m.w, vh: m.h, fps: m.fps, size: blob.size };
+  if (m.audio) clip.au = true; // a voice recording, with no picture
   if (ui.outro) { // the closing video: there is only one, so a new one replaces the old
     for (const old of r.clips.filter((c) => c.end)) await deleteClip(old.id).catch(() => {});
     r.clips = r.clips.filter((c) => !c.end); clip.h = r.holes; clip.x = true; clip.end = true; r.look.finalBg = 'clip';
@@ -957,6 +966,11 @@ const ACT = {
   'course-open'() { ui.course = { ...(ui.course || {}), open: true, view: null }; redraw(); },
   'course-close'() { ui.course.open = false; redraw(); },
   'course-clear'() { const r = S.draft; if (r.look.label === r.courseLabel) r.look.label = ''; delete r.courseLabel; delete r.course; r.pars = Array(18).fill(4); r.yards = {}; r.si = {}; ui.course = {}; change(); },
+  async 'mic-find'() {
+    try { ui.mics = await cam.listMics(); ui.msg = ''; }
+    catch (e) { ui.msg = e && e.name === 'NotAllowedError' ? 'Microphone access was turned down. Allow the microphone for this site in your browser settings.' : 'Microphones could not be listed on this browser.'; }
+    redraw();
+  },
   'prof-fill'() { const p = profile(); p.fill = p.fill === false; change(); },
   async 'update-app'() {
     ui.updating = 'Getting the newest version…'; redraw();
@@ -995,11 +1009,16 @@ const ACT = {
     S.draft = null; ui.msg = ''; save(); keepStorage(); go('film');
   },
   side() { ui.side = !ui.side; if (!ui.side) stopCount(); redraw(); },
-  tee() { if (cam.recording()) return; stopCount(); ui.side = false; round().stage = 'play'; change(); },
+  tee() { if (cam.recording()) return; stopCount(); ui.side = false; if (cam.micOnly()) cam.closeCamera(); round().stage = 'play'; change(); },
   async camera() {
     const r = round();
     try { await cam.openCamera(liveVideo, lookOf(r).shape); ui.msg = ''; stayAwake(true); }
     catch (e) { ui.msg = e && e.name === 'NotAllowedError' ? 'Camera access was turned down. Allow the camera for this site in your browser settings, or use Upload Video.' : 'The camera could not start: ' + (e.message || e); }
+    redraw();
+  },
+  async mic() {
+    try { await cam.openMic(); ui.msg = ''; stayAwake(true); }
+    catch (e) { ui.msg = e && e.name === 'NotAllowedError' ? 'Microphone access was turned down. Allow the microphone for this site in your browser settings.' : 'The microphone could not start: ' + (e.message || e); }
     redraw();
   },
   rec() { toggleRecord(); },
@@ -1067,6 +1086,7 @@ app.addEventListener('click', (ev) => {
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
   if (d.authmode) { ui.auth.mode = d.authmode; ui.auth.msg = ''; return redraw(); }
   if (d.tee) { const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, d.tee, true); return change(); } // only the distances move, so corrected pars stay
+  if ('mic' in d && view() === 'settings') { const p = profile(), m = (ui.mics || []).find((x) => x.id === d.mic); p.micId = m ? m.id : ''; p.micName = m ? m.name : ''; cam.setMic(p.micId); return change(); }
   if (d.themePick) { profile().theme = d.themePick; applyTheme(); return change(); }
   if (d.profHoles) { profile().holes = +d.profHoles; return change(); }
   if (d.vtee) { ui.course.viewTee = d.vtee; return redraw(); }
@@ -1185,6 +1205,7 @@ window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamer
 loadFonts().then(() => paint());
 sceneReady.then(() => paint());
 applyTheme();
+cam.setMic(profile().micId);
 measureStorage();
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
