@@ -153,7 +153,7 @@ function film() {
   const k = lookOf(r), h = r.hole, n = r.clips.filter((c) => c.h === h).length, lastHole = h === r.holes - 1;
   const camOn = cam.cameraOpen();
   const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'Opening' : 'Hole ' + (h + 1) + ' of ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
-  const fr = `<div class="sticky">${frame(k, `<video id="live" playsinline muted autoplay></video>${camOn || r.stage !== 'play' ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Add clips from your phone instead.'}</div>`}<div class="badge" id="badge" hidden><i></i><span></span></div>`)}</div>`;
+  const fr = `<div class="sticky">${frame(k, `<video id="live" playsinline muted autoplay></video>${camOn || r.stage !== 'play' ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Add clips from your phone instead.'}</div>`}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
   if (r.stage === 'intro') {
     return `${top}${fr}<p class="muted">This opening card starts your video. The scoreboard is added to your clips when you export, so the footage itself stays clean.</p>
     <button class="btn primary big" data-act="tee">Start hole 1</button>`;
@@ -163,9 +163,9 @@ function film() {
     <button class="btn" data-act="replay">Replay the card</button>
     <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish the round' : 'Go to hole ' + (h + 2)}</button>`;
   }
-  return `${top}${fr}${message()}
+  return `${top}${fr}${message()}${camOn ? `<p class="warn" id="turn" ${turned(k) ? '' : 'hidden'}>${k.shape === 'tall' ? 'Turn your phone upright. This video is tall, so a sideways clip gets its sides cropped.' : 'Turn your phone sideways. This video is wide, so an upright clip gets its top and bottom cropped.'}</p>` : ''}
   <div class="row between"><div class="col" style="gap:2px"><b>${n} ${n === 1 ? 'clip' : 'clips'} on this hole</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
-    ${camOn ? '<button class="recbtn" id="rec" data-act="rec" aria-pressed="false" aria-label="Record"><i></i></button>' : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
+    ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording()}" aria-label="${cam.recording() ? 'Stop recording' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
   ${r.players.length > 1 ? `<div class="col"><h2>Who Is Hitting</h2>${whoPicker(r, who(r), 'who')}<p class="muted">The next clip is shot ${nextShot(r, h, who(r))} for ${esc(whoName(r, who(r)))} on this hole.</p></div>` : ''}
   <label class="btn">Add clips from this phone<input type="file" accept="video/*" multiple data-import></label>
   <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
@@ -178,6 +178,8 @@ function film() {
 const who = (r) => (r.players.some((p) => p.id === r.who) ? r.who : r.players[0].id);
 const whoName = (r, id) => { const p = r.players.find((x) => x.id === id); return p ? p.name : ''; };
 const whoPicker = (r, cur, attr) => `<div class="opts">${r.players.map((p) => `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(p.name)}</button>`).join('')}</div>`;
+/** True on a phone held the wrong way for the chosen video shape. */
+const turned = (k) => matchMedia('(pointer: coarse)').matches && (k.shape === 'tall') === (innerWidth > innerHeight);
 const camLine = () => { const i = cam.info(); return i.w ? `Camera is on at ${i.w} × ${i.h}` : 'Camera is on'; };
 
 function finalScreen() {
@@ -330,12 +332,13 @@ async function importFiles(files) {
 }
 async function toggleRecord() {
   const btn = document.getElementById('rec'), badge = document.getElementById('badge');
+  // the screen can be redrawn while recording, so the timer looks the badge up each time
+  const show = () => { const b = document.getElementById('badge'); if (b) b.querySelector('span').textContent = 'REC ' + time(cam.elapsed()); };
   if (!cam.recording()) {
     try { cam.startRecording(); } catch (e) { ui.msg = 'Recording could not start: ' + (e.message || e); return redraw(); }
     btn.setAttribute('aria-pressed', 'true'); btn.setAttribute('aria-label', 'Stop recording');
     badge.hidden = false; badge.classList.add('on');
-    clearInterval(tick); tick = setInterval(() => { badge.querySelector('span').textContent = 'REC ' + time(cam.elapsed()); }, 250);
-    badge.querySelector('span').textContent = 'REC 0:00';
+    clearInterval(tick); tick = setInterval(show, 250); show();
     return;
   }
   clearInterval(tick);
@@ -478,6 +481,7 @@ app.addEventListener('change', async (ev) => {
   if (d.trim || d.playerName != null || d.teamName != null) redraw();
 });
 window.addEventListener('hashchange', () => { ui.msg = ''; ui.confirm = ''; render(); });
+window.addEventListener('resize', () => { const el = document.getElementById('turn'), r = round(); if (el && r) el.hidden = !turned(lookOf(r)); });
 window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });
 
 loadFonts().then(() => paint());

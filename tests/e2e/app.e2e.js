@@ -51,6 +51,11 @@ try {
     if (hole === 1) await page.click('[data-who]:nth-child(2)');
     await page.click('#rec'); await wait(2200);
     if (hole === 0) await shot('08-film-recording');
+    if (hole === 0) { // changing par mid clip must not reset the record button
+      await page.click('[data-par="3"]');
+      assert.equal(await page.getAttribute('#rec', 'aria-pressed'), 'true', 'record button stays on');
+      assert.ok(await page.isVisible('#badge'), 'timer stays visible');
+    }
     await page.click('#rec'); await page.waitForFunction((n) => document.body.textContent.includes(n + ' clip on this hole') || document.body.textContent.includes(n + ' clips on this hole'), 1, { timeout: 20000 });
     await page.click('[data-par="5"]'); await page.fill('[data-yards]', '512');
     await page.click('[data-score][data-d="-1"]');
