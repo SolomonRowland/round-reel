@@ -559,6 +559,8 @@ app.addEventListener('pointerdown', (ev) => { if (ev.target.id === 'cropcv') { d
 app.addEventListener('pointermove', (ev) => { if (!dragAt || !ui.crop) return; ui.crop.x += ev.clientX - dragAt[0]; ui.crop.y += ev.clientY - dragAt[1]; dragAt = [ev.clientX, ev.clientY]; paintCrop(); });
 app.addEventListener('pointerup', () => { dragAt = null; });
 app.addEventListener('pointercancel', () => { dragAt = null; });
+// The app does not zoom. Safari ignores the viewport setting for pinch, so the gesture is stopped here too.
+['gesturestart', 'gesturechange'].forEach((n) => document.addEventListener(n, (ev) => ev.preventDefault(), { passive: false }));
 window.addEventListener('hashchange', () => { ui.msg = ''; ui.confirm = ''; render(); });
 window.addEventListener('resize', () => { const el = document.getElementById('turn'), r = round(); if (el && r) el.hidden = !turned(lookOf(r)); });
 // the screen lock is dropped when the app goes to the background, so take it again on return
