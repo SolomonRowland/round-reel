@@ -1,0 +1,158 @@
+// Builds the finished video on the device: opening card, every clip with the scoreboard drawn on,
+// the end of hole card after each hole, then the final card. Nothing is uploaded.
+
+import {
+  Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
+  BufferTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
+} from '../vendor/mediabunny.min.mjs';
+import { timeline, boardModel, fullModel, introModel, finalModel, RECAP_GROW_SECONDS } from './engine.js';
+import { drawBoard, drawFull, drawCard, boardRect, loadFonts } from './graphics.js';
+
+/** Read a clip's real size, length and frame rate. */
+export async function measure(blob) {
+  const out = { ok: false, dur: 0, w: 0, h: 0, fps: 0 };
+  try {
+    const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+    const vt = await input.getPrimaryVideoTrack();
+    if (!vt) throw new Error('No video in this file');
+    out.w = vt.displayWidth; out.h = vt.displayHeight;
+    out.dur = (await input.computeDuration()) - (await vt.getFirstTimestamp());
+    try { out.fps = Math.round((await vt.computeFrameRateMetrics()).bestGuessFrameRate); } catch (e) { /* unknown */ }
+    out.ok = await vt.canDecode();
+    if (!out.ok) out.error = 'This browser cannot play back this clip\'s format';
+    input.dispose();
+  } catch (e) { out.error = String(e.message || e); }
+  return out;
+}
+
+/** Sound from every clip is turned into 48 kHz stereo so clips with different audio can be joined. */
+function to48k(s) {
+  const n = s.numberOfFrames, ch = s.numberOfChannels;
+  if (!n) return null;
+  const L = new Float32Array(n), R = new Float32Array(n);
+  s.copyTo(L, { planeIndex: 0, format: 'f32-planar' });
+  if (ch > 1) s.copyTo(R, { planeIndex: 1, format: 'f32-planar' }); else R.set(L);
+  const m = Math.max(1, Math.round((n * 48000) / s.sampleRate)), out = new Float32Array(m * 2), k = n / m;
+  for (let i = 0; i < m; i++) {
+    const x = i * k, a = Math.floor(x), b = Math.min(n - 1, a + 1), f = x - a;
+    out[2 * i] = L[a] + (L[b] - L[a]) * f; out[2 * i + 1] = R[a] + (R[b] - R[a]) * f;
+  }
+  return out;
+}
+
+export const SIZES = { 1080: 'Full HD 1080p', 720: 'HD 720p, faster and smaller' };
+
+/**
+ * @param r the round
+ * @param look the video look
+ * @param opts { size: 1080 | 720, getClip(id) -> Promise<Blob>, photos, onProgress(fraction, label) }
+ */
+export async function exportRound(r, look, opts) {
+  const short = opts.size === 720 ? 720 : 1080, long = Math.round((short * 16) / 9);
+  const W = look.shape === 'tall' ? short : long, H = look.shape === 'tall' ? long : short;
+  const say = opts.onProgress || (() => {});
+  const items = timeline(r, look), total = items.reduce((a, x) => a + x.len, 0) || 1;
+  if (!items.some((x) => x.k === 'clip')) throw new Error('There are no clips to export yet.');
+  await loadFonts([look.font]);
+
+  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const back = document.createElement('canvas'); back.width = W; back.height = H;
+  const bctx = back.getContext('2d'); bctx.fillStyle = '#0E1512'; bctx.fillRect(0, 0, W, H);
+
+  let vcodec = await getFirstEncodableVideoCodec(['avc', 'hevc'], { width: W, height: H }), mp4 = true;
+  if (!vcodec) { vcodec = await getFirstEncodableVideoCodec(['vp9', 'vp8', 'av1'], { width: W, height: H }); mp4 = false; }
+  if (!vcodec) throw new Error('This browser cannot make a video at ' + W + ' \u00d7 ' + H + '. Try the smaller size.');
+  let acodec = mp4 ? 'aac' : 'opus', note = '';
+  if (!(await canEncodeAudio(acodec))) {
+    if (mp4) {
+      try { const m = await import('../vendor/mediabunny-aac-encoder.min.mjs'); m.registerAacEncoder(); if (!(await canEncodeAudio('aac'))) acodec = null; } catch (e) { acodec = null; }
+    } else acodec = null;
+  }
+  if (!acodec) note = 'This browser could not add sound.';
+
+  const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target: new BufferTarget() });
+  const vs = new CanvasSource(canvas, { codec: vcodec, bitrate: opts.size === 720 ? QUALITY_MEDIUM : QUALITY_HIGH });
+  output.addVideoTrack(vs);
+  let as = null;
+  if (acodec) { as = new AudioSampleSource({ codec: acodec, bitrate: QUALITY_HIGH }); output.addAudioTrack(as); }
+  await output.start();
+
+  let t = 0, aEnd = 0, frames = 0;
+  const started = performance.now();
+  const silence = async (from, secs) => {
+    if (!as) return;
+    let s = Math.max(from, aEnd);
+    const end = from + secs;
+    while (s < end - 0.001) {
+      const d = Math.min(1, end - s), n = Math.round(d * 48000);
+      const smp = new AudioSample({ data: new Float32Array(n * 2), format: 'f32', numberOfChannels: 2, sampleRate: 48000, timestamp: s });
+      await as.add(smp); smp.close(); s += d;
+    }
+    aEnd = Math.max(aEnd, end);
+  };
+  /** Add `secs` of drawn frames. `draw(time)` is called for each one. */
+  const drawn = async (secs, fps, draw) => {
+    const from = t, n = Math.round(secs * fps);
+    await Promise.all([(async () => { for (let i = 0; i < n; i++) { draw(i / fps); await vs.add(from + i / fps, 1 / fps); frames++; } })(), silence(from, secs)]);
+    t = from + secs; say(t / total, '');
+  };
+
+  for (const it of items) {
+    if (it.k === 'intro') {
+      say(t / total, 'Opening card');
+      await drawn(it.len, 10, () => drawCard(ctx, W, H, introModel(r, look), look, opts.photos));
+    } else if (it.k === 'final') {
+      say(t / total, 'Final card');
+      await drawn(it.len, 10, () => drawCard(ctx, W, H, finalModel(r), look, opts.photos));
+    } else if (it.k === 'recap') {
+      say(t / total, 'Hole ' + (it.h + 1) + ' scoreboard');
+      const fm = fullModel(r, it.h), from = boardRect(W, H, boardModel(r, it.h, look, 0), look);
+      await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm, look, opts.photos, time / RECAP_GROW_SECONDS, from); });
+    } else if (it.len > 0.05) {
+      say(t / total, 'Hole ' + (it.h + 1) + ', clip ' + it.shot);
+      const blob = await opts.getClip(it.id);
+      if (!blob) continue;
+      const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+      const vt = await input.getPrimaryVideoTrack(), at = await input.getPrimaryAudioTrack();
+      if (!vt || !(await vt.canDecode())) { input.dispose(); continue; }
+      const base = t, bm = boardModel(r, it.h, look, it.shot);
+      const vjob = (async () => {
+        const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp();
+        let end = 0, prev = -1;
+        for await (const s of sink.samples(first + it.a, first + it.b)) {
+          let ts = s.timestamp - first - it.a;
+          if (ts < -0.0005) { s.close(); continue; }
+          ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
+          const d = s.duration || 1 / 30;
+          s.drawWithFit(bctx, { fit: 'cover' }); s.close();
+          ctx.drawImage(back, 0, 0); drawBoard(ctx, W, H, bm, look, opts.photos);
+          await vs.add(base + ts, d); frames++; end = ts + d;
+          if (frames % 6 === 0) say((base + ts) / total, '');
+        }
+        return end;
+      })();
+      const ajob = (async () => {
+        if (!as || !at || !(await at.canDecode())) return;
+        const sink = new AudioSampleSink(at), first = await at.getFirstTimestamp();
+        await silence(aEnd, Math.max(0, base - aEnd));
+        for await (const s of sink.samples(first + it.a, first + it.b)) {
+          if (s.timestamp < first + it.a - 0.03) { s.close(); continue; }
+          const o = to48k(s); s.close();
+          if (!o) continue;
+          const smp = new AudioSample({ data: o, format: 'f32', numberOfChannels: 2, sampleRate: 48000, timestamp: aEnd });
+          aEnd += o.length / 2 / 48000; await as.add(smp); smp.close();
+        }
+      })();
+      const [len] = await Promise.all([vjob, ajob]);
+      t = base + len; await silence(aEnd, Math.max(0, t - aEnd)); input.dispose();
+    }
+  }
+  say(1, 'Finishing the file');
+  await output.finalize();
+  const buf = output.target.buffer;
+  return {
+    blob: new Blob([buf], { type: mp4 ? 'video/mp4' : 'video/webm' }), ext: mp4 ? 'mp4' : 'webm', mp4,
+    w: W, h: H, seconds: t, took: (performance.now() - started) / 1000, size: buf.byteLength, note,
+  };
+}

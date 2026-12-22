@@ -1,0 +1,82 @@
+// Walks the whole app in a real browser with a fake camera: set up a round, film two holes,
+// score them, and build the video. Run with: npm run test:app
+import { createRequire } from 'node:module';
+import { spawn, execFileSync } from 'node:child_process';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+
+// require() finds a globally installed Playwright as well as a local one
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const out = path.join(root, 'tests/e2e/out');
+mkdirSync(out, { recursive: true });
+const PORT = 8767, URL = `http://localhost:${PORT}/`;
+const server = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: root, stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let browser;
+try {
+  await wait(800);
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const shot = (n) => page.screenshot({ path: path.join(out, n + '.png') });
+  const noSideScroll = async (n) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'sideways scroll on ' + n);
+
+  await page.goto(URL); await shot('01-home'); await noSideScroll('home');
+  await page.click('[data-act=create]');
+  await page.fill('[data-player-name="0"]', 'Solo'); await page.fill('[data-player-name="1"]', 'Riley');
+  await page.click('[data-act=add-player]'); await page.click('[data-teams="1"]');
+  await shot('02-players'); await noSideScroll('players');
+  await page.click('[data-teams="0"]'); await page.click('[data-holes="9"]');
+  await page.click('[data-go=look]');
+  for (const s of ['Ticker', 'Classic', 'Minimal', 'Broadcast']) { await page.click(`[data-look-style=${s}]`); await wait(150); await shot('03-look-' + s); }
+  await page.click('[data-preview=recap]'); await wait(1300); await shot('04-look-recap');
+  await page.click('[data-preview=intro]'); await shot('05-look-intro');
+  await page.click('[data-preview=final]'); await shot('06-look-final');
+  await page.fill('[data-look-label]', 'Sunday skins'); await noSideScroll('look');
+  await page.click('[data-act=start]');
+  await shot('07-film-intro');
+  await page.click('[data-act=tee]');
+  await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
+  for (let hole = 0; hole < 2; hole++) {
+    await page.click('#rec'); await wait(2200);
+    if (hole === 0) await shot('08-film-recording');
+    await page.click('#rec'); await page.waitForFunction((n) => document.body.textContent.includes(n + ' clip on this hole') || document.body.textContent.includes(n + ' clips on this hole'), 1, { timeout: 20000 });
+    await page.click('[data-par="5"]'); await page.fill('[data-yards]', '512');
+    await page.click('[data-score][data-d="-1"]');
+    await noSideScroll('film');
+    await page.click('[data-act=hole-done]'); await wait(1300); await shot('09-film-recap-' + (hole + 1));
+    if (hole === 0) { await page.click('[data-act=next]'); await page.waitForSelector('#rec'); }
+  }
+  await page.click('[data-go=studio]'); await wait(300);
+  await page.setViewportSize({ width: 1280, height: 800 }); await wait(200); await shot('10-studio'); await noSideScroll('studio');
+  await page.click('[data-sel="1"]'); await wait(500); await shot('11-studio-clip');
+  await page.click('[data-size="720"]');
+  await page.click('[data-act=export]');
+  await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
+  await shot('12-exported');
+  const b64 = await page.evaluate(async () => {
+    const v = document.getElementById('result'); if (!v) return null;
+    const buf = new Uint8Array(await (await fetch(v.src)).arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192)); return btoa(s);
+  });
+  assert.ok(b64, 'export failed: ' + (await page.textContent('.insp')));
+  const file = path.join(out, 'export.mp4'); writeFileSync(file, Buffer.from(b64, 'base64'));
+  const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]).toString());
+  const v = probe.streams.find((s) => s.codec_type === 'video'), a = probe.streams.find((s) => s.codec_type === 'audio');
+  assert.ok(v, 'no video stream'); assert.equal(v.width, 1280); assert.equal(v.height, 720);
+  const dur = +probe.format.duration;
+  // intro 4 + two clips of about 2 + two recaps of 4.5 = about 17 seconds (round not finished, so no final card)
+  assert.ok(a, 'no audio stream');
+  assert.ok(dur > 15 && dur < 20, 'unexpected length ' + dur);
+  console.log('video', v.codec_name, v.width + 'x' + v.height, '| audio', a ? a.codec_name + ' ' + a.sample_rate : 'none', '| seconds', dur.toFixed(1));
+  assert.deepEqual(errors, [], 'page errors');
+  console.log('app e2e passed');
+} finally {
+  if (browser) await browser.close();
+  server.kill();
+}
