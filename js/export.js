@@ -14,7 +14,13 @@ export async function measure(blob) {
   try {
     const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
     const vt = await input.getPrimaryVideoTrack();
-    if (!vt) throw new Error('No video in this file');
+    if (!vt) { // a voice recording: sound and no picture
+      const at = await input.getPrimaryAudioTrack();
+      if (!at) throw new Error('No video in this file');
+      out.audio = true; out.dur = (await input.computeDuration()) - (await at.getFirstTimestamp());
+      out.ok = await at.canDecode(); if (!out.ok) out.error = 'This browser cannot play back this recording\'s format';
+      input.dispose(); return out;
+    }
     out.w = vt.displayWidth; out.h = vt.displayHeight;
     out.dur = (await input.computeDuration()) - (await vt.getFirstTimestamp());
     try { out.fps = Math.round((await vt.computeFrameRateMetrics()).bestGuessFrameRate); } catch (e) { /* unknown */ }
@@ -187,18 +193,26 @@ export async function exportRound(r, look, opts) {
       if (!blob) continue;
       const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
       const vt = await input.getPrimaryVideoTrack(), at = await input.getPrimaryAudioTrack();
-      if (!vt || !(await vt.canDecode())) { input.dispose(); continue; }
+      if (!it.au && (!vt || !(await vt.canDecode()))) { input.dispose(); continue; }
+      if (it.au && !at) { input.dispose(); continue; }
       if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
       const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who);
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
       const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
       const overlay = (ts) => {
-        if (im && ts < INTRO_SECONDS) drawCard(ctx, W, H, im, look, opts.photos, Math.min(1, (INTRO_SECONDS - ts) / 0.6));
+        if (im && it.au) drawCard(ctx, W, H, im, look, opts.photos); // a voice intro: the opening card stays up for as long as the talking lasts
+        else if (im && ts < INTRO_SECONDS) drawCard(ctx, W, H, im, look, opts.photos, Math.min(1, (INTRO_SECONDS - ts) / 0.6));
         // the full scorecard first, then the winner card fades in for the last few seconds
         if (fm2 && ts < winAt + 0.5) drawFull(ctx, W, H, fm2, look, opts.photos, ts / RECAP_GROW_SECONDS, null);
         if (wm && ts >= winAt) drawCard(ctx, W, H, wm, look, opts.photos, Math.min(1, (ts - winAt) / 0.5));
       };
       const vjob = (async () => {
+        if (it.au) { // no picture was recorded, so the card is drawn over the board colour while the voice plays
+          drawPlain(bctx, W, H, look);
+          const fps = im ? 10 : 30, n = Math.max(1, Math.round((it.b - it.a) * fps));
+          for (let i = 0; i < n; i++) { ctx.drawImage(back, 0, 0); overlay(i / fps); await vs.add(base + i / fps, 1 / fps); frames++; if (i % 10 === 0) say((base + i / fps) / total, ''); }
+          return n / fps;
+        }
         const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), put = zoomed(painter(vt), it.z || 1);
         // a tracer drawn in the studio, moved from the clip's own picture to where the clip sits in this frame
         const tr = !it.x && look.tracer ? (r.clips[it.i] || {}).tr : null;
