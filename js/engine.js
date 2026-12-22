@@ -9,12 +9,12 @@ const MODIFIED = { albatross: 8, eagle: 5, birdie: 2, par: 0, bogey: -1, double:
  *   count: how a team gets its number on a hole: 'best' ball, 'total' of every ball, or one 'team' ball
  */
 export const FORMATS = [
-  { id: 'stroke', name: 'Stroke play', note: 'Each side with its score to par, ranked from first to last.', score: 'par', count: 'best' },
-  { id: 'match', name: 'Match play', note: 'Who is up and by how many holes, for example 2 UP.', score: 'holes', count: 'best' },
-  { id: 'bestball', name: 'Best ball', note: 'Each team with its best score on every hole, as a total to par.', score: 'par', count: 'best' },
+  { id: 'stroke', name: 'Stroke Play', note: 'Each side with its score to par, ranked from first to last.', score: 'par', count: 'best' },
+  { id: 'match', name: 'Match Play', note: 'Who is up and by how many holes, for example 2 UP.', score: 'holes', count: 'best' },
+  { id: 'bestball', name: 'Best Ball', note: 'Each team with its best score on every hole, as a total to par.', score: 'par', count: 'best' },
   { id: 'scramble', name: 'Scramble', note: 'One score per team on each hole, as a total to par.', score: 'par', count: 'team' },
   { id: 'shamble', name: 'Shamble', note: 'Team total to par, counting the best ball after the shared drive.', score: 'par', count: 'best' },
-  { id: 'altshot', name: 'Alternate shot', note: 'Partners take turns hitting one ball. One score per team, as a total to par.', score: 'par', count: 'team' },
+  { id: 'altshot', name: 'Alternate Shot', note: 'Partners take turns hitting one ball. One score per team, as a total to par.', score: 'par', count: 'team' },
   { id: 'skins', name: 'Skins', note: 'Skins won per side, and how many are riding on this hole.', score: 'skins', count: 'best', carry: true },
   { id: 'stableford', name: 'Stableford', note: 'Points per side. Par is 2, birdie 3, eagle 4, bogey 1.', score: 'points', count: 'best', points: STABLEFORD },
   { id: 'modified', name: 'Modified Stableford', note: 'Points that reward attacking. Birdie 2, eagle 5, par 0, bogey \u22121, double bogey or worse \u22123.', score: 'points', count: 'best', points: MODIFIED },
@@ -22,18 +22,18 @@ export const FORMATS = [
 ];
 
 export const SCORINGS = [
-  { id: 'par', name: 'Strokes to par', note: 'Lowest total wins.' },
+  { id: 'par', name: 'Strokes To Par', note: 'Lowest total wins.' },
   { id: 'points', name: 'Points', note: 'Points for each hole. Most points wins.' },
-  { id: 'holes', name: 'Holes won', note: 'Win a hole outright to go up, like match play.' },
+  { id: 'holes', name: 'Holes Won', note: 'Win a hole outright to go up, like match play.' },
   { id: 'skins', name: 'Skins', note: 'Win a hole outright to take the skin.' },
 ];
 export const COUNTS = [
-  { id: 'best', name: 'Best ball', note: 'The best score on the team counts.' },
-  { id: 'total', name: 'Every ball', note: 'All scores on the team are added together.' },
-  { id: 'team', name: 'One team ball', note: 'The team plays one ball and enters one score.' },
+  { id: 'best', name: 'Best Ball', note: 'The best score on the team counts.' },
+  { id: 'total', name: 'Every Ball', note: 'All scores on the team are added together.' },
+  { id: 'team', name: 'One Team Ball', note: 'The team plays one ball and enters one score.' },
 ];
 export const POINT_ROWS = [['albatross', 'Albatross or better'], ['eagle', 'Eagle'], ['birdie', 'Birdie'], ['par', 'Par'], ['bogey', 'Bogey'], ['double', 'Double bogey or worse']];
-export const newCustom = () => ({ name: 'My game', score: 'par', count: 'best', carry: true, points: { ...STABLEFORD } });
+export const newCustom = () => ({ name: 'My Game', score: 'par', count: 'best', carry: true, points: { ...STABLEFORD } });
 
 /** The rules in force for a round. A custom round carries its own. */
 export function rules(r) {
@@ -101,7 +101,7 @@ export function sides(r) {
       .map((t, i) => ({ id: 'T' + i, name: t.name, color: COLORS[t.color] || COLORS.Blue, members: r.players.filter((p) => p.team === i) }))
       .filter((s) => s.members.length);
   }
-  return r.players.map((p, i) => ({ id: p.id, name: p.name, color: COLORS[SOLO_COLORS[i % SOLO_COLORS.length]], members: [p] }));
+  return r.players.map((p, i) => ({ id: p.id, name: p.name, color: COLORS[p.color] || COLORS[SOLO_COLORS[i % SOLO_COLORS.length]], members: [p] })); // a player can pick a colour; otherwise one is given by position
 }
 
 /** A scramble is scored once per team. Every other format is scored per player. */
