@@ -60,8 +60,9 @@ try {
   if (process.env.BETWEEN !== 'photo') await page.click('[data-between=replay]');
   // music: off by default, turn it on, play a sample, choose a track
   assert.equal(await page.getAttribute('[data-act=music-on]', 'aria-pressed'), 'false', 'music is off by default');
-  await page.click('[data-act=music-on]'); await page.click('[data-act=sample][data-id=porch]'); await wait(600);
-  await page.click('[data-act=sample][data-id=porch]'); await page.click('[data-track=porch]'); await shot('06d-look-music');
+  await page.click('[data-act=music-on]'); await page.click('[data-act=sample][data-id=bounce]'); await wait(900);
+  assert.match(await page.textContent('.prow.playing'), /Playing now/, 'the song being sampled is marked as playing'); await shot('06e-look-music-playing');
+  await page.click('[data-act=sample][data-id=bounce]'); assert.equal(await page.locator('.prow.playing').count(), 0, 'tapping again stops it'); await page.click('[data-track=bounce]'); await shot('06d-look-music');
   await page.fill('[data-look-label]', 'Sunday skins'); await noSideScroll('look');
   await page.click('[data-act=start]');
   await shot('07-film-intro');
@@ -118,7 +119,7 @@ try {
   await page.click('[data-sel="2"]'); await wait(500); await shot('11-studio-clip');
   // music can be set part by part, and the song can be switched in the studio
   await page.click('[data-mlev="2"]'); assert.equal(await page.getAttribute('[data-mlev="2"]', 'aria-pressed'), 'true', 'this part is set to loud');
-  await page.click('[data-track=tailwind]'); assert.equal(await page.getAttribute('[data-track=tailwind]', 'aria-pressed'), 'true', 'song switched in the studio');
+  await page.click('[data-track=turn]'); assert.equal(await page.getAttribute('[data-track=turn]', 'aria-pressed'), 'true', 'song switched in the studio');
   await page.click('[data-size="720"]');
   await page.click('[data-act=export]');
   await page.waitForSelector('.modal.dark', { timeout: 5000 }); await shot('11b-building');

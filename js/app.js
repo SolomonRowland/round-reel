@@ -11,7 +11,7 @@ import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 23; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 24; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -127,8 +127,8 @@ async function playSample(r, id) {
 }
 /** The music controls. The same panel is used when designing the video and in the studio. */
 function musicPanel(r, k) {
-  const m = musicOf(k), row = (id, name, mood) => `<div class="prow"><button class="btn icon" data-act="sample" data-id="${id}" aria-label="${ui.playing === id ? 'Stop' : 'Play a sample of'} ${esc(name)}">${ui.busyTrack === id ? '…' : svg(ui.playing === id ? ['M7 6h4v12H7zm6 0h4v12h-4z'] : ['M8 5v14l11-7z'])}</button>
-    <div class="grow"><b>${esc(name)}</b><br><span class="muted">${esc(mood)}</span></div>
+  const m = musicOf(k), row = (id, name, mood) => `<div class="prow${ui.playing === id ? ' playing' : ''}"><button class="btn icon${ui.playing === id ? ' on' : ''}" data-act="sample" data-id="${id}" aria-label="${ui.playing === id ? 'Stop' : 'Play a sample of'} ${esc(name)}">${ui.playing === id ? '<span class="eq"><i></i><i></i><i></i><i></i></span>' : svg(['M8 5v14l11-7z'])}</button>
+    <div class="grow"><b>${esc(name)}</b><br><span class="muted">${ui.playing === id ? (ui.busyTrack === id ? '<b class="now">Loading…</b>' : '<b class="now">Playing now · tap to stop</b>') : esc(mood)}</span></div>
     <button class="chip" style="width:auto;min-width:92px" data-track="${id}" aria-pressed="${m.track === id}">${m.track === id ? 'Chosen' : 'Choose'}</button></div>`;
   return `<div class="card"><button class="toggle" data-act="music-on" aria-pressed="${m.on}"><span>Background music<br><span class="muted">Soft instrumental under the whole video. It is added when the video is built, never while filming.</span></span><span class="track"><i></i></span></button></div>
   ${m.on ? `<div class="card">${TRACKS.map((t) => row(t.id, t.name, t.mood)).join('')}${r.musicFile ? row('own', r.musicFile.name, 'Your own file') : ''}</div>

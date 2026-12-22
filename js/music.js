@@ -1,4 +1,4 @@
-// Background music. The ten built-in tracks are not recordings: each one is a short recipe (tempo,
+// Background music. The built-in tracks are not recordings: each one is a short recipe (tempo,
 // key, chords, drum pattern, bass line) that this file turns into sound on the device. That keeps the
 // app free of music files and of licensing questions. A track is a loop of about a minute.
 // Every track is built on drums and bass, with chords on top.
@@ -17,14 +17,8 @@ export const TRACKS = [
     drums: { k: 'x.......x.x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', r: '.......x........' }, bass: [[0, 4, 0], [6, 2, 4], [8, 3, 0], [12, 2, 2], [14, 2, 4]], chords: ['strum', [0, 6, 8, 14]] },
   { id: 'driver', name: 'Sunday Driver', mood: 'Smooth dance pulse', bpm: 114, root: 45, minor: true, seventh: true, prog: [0, 3, 5, 4],
     drums: { k: 'x...x...x...x...', c: '....x.......x...', o: '..x...x...x...x.', a: 'x.xxx.xxx.xxx.xx' }, bass: [[2, 2, 0], [6, 2, 0], [10, 2, 7], [14, 2, 0]], chords: ['pad', [0]], pump: 0.75 },
-  { id: 'island', name: 'Island Green', mood: 'Easy reggae sway', bpm: 78, root: 45, swing: 0.1, prog: [0, 3, 0, 4],
-    drums: { k: '........x.......', r: '........x.......', h: 'x.x.x.x.x.x.x.x.', o: '..............x.' }, bass: [[0, 3, 0], [4, 2, 4], [6, 2, 7], [10, 2, 4], [12, 3, 2]], chords: ['stab', [2, 6, 10, 14]] },
   { id: 'shadows', name: 'Long Shadows', mood: 'Deep bass, slow and heavy', bpm: 72, root: 37, minor: true, prog: [0, 5, 3, 6],
     drums: { k: 'x.........x.....', s: '........x.......', h: 'x.x.x.xxx.x.x.x.', c: '........x.......' }, bass: [[0, 9, 0], [10, 5, 0]], sub: true, chords: ['pad', [0]], pump: 0.4 },
-  { id: 'porch', name: 'Front Porch', mood: 'Acoustic guitar with a foot tap beat', bpm: 96, root: 43, swing: 0.15, prog: [0, 3, 5, 4],
-    drums: { k: 'x.......x.......', r: '....x.......x...', a: 'x.x.x.x.x.x.x.x.' }, bass: [[0, 4, 0], [8, 3, 4], [12, 4, 0]], chords: ['pick', [0, 2, 4, 6, 8, 10, 12, 14]] },
-  { id: 'tailwind', name: 'Tailwind', mood: 'Driving and bright', bpm: 118, root: 43, prog: [0, 4, 5, 3],
-    drums: { k: 'x.....x.x.....x.', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', o: '..............x.' }, bass: [[0, 2, 0], [2, 2, 0], [4, 2, 0], [6, 2, 0], [8, 2, 0], [10, 2, 0], [12, 2, 0], [14, 2, 4]], chords: ['stab', [0, 3, 6, 11]] },
   { id: 'golden', name: 'Golden Hour', mood: 'Retro synth cruise', bpm: 98, root: 38, minor: true, prog: [0, 5, 2, 6],
     drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.' }, bass: [[0, 1, 0], [2, 1, 0], [4, 1, 7], [6, 1, 0], [8, 1, 0], [10, 1, 0], [12, 1, 7], [14, 1, 0]], chords: ['pad', [0]], pump: 0.55 },
   { id: 'turn', name: 'The Turn', mood: 'Head nod drums and bass', bpm: 90, root: 39, minor: true, seventh: true, swing: 0.28, prog: [0, 3, 0, 4],
