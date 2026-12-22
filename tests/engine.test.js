@@ -271,3 +271,33 @@ test('in a scramble teammates share a stroke, and it moves on when a player hits
   const alt = round('altshot', true, []); alt.clips = [{ id: 'a', h: 0, who: 'p1' }, { id: 'b', h: 0, who: 'p2' }];
   assert.equal(E.nextShot(alt, 0, 'p1'), 3);
 });
+
+test('handicap head start: a 10 playing a 5 starts five under', () => {
+  const r = round('stroke', false, [[4, 4, 4, 4]]);
+  r.players[0].hcp = 10; r.players[1].hcp = 5; r.players[2].hcp = 5; r.players[3].hcp = 8; r.hcp = { on: true, mode: 'start' };
+  assert.equal(E.hcpMode(r), 'start');
+  assert.deepEqual(show(r, 0), ['\u22125', 'E', 'E', '\u22123']);
+  assert.deepEqual(show(r, 1), ['\u22125', 'E', 'E', '\u22123']);
+  r.holes = 9; assert.equal(E.strokesGiven(r, 'p1'), 3); // half of 5, rounded
+  assert.equal(E.formatName(r), 'Stroke Play (Net)');
+});
+
+test('handicap stroke holes: a stroke comes off on the hardest holes', () => {
+  const r = round('match', false, [[5, 4, 4, 4], [5, 4, 4, 4]]); r.players = r.players.slice(0, 2);
+  r.players[0].hcp = 3; r.players[1].hcp = 2; r.hcp = { on: true, mode: 'start' }; // match play cannot use a head start
+  assert.equal(E.hcpMode(r), 'holes');
+  r.si = { 0: 7, 1: 1 }; // hole 2 is the hardest on the card
+  assert.equal(E.strokesOnHole(r, 'p1', 0), 0); assert.equal(E.strokesOnHole(r, 'p1', 1), 1);
+  assert.equal(E.net(r, 1, 'p1'), 4);
+  assert.deepEqual(show(r, 2), ['', '1 UP']); // lost hole 1, halved hole 2 with the stroke
+  r.players[0].hcp = 22; assert.equal(E.strokesOnHole(r, 'p1', 1), 2); // 20 strokes over 18 holes: two on the hardest two
+});
+
+test('handicaps: best ball uses net scores, and a team ball game has none', () => {
+  const r = round('bestball', true, [[5, 6, 4, 4]]);
+  r.players[0].hcp = 18; r.hcp = { on: true, mode: 'start' };
+  assert.equal(E.hcpMode(r), 'holes');
+  assert.deepEqual(show(r, 1), ['E', 'E']);
+  const s = round('scramble', true, [[4, 0, 4, 0]]); s.players[0].hcp = 18; s.hcp = { on: true, mode: 'holes' };
+  assert.equal(E.hcpMode(s), ''); assert.deepEqual(show(s, 1), ['E', 'E']);
+});

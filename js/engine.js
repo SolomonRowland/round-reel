@@ -74,7 +74,7 @@ export const FINAL_SECONDS = 6; // the full closing scorecard
 export const WINNER_SECONDS = 4; // then the winner card that ends the video
 
 export const fmtPar = (n) => (n === 0 ? 'E' : n > 0 ? '+' + n : '\u2212' + Math.abs(n));
-export const formatName = (r) => rules(r).name;
+export const formatName = (r) => rules(r).name + (hcpMode(r) ? ' (Net)' : '');
 export const parOf = (r, h) => (r.pars && r.pars[h]) || 4;
 
 export function newRound(base = {}) {
@@ -117,10 +117,39 @@ export function units(r) {
 /** Strokes for one unit on one hole. A hole with no entry counts as par. */
 export const got = (r, h, id) => (r.scores[h] && r.scores[h][id] != null ? r.scores[h][id] : parOf(r, h));
 
+/* ---------- handicaps ----------
+ * Strokes are given against the best player in the group: a 10 playing a 5 gets 5 strokes, and the 5 gets none.
+ * Over 9 holes it is half of that. There are two ways to use them:
+ *   'start': a head start. The strokes come off the total before the first tee.
+ *   'holes': stroke holes. One stroke comes off on each of the hardest holes, by the hole handicap on the card.
+ * A game with one ball per team has no handicaps here.
+ */
+export const hcpAllowed = (r) => rules(r).count !== 'team';
+/** A head start only makes sense where a side's total is the sum of its players' scores. */
+export const hcpStartOk = (r) => { const R = rules(r); return (R.score === 'par' || R.score === 'points') && (!r.teams || R.count === 'total'); };
+export function hcpMode(r) {
+  if (!r.hcp || !r.hcp.on || !hcpAllowed(r)) return '';
+  return r.hcp.mode === 'start' && hcpStartOk(r) ? 'start' : 'holes';
+}
+export function strokesGiven(r, id) {
+  const p = r.players.find((x) => x.id === id); if (!p) return 0;
+  const d = (+p.hcp || 0) - Math.min(...r.players.map((x) => +x.hcp || 0));
+  return Math.round(r.holes === 9 ? d / 2 : d);
+}
+/** The hole's handicap from the scorecard, 1 for the hardest. Until one is entered the holes are taken in order. */
+export const strokeIndex = (r, h) => (r.si && r.si[h]) || h + 1;
+export function strokesOnHole(r, id, h) {
+  if (hcpMode(r) !== 'holes') return 0;
+  const n = strokesGiven(r, id);
+  return Math.floor(n / r.holes) + (strokeIndex(r, h) <= n % r.holes ? 1 : 0);
+}
+/** A player's score on a hole after any handicap stroke. */
+export const net = (r, h, id) => got(r, h, id) - strokesOnHole(r, id, h);
+
 /** A side's score on a hole: one team ball, every ball added up, or its best ball. */
 export function sideHole(r, s, h) {
   if (teamEntry(r)) return got(r, h, s.id);
-  const v = s.members.map((p) => got(r, h, p.id));
+  const v = s.members.map((p) => net(r, h, p.id));
   return r.teams && rules(r).count === 'total' ? v.reduce((a, x) => a + x, 0) : Math.min(...v);
 }
 /** Par for a side on a hole. It is the hole's par unless every ball on the team counts. */
@@ -128,7 +157,7 @@ export const sidePar = (r, s, h) => parOf(r, h) * (r.teams && rules(r).count ===
 /** Points for a side on a hole. When every ball counts, each player's points are added. */
 export function sidePoints(r, s, h) {
   const R = rules(r), p = parOf(r, h);
-  if (r.teams && R.count === 'total' && !teamEntry(r)) return s.members.reduce((a, m) => a + pointsFor(R.points, got(r, h, m.id) - p), 0);
+  if (r.teams && R.count === 'total' && !teamEntry(r)) return s.members.reduce((a, m) => a + pointsFor(R.points, net(r, h, m.id) - p), 0);
   return pointsFor(R.points, sideHole(r, s, h) - p);
 }
 
@@ -136,6 +165,7 @@ export function sidePoints(r, s, h) {
 export function calc(r, upTo) {
   const R = rules(r);
   const S = sides(r).map((s) => ({ ...s, strokes: 0, toPar: 0, pts: 0, won: 0, skins: 0 }));
+  if (hcpMode(r) === 'start') S.forEach((s) => { const n = s.members.reduce((a, p) => a + strokesGiven(r, p.id), 0); if (R.score === 'points') s.pts = n; else s.toPar = -n; });
   let carry = 0;
   for (let h = 0; h < upTo; h++) {
     if (!r.scores[h]) continue;

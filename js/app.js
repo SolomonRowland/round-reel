@@ -3,7 +3,7 @@
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, fullModel, introModel, finalModel, finalCardModel, timeline, commitHole, setScore, scoreWord, fmtPar,
-  nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey,
+  nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
@@ -11,7 +11,7 @@ import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 32; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 33; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -270,7 +270,21 @@ function players() {
     ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add A Player</button>' : ''}
     <p class="muted">Tap a circle to pick from your photo library or take a new photo, then move and zoom it to fit. Photos can show on the scoreboard and on the opening and final cards. ${r.teams ? 'The ring round each photo is the color of that player\u2019s team.' : 'Tap a color dot to choose that player\u2019s color.'}</p>
     ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
+  ${hcpPanel(r)}
   <button class="btn primary big" data-go="look">Next: Video Layout</button>`;
+}
+
+/** Handicaps: a switch, a number for each player, and the choice of how the strokes are used. */
+function hcpPanel(r) {
+  const on = !!(r.hcp && r.hcp.on), mode = hcpMode(r), fn = FORMATS.find((x) => x.id === r.format).name;
+  if (!hcpAllowed(r)) return `<div class="col"><h2>Handicaps</h2><p class="note">${esc(fn)} is played with one ball per team, so handicaps are not used in it.</p></div>`;
+  const given = r.players.map((p, i) => [pName(p, i), strokesGiven(r, p.id)]).filter((x) => x[1] > 0);
+  return `<div class="col"><h2>Handicaps</h2><div class="card"><button class="toggle" data-act="hcp-on" aria-pressed="${on}"><span>Use handicaps<br><span class="muted">Players with a higher handicap get strokes back</span></span><span class="track"><i></i></span></button></div>
+  ${on ? `<div class="card">${r.players.map((p, i) => `<div class="prow"><span class="dot" style="background:${sideColor(r, p, i)}"></span><span class="grow"><b>${esc(pName(p, i))}</b></span>
+      <input type="number" inputmode="numeric" min="0" max="54" step="1" data-hcp="${i}" value="${p.hcp || ''}" placeholder="0" aria-label="Handicap for ${esc(pName(p, i))}" style="width:84px"></div>`).join('')}</div>
+    <div class="seg"><button data-hcpmode="start" aria-pressed="${mode === 'start'}" ${hcpStartOk(r) ? '' : 'disabled'}>Head Start</button><button data-hcpmode="holes" aria-pressed="${mode === 'holes'}">Stroke Holes</button></div>
+    <p class="muted">${mode === 'start' ? 'Head Start takes the strokes off before the first tee. A 10 handicap playing a 5 starts the round 5 under.' : 'Stroke Holes takes one stroke off on the hardest holes, using the hole handicap printed on the scorecard. You enter that number for each hole while you film.'}${hcpStartOk(r) ? '' : ' Head Start is only for games where every score counts, so ' + esc(fn) + (r.teams ? ' in teams' : '') + ' uses Stroke Holes.'}</p>
+    <p class="muted">Strokes are worked out against the best player in the group${r.holes === 9 ? ', and halved for 9 holes' : ''}. ${given.length ? given.map(([n, s]) => `<b>${esc(n)} gets ${s}</b>`).join(', ') + '.' : 'Enter the handicaps to see who gets strokes.'}</p>` : ''}</div>`;
 }
 
 function lookScreen() {
@@ -321,10 +335,10 @@ function lookScreen() {
 function scoreEntry(r, h) {
   // In a team game with a score per player, show which ball counts and what the team makes on the hole.
   const R = rules(r), teamGame = r.teams && !teamEntry(r), S = teamGame ? sides(r) : [];
-  const counts = (id, v) => { const s = S.find((x) => x.members.some((p) => p.id === id)); return s && s.members.length > 1 && R.count !== 'total' && v === sideHole(r, s, h); };
+  const counts = (id, v) => { const s = S.find((x) => x.members.some((p) => p.id === id)); return s && s.members.length > 1 && R.count !== 'total' && net(r, h, id) === sideHole(r, s, h); };
   const sum = teamGame ? `<p class="muted">${R.count === 'total' ? 'Every score on the team is added together.' : 'The lowest score on each team is the one that counts.'} This hole: ${S.map((s) => `<b>${esc(s.name)} ${sideHole(r, s, h)}</b> (${fmtPar(sideHole(r, s, h) - sidePar(r, s, h))})`).join(', ')}.</p>` : '';
   return `<div class="card">${units(r).map((u) => { const v = got(r, h, u.id); return `<div class="prow"><span class="dot" style="background:${u.color}"></span>
-    <div class="grow"><b>${esc(u.name)}</b><br><span class="muted">${scoreWord(v - parOf(r, h))}${counts(u.id, v) ? ' · <b class="now">Counts</b>' : ''}</span></div>
+    <div class="grow"><b>${esc(u.name)}</b><br><span class="muted">${scoreWord(v - parOf(r, h))}${strokesOnHole(r, u.id, h) ? ` · ${strokesOnHole(r, u.id, h) === 1 ? 'a stroke' : strokesOnHole(r, u.id, h) + ' strokes'} back, net ${net(r, h, u.id)}` : ''}${counts(u.id, v) ? ' · <b class="now">Counts</b>' : ''}</span></div>
     <button class="stepper" data-score="${esc(u.id)}" data-d="-1" data-h="${h}" aria-label="One less for ${esc(u.name)}">−</button><span class="num">${v}</span>
     <button class="stepper" data-score="${esc(u.id)}" data-d="1" data-h="${h}" aria-label="One more for ${esc(u.name)}">+</button></div>`; }).join('')}</div>${sum}`;
 }
@@ -388,7 +402,9 @@ function film() {
       <button class="stepper" data-act="stroke" data-d="1" aria-label="One stroke on">+</button></div></div>
     <p class="muted">When teammates hit the same shot, it stays on one stroke. It moves to the next stroke by itself when a player hits again. If the number is wrong for the next clip, fix it with − and +.</p>` : ''}</div>
   <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
-    <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div></div>
+    <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div>
+    ${hcpMode(r) === 'holes' ? `<label class="row"><span class="grow">Hole handicap on the scorecard<br><span class="muted">1 is the hardest hole</span></span><input type="number" inputmode="numeric" min="1" max="18" data-si placeholder="${h + 1}" aria-label="Hole handicap" value="${(r.si || {})[h] || ''}" style="width:96px"></label>
+      <p class="muted">${(() => { const g = r.players.filter((p) => strokesOnHole(r, p.id, h)).map((p) => esc(p.name)); return g.length ? 'Getting a stroke on this hole: <b>' + g.join(', ') + '</b>.' : 'Nobody gets a stroke on this hole.'; })()}</p>` : ''}</div>
   <div class="col"><h2>Scores for hole ${h + 1}</h2>${scoreEntry(r, h)}</div>
   <button class="btn primary big" data-act="hole-done">Finish Hole ${h + 1}</button>
   <button class="btn ghost" data-act="finish">End The Round Here</button>
@@ -722,6 +738,7 @@ const ACT = {
   },
   stroke(d) { const r = round(), w = who(r); r.sOver = { h: r.hole, key: shotKey(r, w), n: Math.max(1, nextShot(r, r.hole, w) + +d.d) }; change(); },
   cstroke(d) { const r = round(), it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c) c.s = Math.max(1, it.shot + +d.d); change(); },
+  'hcp-on'() { const r = S.draft; r.hcp = { mode: 'start', ...(r.hcp || {}), on: !(r.hcp && r.hcp.on) }; change(); },
   pcolor(d) { ui.pcolor = ui.pcolor === +d.i ? -1 : +d.i; redraw(); },
   outro() { ui.outro = true; go('film'); },
   async 'outro-done'() { if (cam.recording()) return; stopCount(); ui.outro = false; stayAwake(false); cam.closeCamera(); go('final'); },
@@ -819,6 +836,7 @@ app.addEventListener('click', (ev) => {
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
+  if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
   if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); loadFonts([r.look.font]).then(() => paint()); } return change(); }
   if (d.introBg) { k.introBg = d.introBg; ui.preview = 'intro'; return change(); }
   if (d.finalBg) { k.finalBg = d.finalBg; ui.preview = 'final'; return change(); }
@@ -834,6 +852,8 @@ app.addEventListener('click', (ev) => {
 app.addEventListener('input', (ev) => {
   const el = ev.target, d = el.dataset, r = subject();
   if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
+  else if (d.hcp != null) { const n = Math.max(0, Math.min(54, Math.round(+el.value || 0))); r.players[+d.hcp].hcp = n; save(); }
+  else if ('si' in d) { const n = parseInt(el.value, 10); r.si = r.si || {}; if (n > 0) r.si[r.hole] = Math.min(18, n); else delete r.si[r.hole]; save(); }
   else if ('tplName' in d) { r.tplName = el.value; save(); }
   else if ('saveName' in d) { ui.saveName = el.value; }
   else if ('customName' in d) { r.custom.name = el.value; save(); }
@@ -871,10 +891,10 @@ app.addEventListener('change', async (ev) => {
   }
   if ('bgs' in d && el.files.length) { try { await addBgs(r, [...el.files]); } catch (e) { ui.msg = 'A photo could not be read.'; } return change(); }
   if ('import' in d && el.files.length) return importFiles([...el.files]);
-  if (d.trim) redraw();
+  if (d.trim || 'si' in d) redraw();
   // A name is finished when its field is left. If that was a tap into another field, redrawing now would
   // throw away the keyboard, so the redraw waits for the next change.
-  if (d.playerName != null || d.teamName != null) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text]'))) redraw(); }, 0);
+  if (d.playerName != null || d.teamName != null || d.hcp != null) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text],input[type=number]'))) redraw(); }, 0);
 });
 // drag to move the photo in the cropper
 let dragAt = null;
