@@ -259,6 +259,7 @@ export function boardModel(r, h, look, shot, who) {
     rows: ordered(r, S).map((s) => ({
       name: s.name.toUpperCase(), sub: r.teams ? membersLine(s, ' \u00b7 ').toUpperCase() : '',
       color: s.color, score: display(r, S, s) || '\u2013', lead: lead(s), faces: faces(s),
+      hit: !!(shot && who) && S.length > 1 && (s.id === who || s.members.some((p) => p.id === who)), // the side playing this shot
     })),
     footer: rules(r).score === 'skins' ? carry + 1 + (carry ? ' SKINS' : ' SKIN') + ' ON THIS HOLE' : '',
   };

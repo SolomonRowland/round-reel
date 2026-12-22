@@ -88,9 +88,9 @@ export function boardRect(W, H, m, look) {
   if (style === 'Ticker') { const h = 6.4 * u; return { x: pad, y: top ? pad : H - pad - h, w: W - 2 * pad, h }; }
   const dense = m.rows.length > 5, compact = !look.full;
   const w = (style === 'Minimal' ? (compact ? 23 : 28) : compact ? 26 : 33) * u;
-  const tight = style === 'Broadcast'; // the Broadcast board is kept low so it covers less of the picture
+  const tight = true; // every board is kept low and compact so it covers little of the picture
   const two = look.full && !dense && m.rows.some((r) => r.sub); // rows with a second line need the room
-  const rh = (dense ? 3.3 : tight ? (two ? 5.2 : compact ? 3.7 : 4.2) : compact ? 4.8 : style === 'Minimal' ? 5 : 6.2) * u;
+  const rh = (dense ? 3.3 : two ? 5.2 : compact ? 3.7 : 4.2) * u;
   const hh = (tight ? 3.1 : 3.7) * u, nh = (tight ? 2.5 : 3) * u, lh = (tight ? 2.5 : 2.9) * u;
   const h = (m.label ? lh : 0) + hh + (m.now ? nh : 0) + m.rows.length * rh + (m.footer ? 3 * u : 0);
   return { x: left ? pad : W - pad - w, y: top ? pad : H - pad - h, w, h, rh, dense, compact, tight, hh, nh, lh };
@@ -153,11 +153,12 @@ export function drawBoard(ctx, W, H, m, look, photos) {
   // rows
   const rh = R.rh, nameSize = (R.dense ? 2.2 : R.tight ? 2.4 : R.compact ? 2.6 : 3) * u, scoreSize = (R.dense ? 2.4 : R.tight ? 2.7 : R.compact ? 3 : 3.6) * u;
   const scW = minimal ? 0 : (R.dense ? 6.2 : R.tight ? 6.8 : R.compact ? 7 : 8.4) * u;
+  const hits = [];
   m.rows.forEach((row, i) => {
     let x = R.x;
     if (!minimal && (i > 0 || !classic)) { ctx.fillStyle = classic ? t.fg : t.ln; ctx.fillRect(R.x, y, R.w, Math.max(1, 0.08 * u)); }
     if (classic) {
-      const pw = 4.6 * u; pen(ctx, look, 700, 2.3 * u); ctx.fillStyle = t.fg; ctx.textAlign = 'center';
+      const pw = 3.4 * u; pen(ctx, look, 700, 1.9 * u); ctx.fillStyle = t.fg; ctx.textAlign = 'center';
       ctx.fillText(String(i + 1), x + pw / 2, y + rh / 2 + 0.05 * u);
       ctx.fillRect(x + pw, y, Math.max(1, 0.08 * u), rh); x += pw;
     }
@@ -180,10 +181,20 @@ export function drawBoard(ctx, W, H, m, look, photos) {
     if (minimal) { ctx.textAlign = 'right'; ctx.fillText(row.score, R.x + R.w, y + rh / 2 + 0.05 * u); }
     else { ctx.textAlign = 'center'; ctx.fillText(row.score, right + scW / 2, y + rh / 2 + 0.05 * u); }
     const maxName = (minimal ? R.x + R.w - scoreW - 1.2 * u : right - 1.2 * u) - x;
+    if (row.hit) hits.push([y, row.color]);
     pen(ctx, look, 700, nameSize); ctx.fillStyle = fg; ctx.textAlign = 'left';
     ctx.fillText(clipText(ctx, row.name, maxName), x, y + rh / 2 + (showSub ? -1.05 * u : 0.05 * u));
     if (showSub) { pen(ctx, look, 500, 1.7 * u); ctx.fillStyle = sub; ctx.fillText(clipText(ctx, row.sub, maxName), x, y + rh / 2 + 1.55 * u); }
     y += rh;
+  });
+  // the side playing this shot is lit in its own colour: a soft wash and a bright edge round its row
+  hits.forEach(([hy, c]) => {
+    ctx.save(); ctx.shadowColor = 'transparent';
+    const x0 = minimal ? R.x - 0.8 * u : R.x, w0 = minimal ? R.w + 1.6 * u : R.w, lw = 0.38 * u;
+    ctx.globalAlpha = 0.22; ctx.fillStyle = c; ctx.fillRect(x0, hy, w0, rh);
+    ctx.globalAlpha = 1; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.strokeRect(x0 + lw / 2, hy + lw / 2, w0 - lw, rh - lw);
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = Math.max(1, 0.08 * u); ctx.strokeRect(x0 + lw, hy + lw, w0 - 2 * lw, rh - 2 * lw);
+    ctx.restore();
   });
   if (m.footer) {
     if (!minimal) { ctx.fillStyle = classic ? t.fg : t.ln; ctx.fillRect(R.x, y, R.w, Math.max(1, 0.08 * u)); }
@@ -191,7 +202,7 @@ export function drawBoard(ctx, W, H, m, look, photos) {
     ctx.fillText(clipText(ctx, m.footer, R.w - 2.8 * u), R.x + (minimal ? 0 : 1.4 * u), y + 1.55 * u);
   }
   ctx.restore();
-  if (classic) { ctx.save(); ctx.strokeStyle = t.fg; ctx.lineWidth = 0.45 * u; box(ctx, R.x + 0.22 * u, R.y + 0.22 * u, R.w - 0.45 * u, R.h - 0.45 * u, 0.4 * u); ctx.stroke(); ctx.restore(); }
+  if (classic) { ctx.save(); ctx.strokeStyle = t.fg; ctx.lineWidth = 0.3 * u; box(ctx, R.x + 0.15 * u, R.y + 0.15 * u, R.w - 0.3 * u, R.h - 0.3 * u, 0.4 * u); ctx.stroke(); ctx.restore(); }
   return R;
 }
 const spaced = (s) => s;
@@ -227,6 +238,10 @@ function ticker(ctx, m, look, t, u, R, photos) {
     ctx.fillText(row.score, x + each - scW / 2, cy);
     pen(ctx, look, 700, 2.6 * u); ctx.fillStyle = t.fg; ctx.textAlign = 'left';
     ctx.fillText(clipText(ctx, row.name, x + each - scW - 0.8 * u - nx), nx, cy);
+    if (row.hit) { // the side playing this shot, lit in its own colour
+      const lw = 0.38 * u; ctx.save(); ctx.globalAlpha = 0.22; ctx.fillStyle = row.color; ctx.fillRect(x, R.y, each, R.h);
+      ctx.globalAlpha = 1; ctx.strokeStyle = row.color; ctx.lineWidth = lw; ctx.strokeRect(x + lw / 2, R.y + lw / 2, each - lw, R.h - lw); ctx.restore();
+    }
     x += each;
   });
 }
