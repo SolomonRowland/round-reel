@@ -222,7 +222,8 @@ function lookScreen() {
   return `${head('Design the video', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
   <div class="seg">${[['play', 'Play'], ['recap', 'Hole end'], ['intro', 'Opening'], ['final', 'Final']].map(([id, n]) => `<button data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
-  <div class="col"><h2>Start from a template</h2><div class="opts">${tpls.map((t) => `<button class="chip" data-tpl="${t.id}">${esc(t.name)}</button>`).join('')}</div></div>
+  <div class="col"><h2>Start from a template</h2><div class="opts">${tpls.map((t) => `<button class="chip" data-tpl="${t.id}" aria-pressed="${r.tpl === t.id}">${esc(t.name)}</button>`).join('')}<button class="chip" data-tpl="scratch" aria-pressed="${r.tpl === 'scratch'}">Build From Scratch</button></div>
+    <p class="muted">Pick a starting point, then change anything below. Build From Scratch starts with the plain default look.</p></div>
   <div class="col"><h2>Video shape</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Wide, for YouTube</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Tall, for Reels</button></div></div>
   <div class="col"><h2>Clips Filmed The Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill The Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
     <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
@@ -664,7 +665,7 @@ app.addEventListener('click', (ev) => {
   if (d.holes) { r.holes = +d.holes; return change(); }
   if (d.teams) { r.teams = d.teams === '1'; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
-  if (d.tpl) { const t = [...PRESETS, ...S.templates].find((x) => x.id === d.tpl); r.look = { ...DEFAULT_LOOK, ...t.look, label: k.label, tracer: false }; return change(); }
+  if (d.tpl) { const t = d.tpl === 'scratch' ? { look: {} } : [...PRESETS, ...S.templates].find((x) => x.id === d.tpl); r.look = { ...DEFAULT_LOOK, ...(k.music ? { music: k.music } : {}), ...t.look, label: k.label, tracer: false }; r.tpl = d.tpl; return change(); }
   if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
   if (d.fit) { k.fit = d.fit; return change(); }
   if (d.glass) { k.glass = d.glass === '1'; return change(); }
