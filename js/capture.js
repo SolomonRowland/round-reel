@@ -53,3 +53,15 @@ export function stopRecording() {
     rec.stop();
   });
 }
+
+/** The camera's own zoom range, when the phone lets a web page drive it. Null means the app must zoom by cropping. */
+export function zoomRange() {
+  const track = stream && stream.getVideoTracks()[0];
+  const caps = track && track.getCapabilities ? track.getCapabilities() : null;
+  return caps && caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null;
+}
+export async function setZoom(z) {
+  const track = stream && stream.getVideoTracks()[0], range = zoomRange();
+  if (!track || !range) return false;
+  try { await track.applyConstraints({ advanced: [{ zoom: Math.min(range.max, Math.max(range.min, range.min * z)) }] }); return true; } catch (e) { return false; }
+}

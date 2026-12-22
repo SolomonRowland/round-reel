@@ -2,16 +2,16 @@
 
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
-  boardModel, fullModel, introModel, finalModel, timeline, commitHole, setScore, scoreWord, fmtPar,
+  boardModel, fullModel, introModel, finalCardModel, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawCover, boardRect, loadFonts, sceneReady } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
 import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 26; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 28; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -194,7 +194,7 @@ function home() {
 function players() {
   const r = S.draft; if (!r) return go('home'), '';
   const f = rules(r), c = r.custom;
-  return `${head('Who is playing?', 'home', 'Step 1 of 2')}
+  return `${head('Format And Players', 'home', 'Step 1 of 2')}
   <div class="col"><h2>Format</h2><div class="opts">${chips('format', FORMATS, r.format)}</div><p class="muted">${esc(f.note)}</p></div>
   ${r.format === 'custom' && c ? `<div class="card pad col"><h2>Design Your Game</h2>
     <label class="col" style="gap:4px">Name<input type="text" data-custom-name maxlength="22" value="${esc(c.name)}"></label>
@@ -204,7 +204,7 @@ function players() {
       <button class="stepper" data-cpoint="${k}" data-d="1" aria-label="One more point for ${n}">+</button></div>`).join('')}</div></div>` : ''}
     ${c.score === 'skins' ? `<div class="card"><button class="toggle" data-act="ccarry" aria-pressed="${c.carry !== false}"><span>Tied holes carry over<br><span class="muted">Off means a tied hole is worth nothing</span></span><span class="track"><i></i></span></button></div>` : ''}
     <div class="col" style="gap:6px"><span>How a team scores a hole</span><div class="opts">${chips('ccount', COUNTS, c.count)}</div><p class="muted">${COUNTS.find((x) => x.id === c.count).note}${r.teams ? '' : ' This only matters when you play in teams.'}</p></div></div>` : ''}
-  <div class="col"><h2>Holes</h2><div class="seg">${[9, 18].map((n) => `<button data-holes="${n}" aria-pressed="${r.holes === n}">${n} holes</button>`).join('')}</div></div>
+  <div class="col"><h2>Holes</h2><div class="seg">${[9, 18].map((n) => `<button data-holes="${n}" aria-pressed="${r.holes === n}">${n} Holes</button>`).join('')}</div></div>
   <div class="col"><h2>Sides</h2><div class="seg"><button data-teams="0" aria-pressed="${!r.teams}">Solo</button><button data-teams="1" aria-pressed="${r.teams}">Teams</button></div></div>
   ${r.teams ? `<div class="col"><h2>Teams</h2>${r.teamDefs.map((t, i) => `<div class="card pad col"><div class="row"><span class="dot" style="background:${COLORS[t.color]}"></span>
     <input type="text" aria-label="Team ${i + 1} name" value="${esc(t.name)}" placeholder="${esc(tName(t))}" data-team-name="${i}" maxlength="18">
@@ -222,22 +222,24 @@ function players() {
     ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add A Player</button>' : ''}
     <p class="muted">Tap a circle to pick from your photo library or take a new photo, then move and zoom it to fit. Photos can show on the scoreboard and on the opening and final cards. ${r.teams ? 'The ring round each photo is the color of that player\u2019s team.' : 'Tap a color dot to choose that player\u2019s color.'}</p>
     ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
-  <button class="btn primary big" data-go="look">Next: Design The Video</button>`;
+  <button class="btn primary big" data-go="look">Next: Video Layout</button>`;
 }
 
 function lookScreen() {
   const r = S.draft; if (!r) return go('home'), '';
   const k = r.look;
-  return `${head('Design the video', 'players', 'Step 2 of 2')}
+  return `${head('Video Layout', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
-  <div class="seg">${[['play', 'Play'], ['recap', 'Hole End'], ['intro', 'Opening'], ['final', 'Final']].map(([id, n]) => `<button data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
+  <div class="seg">${[['intro', 'Opening'], ['play', 'Play'], ['recap', 'Hole End'], ['final', 'Final']].map(([id, n]) => `<button data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
   <div class="col"><h2>Video Orientation</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Landscape 16:9</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Portrait 9:16</button></div><p class="muted">${k.shape === 'tall' ? 'Portrait is the vertical shape used by Reels, TikTok and Shorts.' : 'Landscape is the horizontal shape used by YouTube and TVs.'}</p></div>
-  <div class="col"><h2>Clips Filmed The Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill The Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
-    <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
   <div class="col"><h2>Scoreboard style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
   <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div>
     <p class="muted">See-through lets the course show behind the scoreboard and the end of hole card.</p></div>
+  <div class="col"><h2>Opening Card</h2><div class="seg"><button data-intro-bg="card" aria-pressed="${k.introBg !== 'clip'}">Plain Card</button><button data-intro-bg="clip" aria-pressed="${k.introBg === 'clip'}">Over Your Intro Video</button></div>
+    <p class="muted">${k.introBg === 'clip' ? 'The opening card plays over the start of the intro you film before hole 1, then fades away. If you do not film an intro, the plain card is used.' : 'The opening card plays on a plain background in the board color.'}</p></div>
+  <div class="col"><h2>Final Scorecard</h2><div class="seg"><button data-final-bg="color" aria-pressed="${k.finalBg !== 'clip'}">Plain Color</button><button data-final-bg="clip" aria-pressed="${k.finalBg === 'clip'}">Over A Closing Video</button></div>
+    <p class="muted">${k.finalBg === 'clip' ? 'When the round is finished you can film a closing video, such as a view of the course, and the final scorecard plays over it. If you do not film one, the plain color is used.' : 'The final scorecard plays on a plain background in the board color.'}</p></div>
   <div class="col"><h2>Board color</h2>${swatches('look-theme', k.theme)}</div>
   <div class="col"><h2>Accent color</h2>${swatches('look-accent', k.accent)}</div>
   <div class="col"><h2>Lettering</h2><div class="opts">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
@@ -256,6 +258,8 @@ function lookScreen() {
     ${toggle('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
     ${toggle('photoCards', 'Player photos on the cards', k.photoCards)}
     ${toggle('tracer', 'Ball tracer', k.tracer, 'Not built yet. The setting is saved for when it is.')}</div></div>
+  <div class="col"><h2>Clips Filmed The Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill The Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
+    <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
   <div class="col"><h2>Music</h2>${musicPanel(r, k)}</div>
   ${message()}
   <button class="btn primary big" data-act="start">${svg(CAMERA)} Start Filming</button>`;
@@ -270,7 +274,7 @@ function scoreEntry(r, h) {
 
 function film() {
   const r = round(); if (!r) return go('home'), '';
-  if (r.done) return go('final'), '';
+  if (r.done && !ui.outro) return go('final'), '';
   const k = lookOf(r), h = r.hole, n = r.clips.filter((c) => c.h === h).length, lastHole = h === r.holes - 1;
   const camOn = cam.cameraOpen();
   const top = `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">${r.stage === 'intro' ? 'Opening' : 'Hole ' + (h + 1) + ' of ' + r.holes}</span><button class="btn ghost" data-go="studio">Studio</button></div>`;
@@ -281,10 +285,17 @@ function film() {
   <div class="row between"><div class="col" style="gap:2px"><b>${label}</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
     ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${cam.recording() || counting()}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn On Camera</button>' : ''}</div>
   ${ui.lastClip && ui.lastClip.at === spot(r) && !cam.recording() && !counting() && r.clips.some((c) => c.id === ui.lastClip.id) ? `<div class="note row between"><span><b>Saved.</b> Not happy with it?</span><button class="btn" data-act="redo">Redo</button></div>` : ''}
+  ${camOn ? `<label class="col" style="gap:0"><span class="row between"><b>Zoom</b><span class="muted" id="zoomval">${(ui.zoom || 1).toFixed(1)}×</span></span>
+    <input type="range" min="1" max="4" step="0.1" value="${ui.zoom || 1}" data-camzoom aria-label="Zoom" ${cam.recording() ? 'disabled' : ''}></label>` : ''}
   ${camOn ? `<div class="col"><h2>Start Timer</h2><div class="seg">${DELAYS.map(([n, t]) => `<button data-delay="${n}" aria-pressed="${(r.delay || 0) === n}">${t}</button>`).join('')}</div>
     <p class="muted">${counting() ? 'Get ready. Tap the red button again to cancel.' : r.delay ? 'Tap record, then you have ' + (r.delay === 60 ? '1 minute' : r.delay + ' seconds') + ' to get set. You hear beep, beep, ding, and recording starts right after the ding.' : 'Recording starts as soon as you tap record.'}</p></div>` : ''}`;
+  const closing = r.clips.find((c) => c.end);
   const addFiles = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload Video<input type="file" accept="video/*" multiple data-import></label><p class="muted">Use a video you already filmed with your phone's camera. You can pick several at once.</p>`;
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  if (ui.outro) return `<div class="bar"><button class="btn icon" data-act="outro-done" aria-label="Back">${svg(BACK)}</button><span class="step">Closing Video</span><span style="width:48px"></span></div>${fr}${recorder(closing ? 'Closing video filmed, ' + time(closing.b - closing.a) : 'No closing video yet')}
+    <p class="muted">The final scorecard plays over this video. A slow view of the course, the clubhouse or the group works well. Filming again replaces the one you have.</p>
+    ${addFiles}
+    <button class="btn primary big" data-act="outro-done">Done</button>`;
   if (r.stage === 'intro') {
     const ni = r.clips.filter((c) => c.h < 0).length;
     if (!ui.side) return `${top}${fr}<p class="muted">This opening card starts your video. You can film an intro to play right after it, as one clip or several, or go straight to the first tee.</p>
@@ -337,6 +348,8 @@ function finalScreen() {
   ${aw.length ? `<div class="row wrap">${aw.map((a) => `<div class="award"><span class="muted">${a.t}</span><b>${esc(a.n)}</b><span class="muted">${a.d}</span></div>`).join('')}</div>` : ''}
   ${played(r) ? `<div class="card scroll"><table><tr><th>${teamEntry(r) ? 'Team' : 'Player'}</th><th>Strokes</th><th>To par</th><th>Birdies</th><th>Pars</th><th>Bogeys+</th></tr>
     ${st.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.st}</td><td>${fmtPar(x.toPar)}</td><td>${x.b}</td><td>${x.p}</td><td>${x.bo}</td></tr>`).join('')}</table></div>` : '<p class="note">No holes were scored.</p>'}
+  <button class="btn" data-act="outro">${svg(CAMERA)} ${r.clips.some((c) => c.end) ? 'Change The Closing Video' : 'Film A Closing Video'}</button>
+  <p class="muted">Optional. The final scorecard plays over it. Without one, the scorecard plays on a plain color.</p>
   <button class="btn primary big" data-go="studio">Review And Export The Video</button>
   ${canResume ? '<button class="btn" data-act="resume">Keep Playing This Round</button>' : ''}`;
 }
@@ -350,7 +363,7 @@ function studio() {
   const e = ui.exp, nclips = T.filter((x) => x.k === 'clip').length;
   return `<div class="bar"><button class="btn icon" data-go="${r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
   <h1>Review And Export</h1>${message()}
-  <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}
+  <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}${it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. The zoom shows in the finished video, not in this preview.</p>` : ''}
     <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? (x.x ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
   <div class="insp col">
     ${clip ? `<div class="card pad col"><h2>Trim this clip</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
@@ -400,24 +413,27 @@ function paint(animate) {
   cancelAnimationFrame(raf);
   const k = lookOf(r), W = cv.width, H = cv.height, ctx = cv.getContext('2d'), ph = photosOf(r);
   ctx.clearRect(0, 0, W, H);
+  const backdrop = (rr, kk) => drawPlain(ctx, W, H, kk); // behind the closing scorecard
   if (v === 'look') {
     const s = sampleFor(r), pic = bgFor(r, k, 2), scene = () => (ui.preview === 'recap' && pic ? drawCover(ctx, pic, W, H) : drawScene(ctx, W, H));
-    if (ui.preview === 'intro') drawCard(ctx, W, H, introModel(s, k), k, ph);
-    else if (ui.preview === 'final') { s.done = true; drawCard(ctx, W, H, finalModel(s), k, ph); }
+    if (ui.preview === 'intro') { if (k.introBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, introModel(s, k), k, ph, 1); } else drawCard(ctx, W, H, introModel(s, k), k, ph); }
+    else if (ui.preview === 'final') { s.done = true; if (k.finalBg === 'clip') drawScene(ctx, W, H); else drawPlain(ctx, W, H, k); drawFull(ctx, W, H, finalCardModel(s), k, ph, 1, null); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, 2, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, 2), k, ph, 1, null); } }
     else { scene(); drawBoard(ctx, W, H, boardModel(s, 3, k, 2, (s.players[1] || s.players[0]).id), k, ph); }
   } else if (v === 'film') {
-    if (ui.side || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
+    if (ui.side || ui.outro || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
     else if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
     else if (r.stage === 'recap') { if (animate) animateFull(ctx, W, H, r, k, r.hole); else drawFull(ctx, W, H, fullModel(r, r.hole), k, ph, 1, null); }
     else drawBoard(ctx, W, H, boardModel(r, r.hole, k, nextShot(r, r.hole, who(r)), who(r)), k, ph);
-  } else if (v === 'final') drawCard(ctx, W, H, finalModel(r), k, ph);
+  } else if (v === 'final') { backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
   else if (v === 'studio') {
     const it = timeline(r, k)[ui.sel];
     if (!it) drawScene(ctx, W, H);
     else if (it.k === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
-    else if (it.k === 'final') drawCard(ctx, W, H, finalModel(r), k, ph);
+    else if (it.k === 'final') { backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
     else if (it.k === 'recap') { const pic = bgFor(r, k, it.h); if (pic) drawCover(ctx, pic, W, H); else drawScene(ctx, W, H); drawFull(ctx, W, H, fullModel(r, it.h), k, ph, 1, null); }
+    else if (it.card === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph, 1);
+    else if (it.card === 'final') drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null);
     else if (!it.x) drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who), k, ph);
   }
 }
@@ -435,7 +451,11 @@ function paintCamera() {
   camLoop = requestAnimationFrame(paintCamera);
   const cv = document.getElementById('camcv');
   if (!cv || !cam.cameraOpen() || !liveVideo.videoWidth) return;
-  drawCover(cv.getContext('2d'), { width: liveVideo.videoWidth, height: liveVideo.videoHeight, el: liveVideo }, cv.width, cv.height);
+  const ctx = cv.getContext('2d'), z = ui.hwZoom ? 1 : ui.zoom || 1;
+  ctx.save();
+  if (z > 1.01) { ctx.translate(cv.width / 2, cv.height / 2); ctx.scale(z, z); ctx.translate(-cv.width / 2, -cv.height / 2); } // zoom by cropping to the middle
+  drawCover(ctx, { width: liveVideo.videoWidth, height: liveVideo.videoHeight, el: liveVideo }, cv.width, cv.height);
+  ctx.restore();
 }
 let clipUrl = '', clipFor = '', tick = 0;
 
@@ -479,8 +499,8 @@ async function loadClipPreview() {
 
 /* ---------- clips ---------- */
 /** Where filming is right now. Redo is only offered while you are still on the shot you just filmed. */
-const spot = (r) => [r.stage, r.hole, r.stage === 'play' || !r.stage ? (r.extra ? 'x' : who(r)) : ''].join('|');
-async function addClip(blob, seconds) {
+const spot = (r) => [ui.outro ? 'outro' : r.stage, r.hole, r.stage === 'play' || !r.stage ? (r.extra ? 'x' : who(r)) : ''].join('|');
+async function addClip(blob, seconds, filmed) {
   const r = round(), { measure } = await import('./export.js');
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   await putClip(id, blob);
@@ -488,9 +508,13 @@ async function addClip(blob, seconds) {
   const dur = Math.round((m.dur > 0 ? m.dur : seconds || 0) * 100) / 100;
   if (!dur) { await deleteClip(id); throw new Error('That file could not be read as a video.'); }
   const clip = { id, who: who(r), h: r.hole, a: 0, b: dur, dur, w: m.w, vh: m.h, fps: m.fps, size: blob.size };
-  if (r.stage === 'intro') { clip.h = -1; clip.x = true; } // a filmed intro
+  if (ui.outro) { // the closing video: there is only one, so a new one replaces the old
+    for (const old of r.clips.filter((c) => c.end)) await deleteClip(old.id).catch(() => {});
+    r.clips = r.clips.filter((c) => !c.end); clip.h = r.holes; clip.x = true; clip.end = true; r.look.finalBg = 'clip';
+  } else if (r.stage === 'intro') { clip.h = -1; clip.x = true; } // a filmed intro
   else if (r.stage === 'recap') { clip.x = true; clip.after = true; } // an extra after the hole's scorecard
   else if (r.extra) clip.x = true;
+  if (filmed && !ui.hwZoom && (ui.zoom || 1) > 1.01) clip.z = ui.zoom; // zoomed by cropping, so the crop is applied wherever the clip is shown
   r.clips.push(clip);
   ui.lastClip = { id, at: spot(r) };
   if (!m.ok) ui.msg = 'A clip was saved, but this browser may not be able to put it in the video: ' + (m.error || 'unknown format') + '.';
@@ -550,7 +574,7 @@ async function toggleRecord() {
   clearInterval(tick);
   const got1 = await cam.stopRecording();
   ui.busy = 'Saving the clip…'; redraw();
-  try { if (got1) await addClip(got1.blob, got1.seconds); else ui.msg = 'Nothing was recorded.'; } catch (e) { ui.msg = String(e.message || e); }
+  try { if (got1) await addClip(got1.blob, got1.seconds, true); else ui.msg = 'Nothing was recorded.'; } catch (e) { ui.msg = String(e.message || e); }
   ui.busy = ''; redraw();
 }
 
@@ -611,6 +635,8 @@ const ACT = {
     ui.msg = 'That take was deleted. Tap record to film it again.'; change();
   },
   pcolor(d) { ui.pcolor = ui.pcolor === +d.i ? -1 : +d.i; redraw(); },
+  outro() { ui.outro = true; go('film'); },
+  async 'outro-done'() { if (cam.recording()) return; stopCount(); ui.outro = false; stayAwake(false); cam.closeCamera(); go('final'); },
   'note-ok'() { ui.note = null; redraw(); },
   'ask-no'() { ui.ask = null; redraw(); },
   async 'ask-yes'() { if (!ui.ask) return; const run = ui.ask.run; ui.ask = null; await run(); change(); },
@@ -699,6 +725,8 @@ app.addEventListener('click', (ev) => {
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
+  if (d.introBg) { k.introBg = d.introBg; ui.preview = 'intro'; return change(); }
+  if (d.finalBg) { k.finalBg = d.finalBg; ui.preview = 'final'; return change(); }
   if (d.mlev) { const it = timeline(r, lookOf(r))[ui.sel]; if (it) { r.mlev = r.mlev || {}; r.mlev[partKey(it)] = +d.mlev; } return change(); }
   if (d.who) { r.extra = d.who === 'extra'; if (!r.extra) r.who = d.who; return change(); }
   if (d.delay) { r.delay = +d.delay; S.lastDelay = r.delay; return change(); }
@@ -715,6 +743,10 @@ app.addEventListener('input', (ev) => {
   else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
   else if ('musvol' in d) { r.look.music = { ...musicOf(r.look), vol: +el.value }; save(); }
+  else if ('camzoom' in d) { // left is normal; the phone's own zoom is used when it allows, otherwise the picture is cropped
+    ui.zoom = +el.value; const zv = document.getElementById('zoomval'); if (zv) zv.textContent = ui.zoom.toFixed(1) + '×';
+    cam.setZoom(ui.zoom).then((ok) => { ui.hwZoom = ok; });
+  }
   else if ('zoom' in d) { ui.crop.zoom = +el.value; paintCrop(); }
   else if ('yards' in d) { const n = parseInt(el.value, 10); if (n > 0) r.yards[r.hole] = Math.min(999, n); else delete r.yards[r.hole]; save(); paint(); }
   else if (d.trim) {
@@ -752,7 +784,7 @@ app.addEventListener('pointerup', () => { dragAt = null; });
 app.addEventListener('pointercancel', () => { dragAt = null; });
 // The app does not zoom. Safari ignores the viewport setting for pinch, so the gesture is stopped here too.
 ['gesturestart', 'gesturechange'].forEach((n) => document.addEventListener(n, (ev) => ev.preventDefault(), { passive: false }));
-window.addEventListener('hashchange', () => { ui.side = false; ui.msg = ''; ui.ask = null; if (ui.playing) { preview(null); ui.playing = ''; } render(); if (view() === 'home') measureStorage(); });
+window.addEventListener('hashchange', () => { ui.side = false; if (view() !== 'film') ui.outro = false; ui.msg = ''; ui.ask = null; if (ui.playing) { preview(null); ui.playing = ''; } render(); if (view() === 'home') measureStorage(); });
 // the screen lock is dropped when the app goes to the background, so take it again on return
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cam.cameraOpen()) stayAwake(true); });
 window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });

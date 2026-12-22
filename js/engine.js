@@ -63,7 +63,7 @@ export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 
 
 export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
-  icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', full: true, par: true, dist: true, shots: true, recap: true,
+  icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
   photoBoard: false, photoCards: true, tracer: false,
 };
 
@@ -315,14 +315,38 @@ export function finalModel(r) {
   };
 }
 
+/** The closing scorecard: the same hole by hole card shown after each hole, for the whole round, with the winner marked. */
+export function finalCardModel(r) {
+  const { S } = calc(r, r.holes), lead = leaderTest(r, S), n = played(r);
+  const lastPlayed = Math.max(0, ...Object.keys(r.scores).map(Number));
+  const count = r.holes > 9 && lastPlayed >= 9 ? r.holes : Math.min(9, r.holes); // a round that stopped on the front nine shows nine columns
+  const cols = [];
+  for (let i = 0; i < count; i++) cols.push({ n: i + 1, par: parOf(r, i), cur: false });
+  const a = awards(r);
+  return {
+    final: true, chip: 'FINAL',
+    head: leadLine(r, S, true).toUpperCase(),
+    lead: n + (n === 1 ? ' HOLE' : ' HOLES') + ' \u00b7 ' + formatName(r).toUpperCase(),
+    totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS' }[rules(r).score] || 'TO PAR',
+    cols,
+    rows: ranked(r, S).map((s) => ({
+      name: s.name, color: s.color, faces: faces(s), lead: lead(s), win: lead(s), total: display(r, S, s) || '\u2013',
+      cells: cols.map((c) => { const i = c.n - 1; if (!r.scores[i]) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
+    })),
+    foot: a.map((x) => x.t.toUpperCase() + ': ' + x.n.toUpperCase()).join('   \u00b7   '),
+  };
+}
+
 /** The finished video in order: opening card, each hole's clips, a recap after each scored hole, final card. */
 export function timeline(r, look) {
   const out = [];
   if (!r.started) return out;
-  out.push({ k: 'intro', group: 'Open', label: 'Intro', len: INTRO_SECONDS });
   // Extras are clips with no scoreboard: the filmed intro (hole -1), and anything else that is not a golf shot.
-  const extra = (c, i, group) => out.push({ k: 'clip', x: true, group, h: c.h, i, id: c.id, shot: 0, who: '', label: c.h < 0 ? 'Intro clip' : 'Extra', a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
-  r.clips.forEach((c, i) => { if (c.h < 0) extra(c, i, 'Open'); });
+  const extra = (c, i, group) => out.push({ k: 'clip', x: true, group, h: c.h, i, id: c.id, shot: 0, who: '', label: c.h < 0 ? 'Intro clip' : 'Extra', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
+  // The opening card plays on its own, or over the start of the first filmed intro when the look asks for that.
+  const firstIntro = r.clips.find((c) => c.h < 0), over = look.introBg === 'clip' && firstIntro;
+  if (!over) out.push({ k: 'intro', group: 'Open', label: 'Intro', len: INTRO_SECONDS });
+  r.clips.forEach((c, i) => { if (c.h >= 0) return; extra(c, i, 'Open'); if (over && c === firstIntro) Object.assign(out[out.length - 1], { card: 'intro', label: 'Intro' }); });
   const last = r.done ? r.holes : r.hole + 1;
   for (let h = 0; h < last; h++) {
     const count = {};
@@ -330,14 +354,19 @@ export function timeline(r, look) {
       if (c.h !== h || c.after) return;
       if (c.x) return extra(c, i, 'Hole ' + (h + 1));
       const key = shotKey(r, c.who), shot = (count[key] = (count[key] || 0) + 1);
-      out.push({ k: 'clip', group: 'Hole ' + (h + 1), h, i, id: c.id, shot, who: c.who || '', a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
+      out.push({ k: 'clip', group: 'Hole ' + (h + 1), h, i, id: c.id, shot, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
     });
     const finished = r.scores[h] && (h < r.hole || r.stage === 'recap' || r.done);
     if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + (h + 1), h, label: 'Recap', len: RECAP_SECONDS });
     // extras filmed after the hole was finished play after its scorecard
     r.clips.forEach((c, i) => { if (c.h === h && c.after) extra(c, i, 'Hole ' + (h + 1)); });
   }
-  if (r.done) out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS });
+  if (r.done) {
+    // The closing scorecard plays over a plain colour, or over the closing video when one was filmed and the look asks for it.
+    const i = r.clips.findIndex((c) => c.end), c = r.clips[i];
+    if (look.finalBg === 'clip' && c) out.push({ k: 'clip', x: true, card: 'final', group: 'Close', h: c.h, i, id: c.id, shot: 0, who: '', label: 'Final', z: c.z || 1, a: c.a, b: c.b, len: Math.max(FINAL_SECONDS, c.b - c.a) });
+    else out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS });
+  }
   return out;
 }
 

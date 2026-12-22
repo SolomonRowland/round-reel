@@ -58,6 +58,9 @@ try {
   await page.click('[data-between=photo]'); await page.setInputFiles('[data-bgs]', path.join(out, 'face.png'));
   await page.waitForSelector('.thumb'); await wait(400); await shot('06c-look-between-photo');
   if (process.env.BETWEEN !== 'photo') await page.click('[data-between=replay]');
+  // the opening card can play over the filmed intro, and the final scorecard over a closing video
+  await page.click('[data-intro-bg=clip]'); await shot('06g-look-intro-over'); await page.click('[data-final-bg=clip]'); await shot('06h-look-final-over');
+  await page.click('[data-final-bg=color]'); await shot('06i-look-final-plain'); await page.click('[data-preview=play]');
   // turning the tracer on explains that it needs a steady camera
   await page.click('[data-look-toggle=tracer]'); assert.match(await page.textContent('.modal'), /tripod/, 'the tracer notice explains the steady camera');
   await shot('06f-tracer-notice'); await page.click('[data-act=note-ok]'); await page.click('[data-look-toggle=tracer]'); assert.equal(await page.locator('.modal').count(), 0, 'turning it off shows nothing');
@@ -93,6 +96,9 @@ try {
     }
     if (hole === 1) assert.match(await page.textContent('[data-who]:nth-child(2)'), /1 shot filmed/, 'tally shows on the picker');
     if (hole === 0) { // an extra does not count as a shot, and the player's count carries on after it
+      // the zoom slider: left is normal, right zooms in
+      await page.locator('[data-camzoom]').evaluate((el) => { el.value = '2'; el.dispatchEvent(new Event('input', { bubbles: true })); }); await wait(300);
+      assert.equal(await page.textContent('#zoomval'), '2.0×', 'the zoom readout follows the slider'); await shot('08d-film-zoom');
       await page.click('[data-who=extra]'); await page.click('#rec'); await wait(1200); await page.click('#rec');
       await page.waitForFunction(() => document.body.textContent.includes('2 clips on this hole'), null, { timeout: 20000 });
       assert.match(await page.textContent('[data-who]:nth-child(1)'), /1 shot filmed/, 'extra is not counted as a shot');
@@ -117,6 +123,11 @@ try {
   assert.equal(await page.$('#count'), null, 'countdown is gone once recording');
   await wait(1200); await page.click('#rec');
   await page.waitForFunction(() => document.body.textContent.includes('1 clip on this hole'), null, { timeout: 20000 });
+  // finish the round and film a closing video for the final scorecard to play over
+  await page.click('[data-act=finish]'); await page.waitForSelector('[data-act=outro]'); await shot('09c-final-screen');
+  await page.click('[data-act=outro]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec'); await page.click('[data-delay="0"]');
+  await page.click('#rec'); await wait(2200); await page.click('#rec'); await page.waitForFunction(() => document.body.textContent.includes('Closing video filmed'), null, { timeout: 20000 });
+  await shot('09d-closing-video'); await page.click('[data-act=outro-done] >> nth=1'); await page.waitForSelector('[data-go=studio]');
   await page.click('[data-go=studio]'); await wait(300);
   await page.setViewportSize({ width: 1280, height: 800 }); await wait(200); await shot('10-studio'); await noSideScroll('studio');
   await page.click('[data-sel="2"]'); await wait(500); await shot('11-studio-clip');
@@ -142,7 +153,7 @@ try {
   const dur = +probe.format.duration;
   // intro 4 + two clips of about 2 + two recaps of 4.5 = about 17 seconds (round not finished, so no final card)
   assert.ok(a, 'no audio stream');
-  assert.ok(dur > 18 && dur < 25, 'unexpected length ' + dur);
+  assert.ok(dur > 22 && dur < 32, 'unexpected length ' + dur);
   console.log('video', v.codec_name, v.width + 'x' + v.height, '| audio', a ? a.codec_name + ' ' + a.sample_rate : 'none', '| seconds', dur.toFixed(1));
   // the opening card has no clip sound, so anything heard there is the music
   const heard = spawnSync('ffmpeg', ['-hide_banner', '-t', '3', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr.match(/mean_volume: (-?[\d.]+) dB/);

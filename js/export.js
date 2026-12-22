@@ -5,8 +5,8 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { timeline, boardModel, fullModel, introModel, finalModel, RECAP_GROW_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawCover, boardRect, loadFonts } from './graphics.js';
+import { timeline, boardModel, fullModel, introModel, finalCardModel, RECAP_GROW_SECONDS, INTRO_SECONDS } from './engine.js';
+import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts } from './graphics.js';
 
 /** Read a clip's real size, length and frame rate. */
 export async function measure(blob) {
@@ -102,6 +102,8 @@ export async function exportRound(r, look, opts) {
     };
   };
 
+  /** A clip filmed with the app's zoom is cropped to the middle by that amount. */
+  const zoomed = (put, z) => (z > 1.01 ? (s) => { put(s); bctx.imageSmoothingQuality = 'high'; bctx.drawImage(back, (W - W / z) / 2, (H - H / z) / 2, W / z, H / z, 0, 0, W, H); } : put);
   let t = 0, aEnd = 0, frames = 0;
   const lastClip = {};
   const started = performance.now();
@@ -141,14 +143,16 @@ export async function exportRound(r, look, opts) {
   };
 
   for (const it of items) {
-    level(it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k, it.k !== 'clip');
-    if (it.k === 'final') fadeAt = t + it.len - 1.8;
+    level(it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k, it.k !== 'clip' || !!it.card);
+    if (it.k === 'final' || it.card === 'final') fadeAt = t + it.len - 1.8;
     if (it.k === 'intro') {
       say(t / total, 'Opening card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, introModel(r, look), look, opts.photos));
     } else if (it.k === 'final') {
       say(t / total, 'Final card');
-      await drawn(it.len, 10, () => drawCard(ctx, W, H, finalModel(r), look, opts.photos));
+      // the closing scorecard grows in over a plain background in the board colour
+      const fm = finalCardModel(r); drawPlain(bctx, W, H, look);
+      await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm, look, opts.photos, time / RECAP_GROW_SECONDS, null); });
     } else if (it.k === 'recap') {
       say(t / total, 'Hole ' + (it.h + 1) + ' scoreboard');
       const fm = fullModel(r, it.h), from = boardRect(W, H, boardModel(r, it.h, look, 0), look);
@@ -163,7 +167,7 @@ export async function exportRound(r, look, opts) {
         const input = blob && new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
         const vt = input && (await input.getPrimaryVideoTrack());
         if (vt && (await vt.canDecode())) {
-          const first = await vt.getFirstTimestamp(), start = Math.max(prev.a, prev.b - it.len), put = painter(vt);
+          const first = await vt.getFirstTimestamp(), start = Math.max(prev.a, prev.b - it.len), put = zoomed(painter(vt), prev.z || 1);
           const frames2 = new VideoSampleSink(vt).samples(first + start, first + prev.b)[Symbol.asyncIterator]();
           let next = await frames2.next();
           advance = async (time) => {
@@ -183,8 +187,14 @@ export async function exportRound(r, look, opts) {
       if (!vt || !(await vt.canDecode())) { input.dispose(); continue; }
       if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
       const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who);
+      // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
+      const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null;
+      const overlay = (ts) => {
+        if (im && ts < INTRO_SECONDS) drawCard(ctx, W, H, im, look, opts.photos, Math.min(1, (INTRO_SECONDS - ts) / 0.6));
+        if (fm2) drawFull(ctx, W, H, fm2, look, opts.photos, ts / RECAP_GROW_SECONDS, null);
+      };
       const vjob = (async () => {
-        const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), put = painter(vt);
+        const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), put = zoomed(painter(vt), it.z || 1);
         let end = 0, prev = -1;
         for await (const s of sink.samples(first + it.a, first + it.b)) {
           let ts = s.timestamp - first - it.a;
@@ -192,7 +202,7 @@ export async function exportRound(r, look, opts) {
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
           const d = s.duration || 1 / 30;
           put(s); s.close();
-          ctx.drawImage(back, 0, 0); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos);
+          ctx.drawImage(back, 0, 0); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts);
           await vs.add(base + ts, d); frames++; end = ts + d;
           if (frames % 6 === 0) say((base + ts) / total, '');
         }
@@ -213,6 +223,8 @@ export async function exportRound(r, look, opts) {
       })();
       const [len] = await Promise.all([vjob, ajob]);
       t = base + len; await silence(aEnd, Math.max(0, t - aEnd)); input.dispose();
+      // a short closing video holds on its last picture so the scorecard stays up long enough to read
+      if (fm2 && len < it.len - 0.05) await drawn(it.len - len, 30, () => { ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm2, look, opts.photos, 1, null); });
     }
   }
   say(1, 'Finishing the file');
