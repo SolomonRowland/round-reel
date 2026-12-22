@@ -14,6 +14,7 @@ const browser = await chromium.launch();
 try {
   // accounts off: the app opens as always, and #login is only a preview
   let ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await ctx.newPage();
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; });
   await page.goto(URL); assert.ok(await page.locator('[data-act=create]').count(), 'with accounts off the app opens on Rounds');
   await page.goto(URL + '#login'); await page.waitForSelector('.login-form');
   assert.match(await page.textContent('.login'), /preview/i);
