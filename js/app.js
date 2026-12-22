@@ -11,7 +11,7 @@ import * as cam from './capture.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 29; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 30; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080 };
 const app = document.getElementById('app');
@@ -20,7 +20,7 @@ const view = () => (location.hash || '#home').slice(1);
 const go = (v) => { if (view() === v) render(); else location.hash = v; };
 const save = () => { if (!saveState(S)) ui.msg = 'This device is out of room for saved data. Delete an old round to free some.'; };
 const round = () => S.rounds.find((r) => r.id === S.current) || null;
-const subject = () => (view() === 'players' || view() === 'look' ? S.draft : round());
+const subject = () => (view() === 'players' || view() === 'look' ? S.draft : view() === 'layout' ? S.tdraft : round());
 const lookOf = (r) => (r && r.look) || DEFAULT_LOOK;
 const size = (look) => (look.shape === 'tall' ? [720, 1280] : [1280, 720]);
 const time = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -28,6 +28,7 @@ const pName = (p, i) => p.name.trim() || 'Player ' + (i + 1);
 const tName = (t) => t.name.trim() || 'Team ' + t.color;
 /** Empty name fields fall back to their hints. */
 function named(r) { r.players.forEach((p, i) => { p.name = pName(p, i); }); r.teamDefs.forEach((t) => { t.name = tName(t); }); return r; }
+const TEAM_FORMATS = ['bestball', 'scramble', 'shamble', 'altshot'];
 const mb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB');
 const roundSize = (r) => r.clips.reduce((a, c) => a + (c.size || 0), 0);
 async function measureStorage() { try { const e = await navigator.storage.estimate(); const was = ui.store && ui.store.usage; ui.store = { usage: e.usage || 0, quota: e.quota || 0 }; if (was !== ui.store.usage && view() === 'home') redraw(); } catch (e) { /* not supported */ } }
@@ -126,13 +127,13 @@ async function playSample(r, id) {
   ui.busyTrack = ''; redraw();
 }
 /** The music controls. The same panel is used when designing the video and in the studio. */
-function musicPanel(r, k) {
+function musicPanel(r, k, noFile) {
   const m = musicOf(k), row = (id, name, mood) => `<div class="prow${ui.playing === id ? ' playing' : ''}"><button class="btn icon${ui.playing === id ? ' on' : ''}" data-act="sample" data-id="${id}" aria-label="${ui.playing === id ? 'Stop' : 'Play a sample of'} ${esc(name)}">${ui.playing === id ? '<span class="eq"><i></i><i></i><i></i><i></i></span>' : svg(['M8 5v14l11-7z'])}</button>
     <div class="grow"><b>${esc(name)}</b><br><span class="muted">${ui.playing === id ? (ui.busyTrack === id ? '<b class="now">Loading…</b>' : '<b class="now">Playing now · tap to stop</b>') : esc(mood)}</span></div>
     <button class="chip" style="width:auto;min-width:92px" data-track="${id}" aria-pressed="${m.track === id}">${m.track === id ? 'Chosen' : 'Choose'}</button></div>`;
   return `<div class="card"><button class="toggle" data-act="music-on" aria-pressed="${m.on}"><span>Background music<br><span class="muted">Soft instrumental under the whole video. It is added when the video is built, never while filming.</span></span><span class="track"><i></i></span></button></div>
   ${m.on ? `<div class="card">${TRACKS.map((t) => row(t.id, t.name, t.mood)).join('')}${r.musicFile ? row('own', r.musicFile.name, 'Your own file') : ''}</div>
-    <label class="btn">${r.musicFile ? 'Change My Own Music File' : 'Use My Own Music File'}<input type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" data-musfile></label>
+    ${noFile ? '' : `<label class="btn">${r.musicFile ? 'Change My Own Music File' : 'Use My Own Music File'}<input type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" data-musfile></label>`}
     <label class="col" style="gap:0">Volume<input type="range" min="0.1" max="1" step="0.05" value="${m.vol}" data-musvol aria-label="Music volume"></label>
     <div class="card"><button class="toggle" data-act="music-lift" aria-pressed="${m.lift}"><span>Lift on the cards<br><span class="muted">A little louder on the opening, scorecards and final card, then back down for the golf</span></span><span class="track"><i></i></span></button></div>
     <p class="muted">Tap play to hear a sample. Music from Spotify or Apple Music cannot be used, because those apps do not allow their songs to be copied into a video. A file you own works.</p>` : ''}`;
@@ -175,7 +176,7 @@ const message = () => (ui.msg ? `<p class="warn" role="status">${esc(ui.msg)}</p
 function home() {
   const rounds = [...S.rounds].sort((a, b) => b.created - a.created);
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span></div>
-  <div class="col"><h1>Film the round. The video builds itself.</h1>
+  <div class="col"><h1>Film the round.<br>The video builds itself.</h1>
   <p class="muted">Record each shot, tap in the scores, and export one video with a scoreboard on it.</p></div>
   <button class="btn primary big" data-act="create">${svg(CAMERA)} Create A Video</button>
   ${message()}
@@ -188,7 +189,54 @@ function home() {
   <div class="note col" style="gap:6px"><b>Where your clips are</b><span>Clips are kept on this phone, in this browser's storage for Round Reel. Nothing is uploaded, and they are not in your Photos.</span>
     ${ui.store ? `<span>Round Reel is using <b>${mb(ui.store.usage)}</b>${ui.store.quota ? ' of about ' + mb(ui.store.quota) + ' this browser allows' : ''}.</span>` : ''}
     <span>Build and save your video within a few days of filming, then delete the round to get the space back. Adding this page to your Home Screen keeps the browser from clearing clips you have not opened in a while.</span></div>
-  <p class="muted" style="text-align:center">Version ${VERSION}</p>`;
+  <p class="muted" style="text-align:center">Version ${VERSION}</p>${tabs('home')}`;
+}
+
+/* The three home tabs: rounds you film, layouts you design, and the studio where videos are built. */
+const TABS = [['home', 'Rounds', ['M4 20V4h2v1l10 3.5L6 12v8z']], ['layouts', 'Layouts', ['M3 5h18v14H3zm2 2v10h14V7zm8 1h5v4h-5z']], ['studios', 'Studio', ['M4 5h16v14H4zm2 2v10h12V7zm4 2 5 3-5 3z']]];
+const tabs = (cur) => `<nav class="tabs" aria-label="Sections">${TABS.map(([id, n, ic]) => `<button data-go="${id}" aria-current="${cur === id ? 'page' : 'false'}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>`;
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const fullLook = (k) => ({ ...DEFAULT_LOOK, ...clone(k || {}), tracer: false });
+const sameLook = (x, y) => { x = fullLook(x); y = fullLook(y); return Object.keys({ ...x, ...y }).every((key) => JSON.stringify(x[key]) === JSON.stringify(y[key])); };
+/** Saves a layout under a name. The same name, or the layout being edited, is replaced. */
+function keepTpl(name, look, id) {
+  const k = fullLook(look); if (k.music && k.music.track === 'own') k.music = { ...k.music, track: DEFAULT_MUSIC.track }; // a music file belongs to one round
+  name = String(name || '').trim().slice(0, 24) || 'Layout ' + (S.templates.length + 1);
+  let t = S.templates.find((x) => (id ? x.id === id : x.name.toLowerCase() === name.toLowerCase()));
+  if (t) { t.name = name; t.look = k; } else { t = { id: 't' + Date.now().toString(36), name, look: k }; S.templates.push(t); }
+  return t;
+}
+function newDraft() {
+  const d = newRound({}); d.players.forEach((p) => { p.name = ''; }); d.teamDefs.forEach((t) => { t.name = ''; });
+  d.look = lastLook(); d.photos = {}; return d;
+}
+const lookLine = (k) => [k.style, k.shape === 'tall' ? 'Portrait' : 'Landscape', k.theme + ' board', musicOf(k).on ? 'Music on' : 'No music'].join(' · ');
+
+function layouts() {
+  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span></div>
+  <div class="col"><h1>Layouts</h1>
+  <p class="muted">A layout is a saved look for your video: the scoreboard, colors, cards and music. Design it once, name it, and use it for any round.</p></div>
+  <button class="btn primary big" data-act="tpl-new">New Layout</button>
+  ${message()}
+  <div class="col"><h2>Your Layouts</h2>
+  ${S.templates.length ? S.templates.map((t) => { const k = fullLook(t.look), tall = k.shape === 'tall'; return `<div class="card pad col">
+    <div class="row" style="align-items:flex-start"><canvas class="mini ${tall ? 'tall' : ''}" data-mini="${t.id}" width="${tall ? 270 : 480}" height="${tall ? 480 : 270}"></canvas>
+      <div class="grow"><b>${esc(t.name)}</b><br><span class="muted">${esc(lookLine(k))}</span></div></div>
+    <div class="row wrap"><button class="btn primary grow" data-act="tpl-use" data-id="${t.id}">Use For A New Video</button><button class="btn" data-act="tpl-edit" data-id="${t.id}">Edit</button><button class="btn ghost danger" data-act="tpl-del" data-id="${t.id}">Delete</button></div></div>`; }).join('')
+    : '<p class="note">No layouts saved yet. Tap New Layout to design one, or save the layout of a video while you set it up.</p>'}</div>${tabs('layouts')}`;
+}
+
+function studios() {
+  const rounds = [...S.rounds].filter((r) => r.clips.length).sort((a, b) => b.created - a.created);
+  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span></div>
+  <div class="col"><h1>Studio</h1>
+  <p class="muted">Open any round to trim clips, fix scores, set the music and build the finished video to save to your phone.</p></div>
+  ${message()}
+  <div class="col"><h2>Rounds With Clips</h2>
+  ${rounds.length ? `<div class="card">${rounds.map((r) => { const len = timeline(r, lookOf(r)).reduce((s, x) => s + x.len, 0); return `<div class="prow"><div class="grow"><b>${esc(formatName(r))}</b>, ${esc(r.players.map((p) => p.name).join(', '))}<br>
+    <span class="muted">${new Date(r.created).toLocaleDateString()} · ${r.done ? 'Finished' : 'Still playing, hole ' + (r.hole + 1)} · ${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'} · about ${time(len)}</span></div>
+    <button class="btn" data-act="studio-open" data-id="${r.id}">Open</button></div>`; }).join('')}</div>`
+    : '<p class="note">Nothing to edit yet. Once a round has a clip, it shows up here.</p>'}</div>${tabs('studios')}`;
 }
 
 function players() {
@@ -205,7 +253,7 @@ function players() {
     ${c.score === 'skins' ? `<div class="card"><button class="toggle" data-act="ccarry" aria-pressed="${c.carry !== false}"><span>Tied holes carry over<br><span class="muted">Off means a tied hole is worth nothing</span></span><span class="track"><i></i></span></button></div>` : ''}
     <div class="col" style="gap:6px"><span>How a team scores a hole</span><div class="opts">${chips('ccount', COUNTS, c.count)}</div><p class="muted">${COUNTS.find((x) => x.id === c.count).note}${r.teams ? '' : ' This only matters when you play in teams.'}</p></div></div>` : ''}
   <div class="col"><h2>Holes</h2><div class="seg">${[9, 18].map((n) => `<button data-holes="${n}" aria-pressed="${r.holes === n}">${n} Holes</button>`).join('')}</div></div>
-  <div class="col"><h2>Sides</h2><div class="seg"><button data-teams="0" aria-pressed="${!r.teams}">Solo</button><button data-teams="1" aria-pressed="${r.teams}">Teams</button></div></div>
+  <div class="col"><h2>Sides</h2><div class="seg"><button data-teams="0" aria-pressed="${!r.teams}">Solo</button><button data-teams="1" aria-pressed="${r.teams}">Teams</button></div>${TEAM_FORMATS.includes(r.format) ? `<p class="muted">${r.teams ? esc(FORMATS.find((x) => x.id === r.format).name) + ' is a team game, so this is set to Teams.' : esc(FORMATS.find((x) => x.id === r.format).name) + ' is normally played in teams.'}</p>` : ''}</div>
   ${r.teams ? `<div class="col"><h2>Teams</h2>${r.teamDefs.map((t, i) => `<div class="card pad col"><div class="row"><span class="dot" style="background:${COLORS[t.color]}"></span>
     <input type="text" aria-label="Team ${i + 1} name" value="${esc(t.name)}" placeholder="${esc(tName(t))}" data-team-name="${i}" maxlength="18">
     ${r.teamDefs.length > 2 ? `<button class="btn ghost danger" data-act="del-team" data-i="${i}">Remove</button>` : ''}</div>
@@ -226,11 +274,13 @@ function players() {
 }
 
 function lookScreen() {
-  const r = S.draft; if (!r) return go('home'), '';
+  const tpl = view() === 'layout', r = tpl ? S.tdraft : S.draft; if (!r) return go(tpl ? 'layouts' : 'home'), '';
   const k = r.look;
-  return `${head('Video Layout', 'players', 'Step 2 of 2')}
+  return `${tpl ? head(r.tplId ? 'Edit Layout' : 'New Layout', 'layouts', 'Layouts') : head('Video Layout', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
   <div class="seg">${[['intro', 'Opening'], ['play', 'Play'], ['recap', 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:14px;padding:0 2px" data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
+  ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
+    : S.templates.length ? `<div class="col"><h2>Saved Layouts</h2><div class="opts">${S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join('')}</div><p class="muted">Tap one to use it. You can still change anything below for this video.</p></div>` : ''}
   <div class="col"><h2>Video Orientation</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Landscape 16:9</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Portrait 9:16</button></div><p class="muted">${k.shape === 'tall' ? 'Portrait is the vertical shape used by Reels, TikTok and Shorts.' : 'Landscape is the horizontal shape used by YouTube and TVs.'}</p></div>
   <div class="col"><h2>Scoreboard style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
@@ -251,7 +301,7 @@ function lookScreen() {
     ${toggle('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
     ${k.recap ? `<div class="pad col" style="border-top:1px solid var(--line)"><span>Behind the scorecard, between holes</span>
       <div class="seg"><button data-between="replay" aria-pressed="${k.between !== 'photo'}">Replay Last Shot</button><button data-between="photo" aria-pressed="${k.between === 'photo'}">Your Photos</button></div>
-      ${k.between === 'photo' ? `<div class="thumbs">${(r.bgs || []).map((id, i) => `<button class="thumb" data-act="del-bg" data-id="${id}" aria-label="Remove photo ${i + 1}" style="background-image:url(${bgOf(id).url})"><span>✕</span></button>`).join('')}
+      ${k.between === 'photo' && tpl ? '<p class="muted">Photos are added when you set up a round, since they belong to that day.</p>' : k.between === 'photo' ? `<div class="thumbs">${(r.bgs || []).map((id, i) => `<button class="thumb" data-act="del-bg" data-id="${id}" aria-label="Remove photo ${i + 1}" style="background-image:url(${bgOf(id).url})"><span>✕</span></button>`).join('')}
         <label class="btn">Add Photos<input type="file" accept="image/*" multiple data-bgs></label></div>
         <p class="muted">${(r.bgs || []).length ? 'Photos take turns, one per hole, in this order. Tap a photo to remove it.' : 'Add course or group photos. Until you add one, the replay is used.'}</p>`
     : '<p class="muted">The last shot of the hole plays again behind the scorecard.</p>'}</div>` : ''}
@@ -260,9 +310,12 @@ function lookScreen() {
     ${toggle('tracer', 'Ball tracer', k.tracer, 'Not built yet. The setting is saved for when it is.')}</div></div>
   <div class="col"><h2>Clips Filmed The Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill The Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
     <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
-  <div class="col"><h2>Music</h2>${musicPanel(r, k)}</div>
+  <div class="col"><h2>Music</h2>${musicPanel(r, k, tpl)}</div>
+  ${tpl ? `${message()}<button class="btn primary big" data-act="tpl-save">Save Layout</button>`
+    : `<div class="card pad col"><h2>Save This Layout</h2><div class="row"><input type="text" data-save-name maxlength="24" value="${esc(ui.saveName || '')}" placeholder="Name, for example Saturday Skins" aria-label="Name for this layout"><button class="btn" data-act="tpl-keep">Save</button></div>
+    <p class="muted">Optional. A saved layout goes on the Layouts tab and can be reused for any round.</p></div>
   ${message()}
-  <button class="btn primary big" data-act="start">${svg(CAMERA)} Start Filming</button>`;
+  <button class="btn primary big" data-act="start">${svg(CAMERA)} Start Filming</button>`}`;
 }
 
 function scoreEntry(r, h) {
@@ -308,35 +361,42 @@ function film() {
     <button class="btn primary big" data-act="tee">Start Hole 1</button>`;
   }
   if (r.stage === 'recap') {
+    const endHere = lastHole ? '' : `<button class="btn" data-act="finish">End The Round After Hole ${h + 1}</button><p class="muted">Ends the round now and makes the final scorecard from the holes played. You can pick the round back up later.</p>`;
     const na = r.clips.filter((c) => c.h === h && c.after).length;
     if (!ui.side) return `${top}${fr}<p class="muted">This card plays for a few seconds after the hole. Scores can still be fixed in the studio.</p>
     <button class="btn" data-act="replay">Replay The Card</button>
     <button class="btn" data-act="side">${svg(CAMERA)} Film An Extra${na ? ' (' + na + ' filmed)' : ''}</button>
-    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish The Round' : 'Go To Hole ' + (h + 2)}</button>`;
+    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish The Round' : 'Go To Hole ' + (h + 2)}</button>${endHere}`;
     return `${top}${fr}${recorder(count(na, 'extra', 'extras') + ' after this hole')}
     <p class="muted">Extras are for anything that is not a golf shot. They play after this hole's scorecard, with no scoreboard on them.</p>
     ${addFiles}
     <button class="btn" data-act="side">Back To The Scorecard</button>
-    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish The Round' : 'Go To Hole ' + (h + 2)}</button>`;
+    <button class="btn primary big" data-act="${lastHole ? 'finish' : 'next'}">${lastHole ? 'Finish The Round' : 'Go To Hole ' + (h + 2)}</button>${endHere}`;
   }
   const one = r.players.length === 1, nx = r.clips.filter((c) => c.h === h && c.x).length;
   return `${top}${fr}${recorder(count(n, 'clip', 'clips') + ' on this hole')}
   <div class="col"><h2>${one ? 'What You Are Filming' : 'Who Is Hitting'}</h2>${whoPicker(r, r.extra ? 'extra' : who(r), 'who', h, true)}
     <p class="muted">${r.extra ? 'Extra is on. The next clip is plain video with no scoreboard, and it does not count as a shot. Pick ' + (one ? 'Golf Shot' : 'a player') + ' to go back to counting.'
     : 'The next clip is <b>shot ' + nextShot(r, h, who(r)) + ' for ' + esc(whoName(r, who(r))) + '</b> on this hole.' + (one ? '' : ' Each player\'s shots are counted separately, in any order.')}</p></div>
-  ${addFiles}
   <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
     <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div></div>
   <div class="col"><h2>Scores for hole ${h + 1}</h2>${scoreEntry(r, h)}</div>
   <button class="btn primary big" data-act="hole-done">Finish Hole ${h + 1}</button>
-  <button class="btn ghost" data-act="finish">End The Round Here</button>`;
+  <button class="btn ghost" data-act="finish">End The Round Here</button>
+  ${addFiles}`;
 }
 /** The player picked as hitting. It stays picked until you change it. */
 const who = (r) => (r.players.some((p) => p.id === r.who) ? r.who : r.players[0].id);
 const whoName = (r, id) => { const p = r.players.find((x) => x.id === id); return p ? p.name : ''; };
 /** `hole` adds each player's shot count on that hole under their name. */
-const whoPicker = (r, cur, attr, hole) => { const nx = hole == null ? 0 : r.clips.filter((c) => c.h === hole && c.x && !c.after).length; return `<div class="opts">${r.players.map((p) => { const n = hole == null ? 0 : nextShot(r, hole, p.id) - 1; return `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(r.players.length === 1 && hole != null ? 'Golf Shot' : p.name)}${hole == null ? '' : `<br><span class="tally">${n} ${n === 1 ? 'shot' : 'shots'} filmed</span>`}</button>`; }).join('')}
-  <button class="chip" data-${attr}="extra" aria-pressed="${cur === 'extra'}">Extra${hole == null ? '' : `<br><span class="tally">${nx ? nx + ' filmed, ' : ''}no scoreboard</span>`}</button></div>`; };
+const whoPicker = (r, cur, attr, hole) => {
+  const film = hole != null, nx = film ? r.clips.filter((c) => c.h === hole && c.x && !c.after).length : 0;
+  const btn = (p) => { const n = film ? nextShot(r, hole, p.id) - 1 : 0; return `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(r.players.length === 1 && film ? 'Golf Shot' : p.name)}${film ? `<br><span class="tally">${n} ${n === 1 ? 'shot' : 'shots'} filmed</span>` : ''}</button>`; };
+  // in a team game each team gets its own column, under its name and color
+  const list = r.teams ? `<div class="opts teamcols">${r.teamDefs.map((t, i) => { const ms = r.players.filter((p) => p.team === i); return ms.length ? `<div class="col" style="gap:6px"><span class="tname"><i style="background:${COLORS[t.color]}"></i>${esc(tName(t))}</span>${ms.map(btn).join('')}</div>` : ''; }).join('')}</div>`
+    : `<div class="opts">${r.players.map(btn).join('')}</div>`;
+  return `<div class="col" style="gap:8px">${list}<button class="chip" data-${attr}="extra" aria-pressed="${cur === 'extra'}">${film ? 'Film An Extra' : 'Extra'}${film ? `<br><span class="tally">${nx ? nx + ' filmed, ' : ''}no scoreboard</span>` : ''}</button></div>`;
+};
 const camLine = () => { const i = cam.info(); return i.w ? `Camera is on at ${i.w} × ${i.h}` : 'Camera is on'; };
 
 function finalScreen() {
@@ -361,7 +421,7 @@ function studio() {
   const it = T[ui.sel], clip = it && it.k === 'clip' ? r.clips[it.i] : null;
   const groups = []; T.forEach((x, i) => { let g = groups[groups.length - 1]; if (!g || g.name !== x.group) groups.push(g = { name: x.group, items: [] }); g.items.push([x, i]); });
   const e = ui.exp, nclips = T.filter((x) => x.k === 'clip').length;
-  return `<div class="bar"><button class="btn icon" data-go="${r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
+  return `<div class="bar"><button class="btn icon" data-go="${ui.back === 'studios' ? 'studios' : r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
   <h1>Review And Export</h1>${message()}
   <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}${it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. The zoom shows in the finished video, not in this preview.</p>` : ''}
     <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? (x.x ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
@@ -414,7 +474,7 @@ function paint(animate) {
   const k = lookOf(r), W = cv.width, H = cv.height, ctx = cv.getContext('2d'), ph = photosOf(r);
   ctx.clearRect(0, 0, W, H);
   const backdrop = (rr, kk) => drawPlain(ctx, W, H, kk); // behind the closing scorecard
-  if (v === 'look') {
+  if (v === 'look' || v === 'layout') {
     const s = sampleFor(r), pic = bgFor(r, k, 2), scene = () => (ui.preview === 'recap' && pic ? drawCover(ctx, pic, W, H) : drawScene(ctx, W, H));
     if (ui.preview === 'intro') { if (k.introBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, introModel(s, k), k, ph, 1); } else drawCard(ctx, W, H, introModel(s, k), k, ph); }
     else if (ui.preview === 'winner') { s.done = true; if (k.finalBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, finalModel(s), k, ph, 1); } else drawCard(ctx, W, H, finalModel(s), k, ph); }
@@ -440,6 +500,15 @@ function paint(animate) {
   }
 }
 
+/** The small pictures on the Layouts tab: each saved layout's scoreboard over the sample hole. */
+function paintMinis() {
+  document.querySelectorAll('canvas[data-mini]').forEach((cv) => {
+    const t = S.templates.find((x) => x.id === cv.dataset.mini); if (!t) return;
+    const k = fullLook(t.look), s = sampleFor(Object.assign(newRound({}), { look: k, photos: {} })), ctx = cv.getContext('2d');
+    drawScene(ctx, cv.width, cv.height); drawBoard(ctx, cv.width, cv.height, boardModel(s, 3, k, 2, s.players[1].id), k, {});
+  });
+}
+
 /* ---------- render ---------- */
 // The camera's own <video> stays off screen. What you see is a canvas that the app paints itself,
 // always cropped the same way the finished video will be, so the picture never jumps between
@@ -462,11 +531,11 @@ function paintCamera() {
 let clipUrl = '', clipFor = '', tick = 0;
 
 function render() {
-  const v = view(), screens = { home, players, look: lookScreen, film, final: finalScreen, studio };
+  const v = view(), screens = { home, layouts, studios, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
   if (v !== 'film') { stopCount(); if (cam.cameraOpen() && !cam.recording()) { cam.closeCamera(); stayAwake(false); } }
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
-  app.className = v === 'studio' ? 'wide' : '';
+  app.className = v === 'studio' ? 'wide' : screens[v] === lookScreen || ['players', 'film', 'final'].includes(v) ? '' : 'tabbed';
   app.innerHTML = html + cropper() + asker() + noter() + building();
   paintCrop();
   if (v === 'film') {
@@ -474,7 +543,7 @@ function render() {
     if (!camLoop) paintCamera();
   }
   if (v === 'studio') loadClipPreview();
-  paint();
+  paint(); paintMinis();
   if (ui.exp && ui.exp.running) progress(ui.exp.p, ui.exp.label);
   window.scrollTo(0, ui.keepScroll ? y : 0); ui.keepScroll = false;
   flash();
@@ -615,13 +684,17 @@ async function runExport() {
 /* ---------- events ---------- */
 const ACT = {
   create() {
-    if (!S.draft) { // names start empty so the hints show; an unfinished setup is kept as it was
-      const d = newRound({}); d.players.forEach((p) => { p.name = ''; }); d.teamDefs.forEach((t) => { t.name = ''; });
-      d.look = lastLook(); d.photos = {}; S.draft = d;
-    }
+    if (!S.draft) S.draft = newDraft(); // names start empty so the hints show; an unfinished setup is kept as it was
     save(); go('players');
   },
-  open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; save(); go(round().done ? 'final' : 'film'); },
+  'tpl-new'() { S.tdraft = Object.assign(newRound({}), { look: lastLook(), photos: {}, tplId: null, tplName: '' }); ui.preview = 'play'; save(); go('layout'); },
+  'tpl-edit'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; S.tdraft = Object.assign(newRound({}), { look: fullLook(t.look), photos: {}, tplId: t.id, tplName: t.name }); ui.preview = 'play'; save(); go('layout'); },
+  'tpl-save'() { const d = S.tdraft; if (!d) return; keepTpl(d.tplName, d.look, d.tplId); S.tdraft = null; save(); go('layouts'); },
+  'tpl-keep'() { const t = keepTpl(ui.saveName, S.draft.look); ui.saveName = ''; ui.msg = 'Saved as “' + t.name + '”. It is on the Layouts tab.'; change(); },
+  'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
+  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); save(); go('players'); },
+  'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = 'studios'; save(); go('studio'); },
+  open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = ''; save(); go(round().done ? 'final' : 'film'); },
   'del-round'(d) {
     const r = S.rounds.find((x) => x.id === d.id), n = r.clips.length;
     ask('Delete this round?', `This permanently deletes the round, its scores and ${n === 1 ? 'its 1 clip' : 'all ' + n + ' of its clips'} from this phone. It cannot be undone. A video you already saved to your phone is not affected.`, async () => {
@@ -705,12 +778,18 @@ app.addEventListener('click', (ev) => {
   const d = el.dataset, r = subject(), k = r && r.look;
   if (d.go) return go(d.go);
   if (d.act) return ACT[d.act] && ACT[d.act](d);
-  if (d.format) { r.format = d.format; if (d.format === 'custom' && !r.custom) r.custom = newCustom(); return change(); }
+  if (d.format) {
+    r.format = d.format; if (d.format === 'custom' && !r.custom) r.custom = newCustom();
+    // team games switch Sides to Teams; leaving one switches back, unless Teams was picked by hand
+    if (TEAM_FORMATS.includes(d.format)) { if (!r.teams) { r.teams = true; r.autoTeams = true; r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); } }
+    else if (r.autoTeams) { r.teams = false; r.autoTeams = false; }
+    return change();
+  }
   if (d.cscore) { r.custom.score = d.cscore; return change(); }
   if (d.ccount) { r.custom.count = d.ccount; return change(); }
   if (d.cpoint) { r.custom.points[d.cpoint] = Math.max(-10, Math.min(20, r.custom.points[d.cpoint] + +d.d)); return change(); }
   if (d.holes) { r.holes = +d.holes; return change(); }
-  if (d.teams) { r.teams = d.teams === '1'; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
+  if (d.teams) { r.teams = d.teams === '1'; r.autoTeams = false; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
   if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
   if (d.fit) { k.fit = d.fit; return change(); }
@@ -727,6 +806,7 @@ app.addEventListener('click', (ev) => {
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
+  if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); loadFonts([r.look.font]).then(() => paint()); } return change(); }
   if (d.introBg) { k.introBg = d.introBg; ui.preview = 'intro'; return change(); }
   if (d.finalBg) { k.finalBg = d.finalBg; ui.preview = 'final'; return change(); }
   if (d.mlev) { const it = timeline(r, lookOf(r))[ui.sel]; if (it) { r.mlev = r.mlev || {}; r.mlev[partKey(it)] = +d.mlev; } return change(); }
@@ -741,6 +821,8 @@ app.addEventListener('click', (ev) => {
 app.addEventListener('input', (ev) => {
   const el = ev.target, d = el.dataset, r = subject();
   if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
+  else if ('tplName' in d) { r.tplName = el.value; save(); }
+  else if ('saveName' in d) { ui.saveName = el.value; }
   else if ('customName' in d) { r.custom.name = el.value; save(); }
   else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
@@ -776,7 +858,10 @@ app.addEventListener('change', async (ev) => {
   }
   if ('bgs' in d && el.files.length) { try { await addBgs(r, [...el.files]); } catch (e) { ui.msg = 'A photo could not be read.'; } return change(); }
   if ('import' in d && el.files.length) return importFiles([...el.files]);
-  if (d.trim || d.playerName != null || d.teamName != null) redraw();
+  if (d.trim) redraw();
+  // A name is finished when its field is left. If that was a tap into another field, redrawing now would
+  // throw away the keyboard, so the redraw waits for the next change.
+  if (d.playerName != null || d.teamName != null) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text]'))) redraw(); }, 0);
 });
 // drag to move the photo in the cropper
 let dragAt = null;
@@ -786,7 +871,7 @@ app.addEventListener('pointerup', () => { dragAt = null; });
 app.addEventListener('pointercancel', () => { dragAt = null; });
 // The app does not zoom. Safari ignores the viewport setting for pinch, so the gesture is stopped here too.
 ['gesturestart', 'gesturechange'].forEach((n) => document.addEventListener(n, (ev) => ev.preventDefault(), { passive: false }));
-window.addEventListener('hashchange', () => { ui.side = false; if (view() !== 'film') ui.outro = false; ui.msg = ''; ui.ask = null; if (ui.playing) { preview(null); ui.playing = ''; } render(); if (view() === 'home') measureStorage(); });
+window.addEventListener('hashchange', () => { ui.side = false; if (view() !== 'film') ui.outro = false; ui.msg = ''; ui.ask = null; if (ui.playing) { preview(null); ui.playing = ''; } render(); if (view() === 'home') measureStorage(); if (!['studio', 'studios'].includes(view())) ui.back = ''; });
 // the screen lock is dropped when the app goes to the background, so take it again on return
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cam.cameraOpen()) stayAwake(true); });
 window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });

@@ -158,3 +158,12 @@ details>summary{cursor:pointer;min-height:32px;display:flex;align-items:center;f
 .eq i{display:block;width:3px;height:100%;background:#fff;border-radius:2px;transform-origin:bottom;animation:eq .8s ease-in-out infinite}
 .eq i:nth-child(2){animation-delay:-.5s}.eq i:nth-child(3){animation-delay:-.2s}.eq i:nth-child(4){animation-delay:-.65s}
 @keyframes eq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;background:var(--paper);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.tabs button{flex:1;max-width:160px;min-height:52px;border:0;border-radius:10px;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:600;font-size:13px;color:var(--muted)}
+.tabs button[aria-current=page]{color:var(--pine);background:#D6EEDF}
+#app.tabbed{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.teamcols{align-items:start}
+.tname{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;min-width:0}
+.tname i{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:0 0 0 1px var(--line)}
+canvas.mini{width:132px;aspect-ratio:16/9;border-radius:8px;flex:none;background:#1b2b22}
+canvas.mini.tall{width:74px;aspect-ratio:9/16}
