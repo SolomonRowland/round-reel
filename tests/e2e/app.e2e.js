@@ -12,6 +12,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const out = path.join(root, 'tests/e2e/out');
 mkdirSync(out, { recursive: true });
+// a wide test picture for the photo cropper
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x360', '-frames:v', '1', path.join(out, 'face.png')]);
 const PORT = 8767, URL = `http://localhost:${PORT}/`;
 const server = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: root, stdio: 'ignore' });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,6 +33,15 @@ try {
   await page.click('[data-act=create]');
   assert.equal(await page.inputValue('[data-player-name="0"]'), '', 'name fields start empty');
   await page.fill('[data-player-name="0"]', 'Solo'); // player 2 is left empty and should become Player 2
+  // photo: choose a wide picture, zoom and drag in the cropper, save a square
+  await page.setInputFiles('[data-photo]', path.join(out, 'face.png'));
+  await page.waitForSelector('#cropcv');
+  await page.fill('[data-zoom]', '2'); await page.dispatchEvent('[data-zoom]', 'input');
+  const box = await page.locator('#cropcv').boundingBox();
+  await page.mouse.move(box.x + 150, box.y + 150); await page.mouse.down(); await page.mouse.move(box.x + 90, box.y + 150, { steps: 4 }); await page.mouse.up();
+  await shot('02a-crop'); await page.click('[data-act=crop-save]');
+  const dims = await page.evaluate(async () => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); const im = new Image(); im.src = Object.values(s.draft.photos)[0]; await im.decode(); return [im.naturalWidth, im.naturalHeight]; });
+  assert.deepEqual(dims, [256, 256], 'photo is saved as a square');
   await page.click('[data-act=add-player]'); await page.click('[data-teams="1"]');
   await shot('02-players'); await noSideScroll('players');
   await page.click('[data-format=custom]'); await page.fill('[data-custom-name]', 'Birdie hunt');
@@ -42,6 +53,7 @@ try {
   await page.click('[data-preview=recap]'); await wait(1300); await shot('04-look-recap');
   await page.click('[data-preview=intro]'); await shot('05-look-intro');
   await page.click('[data-preview=final]'); await shot('06-look-final');
+  await page.click('[data-preview=play]'); await page.click('[data-glass="1"]'); await page.click('[data-look-toggle=photoBoard]'); await wait(150); await shot('06b-look-glass');
   await page.fill('[data-look-label]', 'Sunday skins'); await noSideScroll('look');
   await page.click('[data-act=start]');
   await shot('07-film-intro');

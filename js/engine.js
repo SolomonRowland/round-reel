@@ -63,7 +63,7 @@ export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 
 
 export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
-  icon: 'Flag', label: '', full: true, par: true, dist: true, shots: true, recap: true,
+  icon: 'Flag', label: '', glass: false, full: true, par: true, dist: true, shots: true, recap: true,
   photoBoard: false, photoCards: true, tracer: false,
 };
 

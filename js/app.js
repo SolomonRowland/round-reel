@@ -45,13 +45,41 @@ function photosOf(r) {
   });
   return out;
 }
-async function shrinkPhoto(file) {
+/* Cropping: the chosen photo opens in a square you can drag and zoom, and the square is what gets saved. */
+const CROP = 300;
+async function openCrop(id, file) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file));
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), src = document.createElement('canvas');
+  src.width = Math.round(bmp.width * k); src.height = Math.round(bmp.height * k);
+  src.getContext('2d').drawImage(bmp, 0, 0, src.width, src.height);
+  ui.crop = { id, src, zoom: 1, x: 0, y: 0 }; // x and y are how far the photo's middle sits from the square's middle
+}
+/** Draw the cropped square at any size. Returns the scale used. */
+function drawCrop(ctx, size) {
+  const c = ui.crop, s = (size / Math.min(c.src.width, c.src.height)) * c.zoom, w = c.src.width * s, h = c.src.height * s, f = size / CROP;
+  const mx = (w - size) / 2, my = (h - size) / 2;
+  c.x = Math.max(-mx / f, Math.min(mx / f, c.x)); c.y = Math.max(-my / f, Math.min(my / f, c.y));
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, size, size);
+  ctx.drawImage(c.src, (size - w) / 2 + c.x * f, (size - h) / 2 + c.y * f, w, h);
+}
+function paintCrop() {
+  const cv = document.getElementById('cropcv'); if (!cv || !ui.crop) return;
+  const ctx = cv.getContext('2d'), n = cv.width;
+  drawCrop(ctx, n);
+  // dim everything outside the circle the scoreboard will show
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.rect(0, 0, n, n); ctx.arc(n / 2, n / 2, n / 2 - 2, 0, Math.PI * 2, true); ctx.fill('evenodd');
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(n / 2, n / 2, n / 2 - 2, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+}
+function saveCrop() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
-  const s = Math.min(bmp.width, bmp.height);
-  c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 256, 256);
+  drawCrop(c.getContext('2d'), 256);
   return c.toDataURL('image/jpeg', 0.85);
 }
+const cropper = () => (ui.crop ? `<div class="modal" role="dialog" aria-label="Crop the photo"><div class="sheet col">
+  <h2>Move And Zoom</h2><canvas id="cropcv" width="${CROP * 2}" height="${CROP * 2}" style="width:${CROP}px;height:${CROP}px"></canvas>
+  <label class="col" style="gap:0;width:100%">Zoom<input type="range" min="1" max="4" step="0.01" value="${ui.crop.zoom}" data-zoom></label>
+  <p class="muted">Drag the photo so the face sits inside the circle.</p>
+  <div class="row" style="width:100%"><button class="btn grow" data-act="crop-cancel">Cancel</button><button class="btn primary grow" data-act="crop-save">Use Photo</button></div></div></div>` : '');
 
 /* ---------- small pieces of markup ---------- */
 const svg = (paths, extra = '') => `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" ${extra}>${paths.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
@@ -108,7 +136,8 @@ function players() {
     ${r.teams ? `<select aria-label="Team for ${esc(pName(p, i))}" data-player-team="${i}" style="width:auto;max-width:120px">${r.teamDefs.map((t, j) => `<option value="${j}" ${p.team === j ? 'selected' : ''}>${esc(tName(t))}</option>`).join('')}</select>` : ''}
     ${r.players.length > 1 ? `<button class="btn ghost danger" data-act="del-player" data-i="${i}" aria-label="Remove ${esc(pName(p, i))}">✕</button>` : ''}</div>`).join('')}</div>
     ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a player</button>' : ''}
-    <p class="muted">Tap a circle to add a face. Photos can show on the scoreboard and on the opening and final cards.</p></div>
+    <p class="muted">Tap a circle to pick from your photo library or take a new photo, then move and zoom it to fit. Photos can show on the scoreboard and on the opening and final cards.</p>
+    ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
   <button class="btn primary big" data-go="look">Next: design the video</button>`;
 }
 
@@ -122,6 +151,8 @@ function lookScreen() {
   <div class="col"><h2>Video shape</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Wide, for YouTube</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Tall, for Reels</button></div></div>
   <div class="col"><h2>Scoreboard style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
+  <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div>
+    <p class="muted">See-through lets the course show behind the scoreboard and the end of hole card.</p></div>
   <div class="col"><h2>Board color</h2>${swatches('look-theme', k.theme)}</div>
   <div class="col"><h2>Accent color</h2>${swatches('look-accent', k.accent)}</div>
   <div class="col"><h2>Lettering</h2><div class="opts">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
@@ -285,7 +316,8 @@ function render() {
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
   app.className = v === 'studio' ? 'wide' : '';
-  app.innerHTML = html;
+  app.innerHTML = html + cropper();
+  paintCrop();
   if (v === 'film') {
     const ph = document.getElementById('live');
     if (ph) { ph.replaceWith(liveVideo); if (cam.cameraOpen() && liveVideo.paused) liveVideo.play().catch(() => {}); }
@@ -427,6 +459,9 @@ const ACT = {
     S.rounds = S.rounds.filter((x) => x.id !== d.id); if (S.current === d.id) S.current = null; ui.confirm = ''; change();
   },
   ccarry() { S.draft.custom.carry = S.draft.custom.carry === false; change(); },
+  'crop-cancel'() { ui.crop = null; redraw(); },
+  'crop-save'() { S.draft.photos[ui.crop.id] = saveCrop(); ui.crop = null; change(); },
+  'del-photo'(d) { delete S.draft.photos[d.id]; change(); },
   'add-player'() { const r = S.draft, n = r.players.length; r.players.push({ id: 'p' + Date.now().toString(36) + n, name: '', team: n % r.teamDefs.length }); change(); },
   'del-player'(d) { const r = S.draft, [p] = r.players.splice(+d.i, 1); delete r.photos[p.id]; change(); },
   'add-team'() { const r = S.draft, free = ['Green', 'Orange', 'Purple', 'Teal'].find((c) => !r.teamDefs.some((t) => t.color === c)) || 'Gold'; r.teamDefs.push({ name: '', color: free }); change(); },
@@ -476,6 +511,7 @@ app.addEventListener('click', (ev) => {
   if (d.teams) { r.teams = d.teams === '1'; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
   if (d.tpl) { const t = [...PRESETS, ...S.templates].find((x) => x.id === d.tpl); r.look = { ...DEFAULT_LOOK, ...t.look, label: k.label, tracer: false }; return change(); }
+  if (d.glass) { k.glass = d.glass === '1'; return change(); }
   if (d.lookToggle) { k[d.lookToggle] = !k[d.lookToggle]; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; return change(); }
   for (const key of ['shape', 'style', 'corner', 'theme', 'accent', 'font', 'icon']) {
     const val = d['look' + key[0].toUpperCase() + key.slice(1)];
@@ -498,6 +534,7 @@ app.addEventListener('input', (ev) => {
   else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
   else if ('tplName' in d) ui.tplName = el.value;
+  else if ('zoom' in d) { ui.crop.zoom = +el.value; paintCrop(); }
   else if ('yards' in d) { const n = parseInt(el.value, 10); if (n > 0) r.yards[r.hole] = Math.min(999, n); else delete r.yards[r.hole]; save(); paint(); }
   else if (d.trim) {
     const it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (!c) return;
@@ -511,10 +548,16 @@ app.addEventListener('input', (ev) => {
 app.addEventListener('change', async (ev) => {
   const el = ev.target, d = el.dataset, r = subject();
   if (d.playerTeam != null) { r.players[+d.playerTeam].team = +el.value; return change(); }
-  if (d.photo && el.files[0]) { try { r.photos[d.photo] = await shrinkPhoto(el.files[0]); } catch (e) { ui.msg = 'That photo could not be read.'; } return change(); }
+  if (d.photo && el.files[0]) { try { await openCrop(d.photo, el.files[0]); } catch (e) { ui.msg = 'That photo could not be read.'; } return redraw(); }
   if ('import' in d && el.files.length) return importFiles([...el.files]);
   if (d.trim || d.playerName != null || d.teamName != null) redraw();
 });
+// drag to move the photo in the cropper
+let dragAt = null;
+app.addEventListener('pointerdown', (ev) => { if (ev.target.id === 'cropcv') { dragAt = [ev.clientX, ev.clientY]; ev.target.setPointerCapture(ev.pointerId); } });
+app.addEventListener('pointermove', (ev) => { if (!dragAt || !ui.crop) return; ui.crop.x += ev.clientX - dragAt[0]; ui.crop.y += ev.clientY - dragAt[1]; dragAt = [ev.clientX, ev.clientY]; paintCrop(); });
+app.addEventListener('pointerup', () => { dragAt = null; });
+app.addEventListener('pointercancel', () => { dragAt = null; });
 window.addEventListener('hashchange', () => { ui.msg = ''; ui.confirm = ''; render(); });
 window.addEventListener('resize', () => { const el = document.getElementById('turn'), r = round(); if (el && r) el.hidden = !turned(lookOf(r)); });
 // the screen lock is dropped when the app goes to the background, so take it again on return

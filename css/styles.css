@@ -115,3 +115,6 @@ input[type=range]{width:100%;accent-color:var(--pine);min-height:32px}
 video.result{width:100%;border-radius:10px;background:#000}
 @media (prefers-reduced-motion:no-preference){.badge.on i{animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.25}}}
 .frame .count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:700;font-size:min(40vw,200px);line-height:1;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.6);background:rgba(14,21,18,.35);font-variant-numeric:tabular-nums}
+.modal{position:fixed;inset:0;z-index:20;background:rgba(19,35,28,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+.sheet{background:var(--paper);border-radius:14px;padding:16px;align-items:center;max-width:340px;width:100%}
+#cropcv{border-radius:10px;touch-action:none;cursor:grab;max-width:100%}
