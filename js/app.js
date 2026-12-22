@@ -3,7 +3,7 @@
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, fullModel, introModel, finalModel, timeline, commitHole, setScore, scoreWord, fmtPar,
-  SCORINGS, COUNTS, POINT_ROWS, newCustom, rules,
+  nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, boardRect, loadFonts } from './graphics.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
@@ -166,6 +166,7 @@ function film() {
   return `${top}${fr}${message()}
   <div class="row between"><div class="col" style="gap:2px"><b>${n} ${n === 1 ? 'clip' : 'clips'} on this hole</b><span class="muted" id="caminfo">${ui.busy || (camOn ? camLine() : '')}</span></div>
     ${camOn ? '<button class="recbtn" id="rec" data-act="rec" aria-pressed="false" aria-label="Record"><i></i></button>' : cam.cameraSupported() ? '<button class="btn primary" data-act="camera">Turn on camera</button>' : ''}</div>
+  ${r.players.length > 1 ? `<div class="col"><h2>Who Is Hitting</h2>${whoPicker(r, who(r), 'who')}<p class="muted">The next clip is shot ${nextShot(r, h, who(r))} for ${esc(whoName(r, who(r)))} on this hole.</p></div>` : ''}
   <label class="btn">Add clips from this phone<input type="file" accept="video/*" multiple data-import></label>
   <div class="col"><h2>This hole</h2><div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
     <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div></div>
@@ -173,6 +174,10 @@ function film() {
   <button class="btn primary big" data-act="hole-done">Finish hole ${h + 1}</button>
   <button class="btn ghost" data-act="finish">End the round here</button>`;
 }
+/** The player picked as hitting. It stays picked until you change it. */
+const who = (r) => (r.players.some((p) => p.id === r.who) ? r.who : r.players[0].id);
+const whoName = (r, id) => { const p = r.players.find((x) => x.id === id); return p ? p.name : ''; };
+const whoPicker = (r, cur, attr) => `<div class="opts">${r.players.map((p) => `<button class="chip" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${esc(p.name)}</button>`).join('')}</div>`;
 const camLine = () => { const i = cam.info(); return i.w ? `Camera is on at ${i.w} × ${i.h}` : 'Camera is on'; };
 
 function finalScreen() {
@@ -198,11 +203,12 @@ function studio() {
   return `<div class="bar"><button class="btn icon" data-go="${r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
   <h1>Review and export</h1>${message()}
   <div class="studio"><div class="pv col">${frame(k, clip ? '<video id="clipv" playsinline controls preload="metadata"></video>' : '')}
-    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? 'Shot ' + x.shot : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
+    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? '' : 'cd'}" style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.k === 'clip' ? (x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
   <div class="insp col">
     ${clip ? `<div class="card pad col"><h2>Trim this clip</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
+      ${r.players.length > 1 ? `<span>Who hit this shot</span>${whoPicker(r, clip.who, 'clipwho')}` : ''}
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${ui.confirm === clip.id ? 'Tap again to delete this clip' : 'Delete this clip'}</button></div>` : ''}
     ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${it.h + 1}</h2>${scoreEntry(r, it.h)}<p class="muted">Changing a score updates every scoreboard after it.</p></div>` : ''}
     <div class="card pad col"><h2>Export</h2>
@@ -252,7 +258,7 @@ function paint(animate) {
   } else if (v === 'film') {
     if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
     else if (r.stage === 'recap') { if (animate) animateFull(ctx, W, H, r, k, r.hole); else drawFull(ctx, W, H, fullModel(r, r.hole), k, ph, 1, null); }
-    else drawBoard(ctx, W, H, boardModel(r, r.hole, k, r.clips.filter((c) => c.h === r.hole).length + 1), k, ph);
+    else drawBoard(ctx, W, H, boardModel(r, r.hole, k, nextShot(r, r.hole, who(r)), who(r)), k, ph);
   } else if (v === 'final') drawCard(ctx, W, H, finalModel(r), k, ph);
   else if (v === 'studio') {
     const it = timeline(r, k)[ui.sel];
@@ -260,7 +266,7 @@ function paint(animate) {
     else if (it.k === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
     else if (it.k === 'final') drawCard(ctx, W, H, finalModel(r), k, ph);
     else if (it.k === 'recap') { drawScene(ctx, W, H); drawFull(ctx, W, H, fullModel(r, it.h), k, ph, 1, null); }
-    else drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot), k, ph);
+    else drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who), k, ph);
   }
 }
 
@@ -313,7 +319,7 @@ async function addClip(blob, seconds) {
   const m = await measure(blob);
   const dur = Math.round((m.dur > 0 ? m.dur : seconds || 0) * 100) / 100;
   if (!dur) { await deleteClip(id); throw new Error('That file could not be read as a video.'); }
-  r.clips.push({ id, h: r.hole, a: 0, b: dur, dur, w: m.w, vh: m.h, fps: m.fps });
+  r.clips.push({ id, who: who(r), h: r.hole, a: 0, b: dur, dur, w: m.w, vh: m.h, fps: m.fps });
   if (!m.ok) ui.msg = 'A clip was saved, but this browser may not be able to put it in the video: ' + (m.error || 'unknown format') + '.';
   save();
 }
@@ -440,6 +446,8 @@ app.addEventListener('click', (ev) => {
   }
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
+  if (d.who) { r.who = d.who; return change(); }
+  if (d.clipwho) { const it = timeline(r, lookOf(r))[ui.sel]; if (it && r.clips[it.i]) r.clips[it.i].who = d.clipwho; return change(); }
   if (d.par) { r.pars[r.hole] = +d.par; return change(); }
   if (d.score) { setScore(r, +d.h, d.score, +d.d); return change(); }
   if (d.sel) { ui.sel = +d.sel; return redraw(); }

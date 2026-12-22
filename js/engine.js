@@ -213,14 +213,24 @@ const membersLine = (s, sep) => s.members.map((p) => p.name).join(sep);
 const faces = (s) => s.members.slice(0, 4).map((p) => ({ id: p.id, initial: (p.name || '?')[0].toUpperCase(), color: s.color }));
 
 /** Everything the corner scoreboard needs for hole `h` (standings are through the holes before it). */
-export function boardModel(r, h, look, shot) {
+/** Shots are counted per player. When a team plays one ball they are counted per team. */
+export function shotKey(r, who) {
+  const p = r.players.find((x) => x.id === who);
+  if (!p) return '';
+  return teamEntry(r) ? 'T' + p.team : p.id;
+}
+/** The shot number the next clip by `who` would get on hole `h`. */
+export const nextShot = (r, h, who) => r.clips.filter((c) => c.h === h && shotKey(r, c.who) === shotKey(r, who)).length + 1;
+const hitter = (r, who) => { const p = r.players.find((x) => x.id === who); return p && r.players.length > 1 ? p.name.trim().split(/\s+/)[0].slice(0, 9).toUpperCase() + ' ' : ''; };
+
+export function boardModel(r, h, look, shot, who) {
   const { S, carry } = calc(r, h);
   const lead = h > 0 ? leaderTest(r, S) : () => false;
   const yd = r.yards[h];
   return {
     hole: h + 1,
     label: look.label ? look.label.toUpperCase() : '',
-    meta: [look.par && 'PAR ' + parOf(r, h), look.dist && yd ? yd + ' YDS' : '', look.shots && shot ? 'SHOT ' + shot : ''].filter(Boolean),
+    meta: [look.par && 'PAR ' + parOf(r, h), look.dist && yd ? yd + ' YDS' : '', look.shots && shot ? hitter(r, who) + 'SHOT ' + shot : ''].filter(Boolean),
     rows: ordered(r, S).map((s) => ({
       name: s.name.toUpperCase(), sub: r.teams ? membersLine(s, ' \u00b7 ').toUpperCase() : '',
       color: s.color, score: display(r, S, s) || '\u2013', lead: lead(s), faces: faces(s),
@@ -286,8 +296,12 @@ export function timeline(r, look) {
   out.push({ k: 'intro', group: 'Open', label: 'Intro', len: INTRO_SECONDS });
   const last = r.done ? r.holes : r.hole + 1;
   for (let h = 0; h < last; h++) {
-    let shot = 0;
-    r.clips.forEach((c, i) => { if (c.h === h) { shot++; out.push({ k: 'clip', group: 'Hole ' + (h + 1), h, i, id: c.id, shot, a: c.a, b: c.b, len: Math.max(0, c.b - c.a) }); } });
+    const count = {};
+    r.clips.forEach((c, i) => {
+      if (c.h !== h) return;
+      const key = shotKey(r, c.who), shot = (count[key] = (count[key] || 0) + 1);
+      out.push({ k: 'clip', group: 'Hole ' + (h + 1), h, i, id: c.id, shot, who: c.who || '', a: c.a, b: c.b, len: Math.max(0, c.b - c.a) });
+    });
     const finished = r.scores[h] && (h < r.hole || r.stage === 'recap' || r.done);
     if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + (h + 1), h, label: 'Recap', len: RECAP_SECONDS });
   }

@@ -116,7 +116,7 @@ export async function exportRound(r, look, opts) {
       const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
       const vt = await input.getPrimaryVideoTrack(), at = await input.getPrimaryAudioTrack();
       if (!vt || !(await vt.canDecode())) { input.dispose(); continue; }
-      const base = t, bm = boardModel(r, it.h, look, it.shot);
+      const base = t, bm = boardModel(r, it.h, look, it.shot, it.who);
       const vjob = (async () => {
         const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp();
         let end = 0, prev = -1;

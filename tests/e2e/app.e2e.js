@@ -48,6 +48,7 @@ try {
   await page.click('[data-act=tee]');
   await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
   for (let hole = 0; hole < 2; hole++) {
+    if (hole === 1) await page.click('[data-who]:nth-child(2)');
     await page.click('#rec'); await wait(2200);
     if (hole === 0) await shot('08-film-recording');
     await page.click('#rec'); await page.waitForFunction((n) => document.body.textContent.includes(n + ' clip on this hole') || document.body.textContent.includes(n + ' clips on this hole'), 1, { timeout: 20000 });
