@@ -2,7 +2,7 @@
  * Titles: every heading on a screen is written the same way, whoever typed it. Each word starts with a capital, except
  * the small joining words (a, the, to, of and the like) in the middle of a title.
  */
-const SMALL = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'to', 'for', 'on', 'in', 'at', 'by', 'with', 'from', 'as', 'is', 'vs']);
+const SMALL = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'to', 'for', 'on', 'in', 'at', 'by', 'with', 'from', 'as', 'vs']);
 const AFTER = new Set(['sign', 'signed', 'log', 'turn', 'turned', 'switch', 'zoom', 'fill']); // "Sign In", "Turn On": the small word is part of the verb
 
 export function titleCase(text) {
