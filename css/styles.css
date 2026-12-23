@@ -194,11 +194,48 @@ canvas.mini.tall{width:74px;aspect-ratio:9/16}
 .trx-panel p{margin:0}
 .trx-panel>.btn{flex:none}
 .trx-prog{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.trx-prog i{display:block;height:100%;background:var(--pine);transition:width .2s}
-.trx-steps{display:flex;align-items:center;gap:6px}
-.trx-steps b{width:28px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:14px;border:2px solid var(--line);color:var(--muted)}
-.trx-steps b.on{background:var(--pine);border-color:var(--pine);color:var(--onpine)}
-.trx-steps b.was{border-color:var(--pine);color:var(--pine)}
-.trx-steps i{flex:none;width:22px;height:2px;background:var(--line)}
+.trx-steps{display:flex;align-items:center;gap:5px}
+.trx-steps i{flex:none;width:26px;height:4px;border-radius:2px;background:var(--line)}
+.trx-steps i.on{background:#FDC82F}
+.trx-steps span{margin-left:6px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+/* the tracer is a dark room, whatever the app's theme: the picture is what matters */
+.trx{--paper:#0B100E;--soft:#161D19;--ink:#EEF3EF;--muted:#93A39A;--pine:#4CC592;--line:#27322C;--rec:#FF5A4F;--field:#131A16;--sel:#1C3D2F;--sel2:#25573F;--onpine:#06140E;--tint:#15251D;--glow:rgba(76,197,146,.28);color:var(--ink);color-scheme:dark}
+.trx .frame{border-color:#1D2621;border-radius:14px}
+.trx>.bar .step{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.trx .btn,.trx .chip,.trx .stepper{background:var(--soft);border-color:var(--line);color:var(--ink)}
+.trx .btn.ghost{background:none;border-color:transparent;color:var(--ink)}
+.trx .btn.trx-done,.trx .btn.trx-go,.trx .btn.trx-play{background:#FDC82F;border-color:#FDC82F;color:#10201A;font-weight:700}
+.trx .btn.trx-done{min-width:84px;border-radius:24px}
+.trx .btn.trx-done:disabled{background:var(--soft);border-color:var(--line);color:var(--muted)}
+.trx .btn.trx-go{min-height:52px;border-radius:26px;font-size:17px}
+.trx .btn.trx-done:active,.trx .btn.trx-go:active,.trx .btn.trx-play:active,.trx .btn.trx-done.lit,.trx .btn.trx-go.lit,.trx .btn.trx-play.lit{background:#E9B51F;border-color:#E9B51F;box-shadow:0 0 0 4px rgba(253,200,47,.3)}
+.trx .trx-bar .btn.icon{background:none;border-color:var(--line)}
+.trx .trx-bar .btn.icon.trx-play{background:#FDC82F;border-color:#FDC82F}
+.trx .trx-bar .chip{border-radius:22px}
+.trx .chip[aria-pressed=true]{background:#FDC82F;border-color:#FDC82F;color:#10201A;box-shadow:none}
+.trx .card{background:var(--soft);border-color:var(--line)}
+.trx .seg{background:#0F1512;border-color:var(--line)}
+.trx .seg button{color:var(--muted);min-height:40px}
+.trx .seg button[aria-pressed=true]{background:#2A3630;color:var(--ink);box-shadow:none}
+.trx .note{background:var(--soft);border:1px solid var(--line)}
+.trx h2{font-size:26px;margin:2px 0 0}
+.trx-panel p{line-height:1.45}
+.trx input[type=range]{accent-color:#FDC82F}
+.trx input[type=number]{background:var(--field);border-color:var(--line);color:var(--ink)}
+.trx details>summary{font-size:17px;justify-content:space-between;list-style:none}
+.trx details>summary::-webkit-details-marker{display:none}
+.trx details>summary::after{content:'';width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin-right:4px;transition:transform .15s}
+.trx details[open]>summary::after{transform:rotate(-135deg)}
+.trx-sw{display:flex;justify-content:space-between;gap:4px}
+.trx-sw button{width:36px;height:36px;border-radius:50%;border:2px solid transparent;background:none;padding:3px;flex:none}
+.trx-sw button i{display:block;width:100%;height:100%;border-radius:50%;border:1px solid rgba(255,255,255,.35)}
+.trx-sw button[aria-pressed=true]{border-color:#FDC82F}
+.trx-opt{display:flex;align-items:center;gap:10px}
+.trx-opt .seg{flex:none}
+.trx-opt .seg button{padding:0 14px}
+#trxhit{background:#FF5A4F}
+#trxland{background:#FDC82F}
+.trx-prog i{background:#FDC82F}
 /* a wide window, or a phone on its side: the picture on the left and the steps beside it */
 @media (min-aspect-ratio:1/1){
   .trx,.trx.up{--pich:calc(100dvh - 180px)}

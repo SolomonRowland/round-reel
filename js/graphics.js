@@ -725,10 +725,11 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
       ctx.globalAlpha = 0.9 * show; ctx.shadowBlur = base * 3.2; ribbon(ctx, pts, 1.5); ctx.fill(); ribbon(ctx, pts, 1.1); ctx.fill();
       ctx.globalAlpha = show; ctx.shadowBlur = 0; ctx.fillStyle = dark ? '#2B2B2B' : '#FFFFFF'; ribbon(ctx, pts, 0.55); ctx.fill();
     } else {
-      ctx.globalAlpha = 0.45 * show; ctx.shadowBlur = base * 2.2; ribbon(ctx, pts, 2); ctx.fill();
-      ctx.globalAlpha = show; ctx.shadowBlur = base * 0.7; ribbon(ctx, pts, 1); ctx.fill();
-      // a bright thread down the middle of a coloured line; a black line keeps its faint light edge instead, so it shows against dark trees
-      ctx.shadowBlur = 0; if (!dark) { ctx.fillStyle = 'rgba(255,255,255,.85)'; ribbon(ctx, pts, 0.33); ctx.fill(); }
+      // a crisp line with a soft shadow under it, so it reads on sky and on trees without a halo
+      ctx.globalAlpha = show; ctx.shadowColor = dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.5)'; ctx.shadowBlur = base * (dark ? 0.9 : 1.3); ctx.shadowOffsetY = dark ? 0 : base * 0.22;
+      ribbon(ctx, pts, 1); ctx.fill();
+      // a fine bright thread down the middle of a coloured line gives it a lit, rounded look
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.shadowColor = glow; if (!dark) { ctx.globalAlpha = 0.6 * show; ctx.fillStyle = '#FFFFFF'; ribbon(ctx, pts, 0.26); ctx.fill(); ctx.globalAlpha = show; }
     }
   }
   ctx.shadowColor = dark ? 'rgba(255,255,255,.7)' : color;
@@ -746,21 +747,26 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
   if (look.traceApex && sh.air && show > 0 && (still || at.t >= sh.tm)) { // the top of the flight, marked once the ball has reached it
     const T = P(sh.tm), u = unit(W, H), size = 1.9 * u, text = tr.ap > 0 ? 'APEX ' + tr.ap + ' FT' : 'APEX', grow = still ? 1 : Math.min(1, Math.max(0, (at.x - (sh.view ? sh.view.tp : 0.5)) * (tr.dur || 3)) / 0.25 + 0.4);
     ctx.shadowBlur = 0; ctx.globalAlpha = show * Math.min(1, grow);
-    ctx.lineWidth = base * 0.4; ctx.strokeStyle = dark ? '#FFFFFF' : color; ctx.beginPath(); ctx.arc(T[0], T[1], base * 1.5, 0, 7); ctx.stroke();
     pen(ctx, look, 700, size);
-    const bw = ctx.measureText(text).width + size, bh = size * 1.5, x = Math.max(u, Math.min(W - bw - u, T[0] - bw / 2)), y = T[1] - base * 2.2 - bh < u ? T[1] + base * 2.2 : T[1] - base * 2.2 - bh;
-    ctx.fillStyle = 'rgba(8,12,10,.8)'; box(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+    const lead = base * 3.4, bw = ctx.measureText(text).width + size * 1.2, bh = size * 1.55, x = Math.max(u, Math.min(W - bw - u, T[0] - bw / 2)), below = T[1] - lead - bh < u, y = below ? T[1] + lead : T[1] - lead - bh;
+    // a small dot on the line, a hairline up to the tag
+    ctx.lineWidth = Math.max(1, base * 0.22); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(T[0], T[1]); ctx.lineTo(T[0], below ? y : y + bh); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(T[0], T[1], base * 0.75, 0, 7); ctx.fill();
+    ctx.fillStyle = dark ? '#111111' : color; ctx.beginPath(); ctx.arc(T[0], T[1], base * 0.42, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(8,12,10,.78)'; box(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+    ctx.lineWidth = Math.max(1, u * 0.08); ctx.strokeStyle = 'rgba(255,255,255,.28)'; box(ctx, x, y, bw, bh, bh / 2); ctx.stroke();
     ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + bw / 2, y + bh / 2 + size * 0.05);
   }
   if (tr.yd > 0 && show > 0) { // the distance, counting up beside the ball
     const unitName = tr.ft ? ' FT' : ' YDS', n = landed ? tr.yd : Math.round(tr.yd * carried(sh, at.x));
-    const u = unit(W, H), size = 2.5 * u, gap = base * 2 + size * 0.45;
+    const u = unit(W, H), size = 2.15 * u, gap = base * 2 + size * 0.45;
     pen(ctx, look, 700, size);
     const bw = ctx.measureText(tr.yd + unitName).width + size, bh = size * 1.5; // sized for the final number, so the box does not twitch as it counts
     let x = head[0] + gap, y = head[1] - bh - gap * 0.3;
     if (x + bw > W - u) x = head[0] - gap - bw;
     x = Math.max(u, Math.min(W - bw - u, x)); y = Math.max(u, Math.min(H - bh - u, y));
-    ctx.shadowBlur = 0; ctx.globalAlpha = show; ctx.fillStyle = 'rgba(8,12,10,.8)'; box(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.globalAlpha = show; ctx.fillStyle = 'rgba(8,12,10,.78)'; box(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+    ctx.lineWidth = Math.max(1, u * 0.08); ctx.strokeStyle = 'rgba(255,255,255,.28)'; box(ctx, x, y, bw, bh, bh / 2); ctx.stroke();
     ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(n + unitName, x + bw / 2, y + bh / 2 + size * 0.05);
   }
   ctx.restore();

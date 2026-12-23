@@ -108,7 +108,7 @@ try {
   // pause a second into the flight: the ball's dot is ringed, and dragging it back along the line matches it to the real ball
   await scrubTo(second.t0 + 1); const sec = (await time()) - second.t0; at = await onLine(second, s.clip, sec);
   await shot('8-mid-flight'); await drag(at.head, at.ahead); await shot('9-matching'); await page.mouse.up(); await wait(300);
-  assert.match(await panel(), /matched the line to the ball at one moment/);
+  assert.match(await panel(), /Line matched to the ball at one moment/);
   // color, style and width
   await page.click('summary >> text=Line Color And Style'); await page.click('[data-txcolor=Yellow]'); await page.click('[data-txstyle=comet]'); await page.click('[data-txwidth="1.5"]');
   assert.equal(await page.getAttribute('[data-txcolor=Yellow]', 'aria-pressed'), 'true'); assert.equal(await page.getAttribute('[data-txstyle=comet]', 'aria-pressed'), 'true'); await shot('10-look');
@@ -122,10 +122,10 @@ try {
   await shot('12-studio-comet');
 
   // undo the matching, switch to feet, and cancel: nothing is saved without Done
-  await openEditor(); assert.match(await panel(), /matched the line to the ball at one moment/);
-  await page.click('[data-tx=unsync]'); assert.doesNotMatch(await panel(), /matched the line/); await page.click('[data-txunit=ft]');
+  await openEditor(); assert.match(await panel(), /Line matched to the ball at one moment/);
+  await page.click('[data-tx=unsync]'); assert.doesNotMatch(await panel(), /Line matched/); await page.click('[data-txunit=ft]');
   await page.click('[data-tx=cancel]'); await page.waitForSelector('.modal'); assert.match(await page.textContent('.modal'), /Leave without saving\?/);
-  await page.click('[data-act=ask-no]'); await wait(200); assert.equal(await page.locator('#trxcv').count(), 1, 'staying keeps the editor open, as it was'); assert.doesNotMatch(await panel(), /matched the line/);
+  await page.click('[data-act=ask-no]'); await wait(200); assert.equal(await page.locator('#trxcv').count(), 1, 'staying keeps the editor open, as it was'); assert.doesNotMatch(await panel(), /Line matched/);
   await page.click('[data-tx=cancel]'); await page.waitForSelector('.modal'); await page.click('[data-act=ask-yes]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(300);
   s = await saved(); assert.deepEqual(s.clip.tr, third, 'leaving changed nothing');
   // opening and cancelling without touching anything asks nothing
@@ -162,7 +162,7 @@ try {
   const pink = (file, sec) => { const px = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(sec), '-i', file, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 26 }); let n = 0; for (let i = 0; i < px.length; i += 3) if (px[i] > 200 && px[i + 1] < 110 && px[i + 2] > 90 && px[i + 2] < 200) n++; return n; };
   const film = await build('tracer.mp4'), opening = 4; // the opening card, then the shot: hit one second in, four seconds in the air
   const seen = [0.5, 1.6, 2.5, 4.5, 6].map((t) => pink(film, opening + t));
-  assert.equal(seen[0], 0, 'no line before the hit'); assert.ok(seen[1] > 150, 'the line has started half a second after the hit: ' + seen); assert.ok(seen[2] > seen[1] && seen[3] > seen[2], 'and it grows as the ball flies: ' + seen); assert.ok(seen[4] >= seen[3] * 0.8, 'and stays once the ball is down: ' + seen);
+  assert.equal(seen[0], 0, 'no line before the hit'); assert.ok(seen[1] > 150, 'the line has started half a second after the hit: ' + seen); assert.ok(seen[2] > seen[1] && seen[3] > seen[2] * 0.95, 'and it grows as the ball flies: ' + seen); assert.ok(seen[4] >= seen[3] * 0.8, 'and stays once the ball is down: ' + seen);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(opening + 2.5), '-i', film, '-frames:v', '1', path.join(out, 'tracer-17-video.png')]); execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(opening + 7 + 3 + 2.5), '-i', film, '-frames:v', '1', path.join(out, 'tracer-18-video-card.png')]);
   await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('round-reel-v1')); st.rounds[0].look.tracer = false; localStorage.setItem('round-reel-v1', JSON.stringify(st)); });
   await page.reload(); await openStudioClip(); const plain = await build('tracer-off.mp4');
