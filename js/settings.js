@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [76, 'December 23, 2026', ['The channel name is gone from the video and from Video Layout. A logo can still be added.', 'Captions in the top corner sit a little higher and tidier.', 'Shot Tracer: the one-frame buttons are now plain < and > arrows beside Play. Tap to move one frame, hold to keep moving.']],
   [75, 'December 23, 2026', ['Captions: only the few words being said now show, small and on one line, across the picture from the scoreboard.', 'Captions: choose white or black text, on a card or text only, in Video Layout and in the Studio.', 'Captions: switching them on in the Studio writes them straight away, and building a video writes any that are missing.']],
   [74, 'December 23, 2026', ['Filming pages: the instruction lines are gone. Everything they said is in the Help Center.', 'Distance is in yards only. The Feet option is removed.']],
   [73, 'December 23, 2026', ['Help Center: guides now show pictures of the real app with example players, and there is a new guide, Cards, Pop-Ups and Highlights. Filming a Round is rewritten for the new page and explains the four icons.', 'Slow-Motion Replay: switch it on in Video Layout and your starred shots and birdies play again at half speed with a REPLAY tag.', 'Tour: updated for the saved-clip icons, highlights and thumbnails.']],
@@ -189,11 +190,11 @@ export const HELP = [
     ],
   },
   {
-    id: 'extras', title: 'Cards, Pop-Ups and Highlights', blurb: 'Hole cards, stats, your channel name, a highlight reel and a thumbnail',
+    id: 'extras', title: 'Cards, Pop-Ups and Highlights', blurb: 'Hole cards, stats, your logo, a highlight reel and a thumbnail',
     steps: [
       ['Switch on the cards you want', 'On the Video Layout page, find Cards and Moments. Hole Intro Cards open each hole with its par, yards and who leads. Round Stats Card compares birdies, pars and bogeys before the winner card. Fade Between Holes adds a quick dip to black. Birdie and Eagle Pop-Ups are already on.', 'switches'],
       ['See each one before you film', 'Every switch shows its card in the picture at the top as you turn it on. With hole cards on, a Tee button appears under the picture.', 'look-hole-card'],
-      ['Add your channel name', 'Under Your Channel, type your channel name and add a logo if you have one. They sit in the corner of every shot, and on your thumbnail.', 'channel'],
+      ['Add your logo', 'Under Your Logo, tap Add a Logo and pick a picture. It sits in the corner of every shot, and on your thumbnail.', 'channel'],
       ['Star your best shots', 'While filming, tap the star on a saved clip. In the Studio, tap a shot and switch on Highlight. Starred shots and every birdie or better go into the highlight reel.', 'saved'],
       ['Build the highlights', 'In the Studio, under Build the Video, tap Build Highlights. It makes a short video: the opening card, your best shots, and the final and winner cards. The button appears once there is something to leave out.', 'export'],
       ['Make a thumbnail', 'In the Studio, tap a clip and pause it on a good frame. Under Thumbnail, type a few big words and tap Make a Thumbnail from This Frame. Save the picture and use it as the cover of your video.', 'thumbnail'],
