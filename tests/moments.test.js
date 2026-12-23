@@ -71,3 +71,19 @@ test('fade between holes marks the last item of one hole and the first of the ne
   T.forEach((x, i) => { const n = T[i + 1], edge = !!n && /^Hole /.test(x.group) && /^Hole /.test(n.group) && x.group !== n.group; assert.equal(!!x.fadeOut, edge, 'out ' + i); if (n) assert.equal(!!n.fadeIn, edge, 'in ' + (i + 1)); });
   assert.equal(T.filter((x) => x.fadeIn).length, 2, 'into hole 2 and into hole 3');
 });
+
+test('the highlight reel keeps the opening card, the best shots and the closing cards', async () => {
+  const { highlightReel } = await import('../js/engine.js');
+  const r = Object.assign(round(), { done: true });
+  // two shots beat par, which is under three, so the last shot of each hole joins them
+  let T = highlightReel(r, { ...DEFAULT_LOOK, holeCards: true, status: true, stats: true, meet: true });
+  assert.deepEqual(T.map((x) => x.k), ['intro', 'clip', 'clip', 'clip', 'clip', 'final', 'winner'], 'no hole cards, recaps, player cards or stats');
+  assert.deepEqual(T.filter((x) => x.k === 'clip').map((x) => x.i), [2, 3, 4, 5]);
+  // with three or more starred or scoring shots, only those are used
+  r.clips[0].star = true;
+  T = highlightReel(r, { ...DEFAULT_LOOK });
+  assert.deepEqual(T.filter((x) => x.k === 'clip').map((x) => x.i), [0, 2, 3]);
+  assert.ok(T.some((x) => x.pop), 'pop-ups stay on the shots that earned them');
+  assert.ok(!highlightReel(r, { ...DEFAULT_LOOK, pops: false }).some((x) => x.pop));
+  assert.deepEqual(highlightReel(Object.assign(round(), { clips: [] }), { ...DEFAULT_LOOK }), [], 'nothing filmed, nothing to show');
+});

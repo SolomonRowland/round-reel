@@ -3,11 +3,11 @@
 import { tidyTitles } from './titles.js';
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
-  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
+  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   CLUBS, clubName, suggestClub,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawThumb, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf } from './captions.js';
 import { hitMoment } from './tracer.js';
 import { tracerEditor } from './trace-edit.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 66; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 67; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -134,7 +134,7 @@ async function musicForExport(r, k) {
   const m = musicOf(k);
   if (!m.on) return null;
   const t = await trackFor(r, m);
-  return { L: t.L, R: t.R, gain: bedGain(m.vol), lift: m.lift, liftBy: LIFT, levels: r.mlev || {} };
+  return { L: t.L, R: t.R, gain: bedGain(m.vol), lift: m.lift, liftBy: LIFT, duck: m.duck !== false, levels: r.mlev || {} };
 }
 async function playSample(r, id) {
   if (ui.playing === id) { preview(null); ui.playing = ''; return redraw(); }
@@ -157,6 +157,7 @@ function musicPanel(r, k, noFile) {
   ${m.on ? `<div class="card">${TRACKS.map((t) => row(t.id, t.name, t.mood)).join('')}${r.musicFile ? row('own', r.musicFile.name, 'Your own file') : ''}</div>
     ${noFile ? '' : `<label class="btn">${r.musicFile ? 'Change My Own Music File' : 'Use My Own Music File'}<input type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" data-musfile></label>`}
     <label class="col" style="gap:0">Volume<input type="range" min="0.1" max="1" step="0.05" value="${m.vol}" data-musvol aria-label="Music volume"></label>
+    <div class="card"><button class="toggle" data-act="music-duck" aria-pressed="${m.duck !== false}"><span>Lower when someone talks<br><span class="muted">The music dips under voices and comes back when they stop</span></span><span class="track"><i></i></span></button></div>
     <div class="card"><button class="toggle" data-act="music-lift" aria-pressed="${m.lift}"><span>Lift on the cards<br><span class="muted">A little louder on the opening, scorecards and final card, then back down for the golf</span></span><span class="track"><i></i></span></button></div>
     <p class="muted">Tap play to hear a sample. Music from Spotify or Apple Music cannot be used, because those apps do not allow their songs to be copied into a video. A file you own works.</p>` : ''}`;
 }
@@ -967,6 +968,7 @@ function studio() {
     ${clip ? `<div class="card pad col"><h2>${clip.au ? 'Trim this voice recording' : 'Trim this clip'}</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
+      ${clip && !clip.x && !clip.au && clip.dur > 6 ? `<button class="btn" data-act="trim-hit" ${ui.trimming ? 'disabled' : ''}>${ui.trimming ? 'Listening for the Hit' : 'Trim Around the Hit'}</button>` : ''}
       ${clip && !clip.x && sharedStrokes(r) ? `<div class="row between"><span>Counts as</span><span class="row"><button class="stepper" data-act="cstroke" data-d="-1" aria-label="One stroke back" ${it.shot < 2 ? 'disabled' : ''}>−</button><b style="white-space:nowrap">Stroke ${it.shot}</b><button class="stepper" data-act="cstroke" data-d="1" aria-label="One stroke on">+</button></span></div>` : ''}
       ${clip && !clip.au && !r.reel ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${r.reel ? 'Delete and Film Again' : 'Delete This Clip'}</button></div>` : ''}
@@ -986,10 +988,15 @@ function studio() {
       ${k.captions ? (ui.cap ? `<p class="note" id="capmsg">${esc(ui.cap.label)}</p>` : `${(() => { const done = r.clips.filter((c) => c.cap).length, all = r.clips.length; return `<button class="btn ${done < all ? 'primary' : ''}" data-act="cap-write" ${all ? '' : 'disabled'}>${done && done >= all ? 'Write Them Again' : done ? 'Write Captions for the Other ' + (all - done) : 'Write Captions'}</button>
         <p class="muted">${done ? done + ' of ' + all + (all === 1 ? ' clip' : ' clips') + ' written.' : 'The first time downloads about 45 MB. Use Wi-Fi.'}</p>`; })()}`) : ''}
       ${k.captions && clip && !ui.cap ? `<label class="col" style="gap:4px">Captions for this clip<textarea data-cap rows="${Math.max(2, Math.min(6, (clip.cap || []).length + 1))}" placeholder="${clip.cap ? 'No words were heard in this clip. Type some here if you like.' : 'Not written yet. Tap the button above, or type here.'}">${esc((clip.cap || []).map((x) => x.t).join('\n'))}</textarea></label>` : ''}</div>
+    ${r.reel ? '' : `<div class="card pad col"><h2>Thumbnail</h2>
+      <input type="text" data-thumb maxlength="40" value="${esc(thumbTitle(r))}" placeholder="Big words for the picture" aria-label="Thumbnail words">
+      <button class="btn" data-act="thumb">Make a Thumbnail from This Frame</button>
+      ${ui.thumb ? `<img class="result" id="thumb" src="${ui.thumb.url}" alt="Your thumbnail">${ui.thumb.file && navigator.canShare && navigator.canShare({ files: [ui.thumb.file] }) ? '<button class="btn primary" data-act="thumb-save">Save to This Phone</button>' : `<a class="btn primary" href="${ui.thumb.url}" download="${ui.thumb.name}">Download</a>`}` : ''}</div>`}
     <div class="card pad col"><h2>Export</h2>
       <div class="seg">${[[1080, 'Full HD'], [720, 'Smaller, Faster']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
       ${e && e.running ? `<p class="muted">Building your video.</p>`
-    : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
+    : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}
+      ${(() => { const hl = r.reel ? [] : highlightReel(r, k), n = hl.filter((x) => x.k === 'clip').length; return n && n < T.filter((x) => x.k === 'clip' && !x.x).length ? `<button class="btn" data-act="export-hl">Build Highlights \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(hl.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}`}
       ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && ui.size !== 720 ? '<button class="btn" data-act="export-small">Try Smaller, Faster</button>' : ''}` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
         <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · built in ${Math.round(e.took)} seconds. ${esc(e.note)}</p>
@@ -1187,6 +1194,7 @@ async function loadClipPreview() {
 }
 
 /* ---------- the tracer editor ---------- */
+const TRIM_BEFORE = 3, TRIM_AFTER = 8; // seconds kept each side of the hit by Trim Around the Hit
 const heard = {}; // the moment of the hit in each clip, found by its sound
 function hearHit(c) {
   const key = c.id + ':' + c.a + ':' + c.b;
@@ -1327,7 +1335,22 @@ function timeLeft(p) {
 }
 let exportLock = null; // the phone drops the keep-awake when the page is hidden, so it is asked for again on return
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && exportLock) exportLock(); else if (ui.exp && ui.exp.running) ui.exp.hid = true; });
-async function runExport() {
+/** The words on the thumbnail: what you typed, or who won, or the course, or the format. */
+const thumbTitle = (r) => (r.thumb != null ? r.thumb : r.done ? finalModel(r).title : (lookOf(r).label || '').trim() || formatName(r));
+async function makeThumb() {
+  const r = round(), k = lookOf(r), tall = k.shape === 'tall', W = tall ? 1080 : 1280, H = tall ? 1920 : 720;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'); await loadFonts([k.font]);
+  const vid = document.getElementById('clipv'), frame = vid && vid.videoWidth ? { el: vid, w: vid.videoWidth, h: vid.videoHeight } : null;
+  if (!frame) { ui.msg = 'Tap a clip first and pause on a good frame, then make the thumbnail.'; return; }
+  const course = (r.course && r.course.name) || (k.label || '').trim();
+  drawThumb(ctx, W, H, frame, { title: thumbTitle(r), sub: [formatName(r), course].filter(Boolean).join(' \u00b7 ') }, k, logoOf(k));
+  const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9));
+  if (!blob) throw new Error('no picture');
+  if (ui.thumb) URL.revokeObjectURL(ui.thumb.url);
+  const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + '-thumbnail.jpg';
+  ui.thumb = { url: URL.createObjectURL(blob), name, file: new File([blob], name, { type: 'image/jpeg' }) };
+}
+async function runExport(hl) {
   const r = round(), k = lookOf(r);
   if (ui.exp && ui.exp.url) URL.revokeObjectURL(ui.exp.url);
   ui.exp = { running: true, p: 0, label: 'Starting', t0: Date.now() }; redraw();
@@ -1337,10 +1360,10 @@ async function runExport() {
   try {
     const { exportRound } = await import('./export.js');
     const out = await exportRound(r, k, {
-      size: ui.size, getClip, photos: photosOf(r), logo: logoOf(k), music: await musicForExport(r, k),
+      size: ui.size, getClip, photos: photosOf(r), logo: logoOf(k), items: hl ? highlightReel(r, k) : null, music: await musicForExport(r, k),
       onProgress: (p, label) => { ui.exp.p = p; if (label) ui.exp.label = label; progress(p, ui.exp.label); },
     });
-    const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + '.' + out.ext;
+    const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + (hl ? '-highlights' : '') + '.' + out.ext;
     ui.exp = { ...out, url: URL.createObjectURL(out.blob), name, file: new File([out.blob], name, { type: out.blob.type }) };
     r.built = Date.now(); save();
   } catch (e) {
@@ -1499,6 +1522,7 @@ const ACT = {
   async 'ask-yes'() { if (!ui.ask) return; const run = ui.ask.run; ui.ask = null; await run(); change(); },
   sample(d) { playSample(subject(), d.id); },
   'music-on'() { const k = subject().look, m = musicOf(k); k.music = { ...m, on: !m.on }; if (m.on) { preview(null); ui.playing = ''; } ui.musOpen = true; change(); },
+  'music-duck'() { const k = subject().look, m = musicOf(k); k.music = { ...m, duck: m.duck === false }; change(); },
   'music-lift'() { const k = subject().look, m = musicOf(k); k.music = { ...m, lift: !m.lift }; change(); },
 
   ccarry() { S.draft.custom.carry = S.draft.custom.carry === false; change(); },
@@ -1557,13 +1581,14 @@ const ACT = {
     });
   },
 
-  export() { runExport(); },
+  export() { ui.hl = false; runExport(); },
   pabout(d) { ui.pabout = ui.pabout === +d.i ? null : +d.i; ui.pcolor = null; redraw(); },
   'tour-next'() { tourTo(Math.min(TOUR.length - 1, ui.tour + 1)); },
   'tour-back'() { tourTo(Math.max(0, ui.tour - 1)); },
   'tour-done'() { ui.tour = null; try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ } if (view() !== 'home') go('home'); else redraw(); },
   'tour-start'() { go('home'); tourTo(0); },
-  'export-small'() { ui.size = 720; runExport(); },
+  'export-small'() { ui.size = 720; runExport(ui.hl); },
+  'export-hl'() { ui.hl = true; runExport(true); },
   async protect() { await keepStorage(); await measureStorage(); ui.msg = ui.store && ui.store.kept ? '' : 'The phone did not agree yet. On an iPhone, add Round Reel to the Home Screen and open it from there, then try again.'; change(); },
   // Every raw clip of this round, handed to the phone's own share sheet so it can go to Files, Photos or a computer.
   async backup() {
@@ -1581,6 +1606,24 @@ const ACT = {
       else { for (const f of files) { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); await new Promise((ok) => setTimeout(ok, 350)); } r.backed = Date.now(); save(); }
     } catch (e) { if (!e || e.name !== 'AbortError') ui.msg = 'The clips could not be shared from here. Try again, or build the video and save that.'; }
     ui.backing = false; redraw();
+  },
+  async thumb() { try { await makeThumb(); } catch (e) { ui.msg = 'The thumbnail could not be made from this frame. Pick a clip and try again.'; } redraw(); },
+  async 'thumb-save'() { try { await navigator.share({ files: [ui.thumb.file] }); } catch (e) { /* closed without saving */ } },
+  // Auto trim: the hit is found by its sound in the whole clip, and the clip is cut to a few seconds before it and
+  // long enough after it for the ball to come down. A tracer's own stretch of the clip is never cut into.
+  async 'trim-hit'() {
+    const r = round(), c = selClip(); if (!c || ui.trimming) return;
+    ui.trimming = true; redraw();
+    const at = await hearHit({ id: c.id, size: c.size, dur: c.dur, a: 0, b: c.dur });
+    ui.trimming = false;
+    if (at < 0) ui.msg = 'The hit could not be heard in this clip. Use the Start and End sliders instead.';
+    else {
+      let a = Math.max(0, at - TRIM_BEFORE), b = Math.min(c.dur, at + TRIM_AFTER);
+      if (c.tr) { a = Math.min(a, Math.max(0, (c.tr.t0 || 0) - 1)); b = Math.max(b, Math.min(c.dur, (c.tr.t0 || 0) + (c.tr.dur || 0) + 1.5)); }
+      c.a = Math.round(a * 10) / 10; c.b = Math.round(b * 10) / 10; save();
+      ui.msg = 'Trimmed to ' + time(c.b - c.a) + ' around the hit. Move the sliders if it cut too much.';
+    }
+    redraw();
   },
   async share() { try { await navigator.share({ files: [ui.exp.file] }); } catch (e) { /* closed without saving */ } },
 };
@@ -1703,6 +1746,7 @@ app.addEventListener('input', (ev) => {
   else if ('saveName' in d) { ui.saveName = el.value; }
   else if ('customName' in d) { r.custom.name = el.value; save(); }
   else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
+  else if ('thumb' in d) { r.thumb = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
   else if ('lookMark' in d) { r.look.mark = el.value; if (ui.preview !== 'play') { ui.preview = 'play'; document.querySelectorAll('[data-preview]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preview === 'play'))); } save(); paint(); } // typing must not redraw the page, so the tabs are set by hand
   else if ('musvol' in d) { r.look.music = { ...musicOf(r.look), vol: +el.value }; save(); }

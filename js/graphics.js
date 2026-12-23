@@ -545,6 +545,34 @@ export function drawHoleCard(ctx, W, H, m, look, time = 1, len = 0) {
   }
   ctx.restore();
 }
+/**
+ * A thumbnail for the video: a frame of your own, darkened at the bottom, with a few big words over it.
+ * `frame` is anything a canvas can draw (a video at the moment you chose, or a photo) with its width and height.
+ */
+export function drawThumb(ctx, W, H, frame, m, look, logo) {
+  const t = theme(look), u = unit(W, H), tall = H > W, pad = 5 * u;
+  ctx.save(); ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H);
+  if (frame && frame.w && frame.h) { const s = Math.max(W / frame.w, H / frame.h); ctx.drawImage(frame.el, (W - frame.w * s) / 2, (H - frame.h * s) / 2, frame.w * s, frame.h * s); }
+  const g = ctx.createLinearGradient(0, H * (tall ? 0.45 : 0.3), 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.82)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  // the words, in one or two lines, as large as the width allows
+  const words = (m.title || '').trim().toUpperCase().split(/\s+/).filter(Boolean), max = W - 2 * pad, base = (tall ? 13 : 12) * u;
+  let lines = [words.join(' ')];
+  pen(ctx, look, 700, base);
+  if (ctx.measureText(lines[0]).width > max && words.length > 1) { // split where the two lines come out most alike
+    let best = 1, gap = Infinity;
+    for (let i = 1; i < words.length; i++) { const d = Math.abs(ctx.measureText(words.slice(0, i).join(' ')).width - ctx.measureText(words.slice(i).join(' ')).width); if (d < gap) { gap = d; best = i; } }
+    lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+  }
+  const size = base * Math.min(1, ...lines.map((l) => max / Math.max(1, ctx.measureText(l).width))), lh = size * 1.02;
+  let y = H - pad - (m.sub ? 5.2 * u : 0) - (lines.length - 1) * lh;
+  ctx.fillStyle = t.ac; ctx.fillRect(pad, y - size * 0.95 - 2.4 * u, 12 * u, 1.1 * u);
+  pen(ctx, look, 700, size); ctx.lineJoin = 'round'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 2 * u; ctx.shadowOffsetY = 0.5 * u;
+  lines.forEach((l, i) => { ctx.fillStyle = i === lines.length - 1 && lines.length > 1 ? t.ac : '#FFFFFF'; ctx.fillText(l, pad, y); y += lh; });
+  if (m.sub) { pen(ctx, look, 700, 3 * u); ctx.fillStyle = '#FFFFFF'; ctx.globalAlpha = 0.92; ctx.fillText(clipText(ctx, m.sub.toUpperCase(), max), pad, H - pad); }
+  ctx.restore();
+  if (logo || (look.mark || '').trim()) drawMark(ctx, W, H, { ...look, corner: 'bl' }, logo); // top right, clear of the words
+}
 /** The round stats card: a column for each side, a row for each figure, the best in each row lit. Rows arrive one after another. */
 export function drawStats(ctx, W, H, m, look, time = 9, len = 0) {
   const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3, n = m.cols.length;

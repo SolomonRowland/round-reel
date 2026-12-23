@@ -618,7 +618,24 @@ export async function decodeFile(blob) {
 export const bedGain = (vol) => 0.36 * vol * vol + 0.02 * vol;
 export const LIFT = 1.9; // how much louder on the cards, when "lift on the cards" is on
 export const LEVELS = [[0, 'Off'], [0.5, 'Soft'], [1, 'Normal'], [2, 'Loud']];
-export const DEFAULT_MUSIC = { on: false, track: 'fairway', vol: 0.5, lift: true };
+export const DEFAULT_MUSIC = { on: false, track: 'fairway', vol: 0.5, lift: true, duck: true };
+
+/**
+ * Ducking the music under voices. Feed it the clip's own sound, one stereo sample at a time, and it gives back
+ * how loud the music should be: 1 normally, about a third while someone is talking. The follower rises in a few
+ * milliseconds and falls over a third of a second, so the gaps between words do not let the music back in; the
+ * music drops quickly and comes back slowly.
+ */
+export function ducker(rate = 48000) {
+  const AT = 0.06, TO = 0.32, up = 1 / (0.005 * rate), hold = 1 / (0.35 * rate), down = 1 / (0.12 * rate), back = 1 / (0.7 * rate);
+  let env = 0, duck = 1;
+  return (l, r) => {
+    const v = Math.abs(l) + Math.abs(r);
+    env += (v - env) * (v > env ? up : hold);
+    duck += ((env > AT ? TO : 1) - duck) * (env > AT ? down : back);
+    return duck;
+  };
+}
 
 let player = null;
 /** Play a short sample through the speaker. Calling it again, or with nothing, stops it. */

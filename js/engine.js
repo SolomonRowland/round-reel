@@ -599,6 +599,23 @@ export function timeline(r, look) {
   return out;
 }
 
+/**
+ * The short version of the round: the opening card, the best shots, and the closing cards.
+ * The best shots are the ones you starred and the ones that made a birdie or better. When that is fewer
+ * than three, the last shot of every hole joins them, so there is always something to show.
+ */
+export function highlightReel(r, look) {
+  if (!r.started || r.reel) return [];
+  const T = timeline(r, { ...look, pops: true, holeCards: false, status: false, fade: false, meet: false, stats: false, introBg: 'card', finalBg: 'color' });
+  const shots = T.filter((x) => x.k === 'clip' && !x.x && !x.au && x.len > 0), pick = new Set(shots.filter((x) => x.star || x.pop));
+  if (pick.size < 3) shots.forEach((x, i) => { const n = shots[i + 1]; if (!n || n.h !== x.h) pick.add(x); });
+  const mid = shots.filter((x) => pick.has(x));
+  if (!mid.length) return [];
+  if (look.pops === false) mid.forEach((x) => delete x.pop);
+  if (look.fade) mid.forEach((x, i) => { if (i) x.fadeIn = true; if (i < mid.length - 1) x.fadeOut = true; });
+  return [T.find((x) => x.k === 'intro'), ...mid, ...T.filter((x) => x.k === 'final' || x.k === 'winner')].filter(Boolean);
+}
+
 /** Fill in par for anyone without a score, so the hole counts. */
 export function commitHole(r, h) {
   r.scores[h] = r.scores[h] || {};
