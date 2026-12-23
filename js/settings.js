@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [53, 'December 22, 2026', ['The yellow play button for a Reel is a touch smaller.']],
   [52, 'December 22, 2026', ['The Reel icon is now a plain yellow play button with no circle around it.']],
   [51, 'December 22, 2026', ['The Full Round or Reel choice has larger icons: a green camera for a round and the yellow play button for a Reel.']],
   [50, 'December 22, 2026', ['New: Reels. Creating a video now asks Full Round or Reel. A Reel is one upright shot with a small label in the top corner (your name, the hole, par, distance, club and course), then straight to the Shot Tracer and out to your phone. No scores and no setup.', 'A Reel records one take of up to two minutes. Recording again replaces it.', 'The Help Center has a new guide: Make A Reel.']],

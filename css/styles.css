@@ -372,6 +372,6 @@ ol.steps li span{grid-column:2;font-size:15px;color:var(--ink)}
 .pick:active,.pick.lit{border-color:var(--pine)}
 .pick .pk{flex:none;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;color:var(--pine)}
 .pick .pk svg{width:66px;height:66px}
-.pick .pk.reel i{width:0;height:0;border-style:solid;border-width:28px 0 28px 48px;border-color:transparent transparent transparent #FDC82F;margin-left:8px}
+.pick .pk.reel i{width:0;height:0;border-style:solid;border-width:24px 0 24px 41px;border-color:transparent transparent transparent #FDC82F;margin-left:8px}
 .reelpv{max-width:230px;margin:0 auto;width:100%}
 .reelpv .frame:not(.tall){max-width:none}
