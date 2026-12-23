@@ -3,11 +3,11 @@
 import { tidyTitles } from './titles.js';
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
-  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, timeline, commitHole, setScore, scoreWord, fmtPar,
+  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, MEET_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   CLUBS, clubName, suggestClub,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf } from './captions.js';
 import { hitMoment } from './tracer.js';
 import { tracerEditor } from './trace-edit.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 61; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 62; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -540,7 +540,11 @@ function players() {
     <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" placeholder="Player ${i + 1}" autocapitalize="words" data-player-name="${i}" maxlength="16">
     ${r.teams ? `<select aria-label="Team for ${esc(pName(p, i))}" data-player-team="${i}" style="width:auto;max-width:120px">${r.teamDefs.map((t, j) => `<option value="${j}" ${p.team === j ? 'selected' : ''}>${esc(tName(t))}</option>`).join('')}</select>` : ''}
     ${r.teams ? '' : `<button class="sw" style="background:${sideColor(r, p, i)}" data-act="pcolor" data-i="${i}" aria-expanded="${ui.pcolor === i}" aria-label="Color for ${esc(pName(p, i))}" title="Change color"></button>`}
+    <button class="btn ghost pabout" data-act="pabout" data-i="${i}" aria-expanded="${ui.pabout === i}" aria-label="About ${esc(pName(p, i))}">${p.known || p.fun ? 'About ✓' : 'About'}</button>
     ${r.players.length > 1 ? `<button class="btn ghost danger" data-act="del-player" data-i="${i}" aria-label="Remove ${esc(pName(p, i))}">✕</button>` : ''}</div>
+    ${ui.pabout === i ? `<div class="pad col" style="gap:8px;border-top:1px solid var(--line)"><span class="muted">For ${esc(pName(p, i))}\u2019s intro card</span>
+      <div class="row"><label class="col grow" style="gap:4px">Known for<input type="text" data-pknown="${i}" maxlength="48" value="${esc(p.known || '')}" placeholder="Long drives, short putts"></label><label class="col" style="gap:4px;width:92px">Handicap<input type="number" inputmode="numeric" min="0" max="54" data-hcp="${i}" value="${p.hcp != null ? p.hcp : ''}" placeholder="0"></label></div>
+      <label class="col" style="gap:4px">Fun line<input type="text" data-pfun="${i}" maxlength="48" value="${esc(p.fun || '')}" placeholder="Allergic to fairways"></label></div>` : ''}
     ${!r.teams && ui.pcolor === i ? `<div class="pad col" style="gap:8px;border-top:1px solid var(--line)"><span class="muted">Color for ${esc(pName(p, i))}</span>${swatches('player-color-' + i, p.color || SOLO_COLORS[i % SOLO_COLORS.length])}</div>` : ''}`).join('')}</div>
     ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a Player</button>' : ''}
     
@@ -622,7 +626,7 @@ function lookScreen() {
   const k = r.look;
   return `${tpl ? head(r.tplId ? 'Edit Layout' : 'New Layout', 'layouts', 'Layouts') : head('Video Layout', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
-  <div class="seg">${[['intro', 'Opening'], ['play', 'Play'], ['recap', 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:14px;padding:0 2px" data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
+  <div class="seg">${[['intro', 'Opening'], ...(k.meet ? [['meet', 'Players']] : []), ['play', 'Play'], ['recap', k.meet ? 'Hole' : 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:${k.meet ? 13 : 14}px;padding:0 2px;white-space:nowrap" data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
     : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
   <h2 class="sect">Video</h2>
@@ -650,9 +654,11 @@ function lookScreen() {
     ${tgl('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
     ${tgl('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
     ${tgl('photoCards', 'Player photos on the cards', k.photoCards)}
+    ${tgl('meet', 'Player intro cards', k.meet)}${k.meet ? tgl('meetPhoto', 'Photos on the intro cards', k.meetPhoto !== false) : ''}
     ${tgl('tracer', 'Shot tracer', k.tracer, 'A line that follows the ball. You add one to each shot in the Studio')}
     ${k.tracer ? `${tgl('traceApex', 'Mark the top of the flight', k.traceApex, 'A small APEX label where the ball is highest')}${tgl('traceStay', 'Keep the line after the ball lands', k.traceStay, 'When off, the line fades out a moment after landing')}` : ''}
     ${tgl('captions', 'Captions', k.captions, 'What is said shows as words on the video. They are written in the studio')}</div></div>
+  ${k.meet ? `<div class="col"><h2>Intro Card Side</h2><div class="seg"><button data-meetside="left" aria-pressed="${k.meetSide !== 'right'}">Left</button><button data-meetside="right" aria-pressed="${k.meetSide === 'right'}">Right</button></div></div>` : ''}
   ${k.recap ? `<div class="col"><h2>Behind the Scorecard</h2>
       <div class="seg"><button data-between="replay" aria-pressed="${k.between !== 'photo'}">Replay Last Shot</button><button data-between="photo" aria-pressed="${k.between === 'photo'}">Your Photos</button></div>
       ${k.between === 'photo' && tpl ? '<p class="muted">Photos are added when you set up a round, since they belong to that day.</p>' : k.between === 'photo' ? `<div class="thumbs">${(r.bgs || []).map((id, i) => `<button class="thumb" data-act="del-bg" data-id="${id}" aria-label="Remove photo ${i + 1}" style="background-image:url(${bgOf(id).url})"><span>✕</span></button>`).join('')}
@@ -1017,7 +1023,9 @@ function paint(animate) {
   const backdrop = (rr, kk) => drawPlain(ctx, W, H, kk); // behind the closing scorecard
   if (v === 'look' || v === 'layout') {
     const s = sampleFor(r, ui.preview === 'final' || ui.preview === 'winner'), pic = bgFor(r, k, 2), scene = () => (ui.preview === 'recap' && pic ? drawCover(ctx, pic, W, H) : drawScene(ctx, W, H));
+    if (ui.preview === 'meet' && !k.meet) ui.preview = 'play';
     if (ui.preview === 'intro') { if (k.introBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, introModel(s, k), k, ph, 1); } else drawCard(ctx, W, H, introModel(s, k), k, ph); }
+    else if (ui.preview === 'meet') { const p0 = s.players[0]; if (!p0.known && !p0.fun) { p0.known = 'Long drives, short putts'; p0.fun = 'Allergic to fairways'; if (p0.hcp == null) p0.hcp = 12; } drawScene(ctx, W, H); drawMeet(ctx, W, H, meetModel(s, p0.id), k, ph); }
     else if (ui.preview === 'winner') { s.done = true; if (k.finalBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, finalModel(s), k, ph, 1); } else drawCard(ctx, W, H, finalModel(s), k, ph); }
     else if (ui.preview === 'final') { s.done = true; if (k.finalBg === 'clip') drawScene(ctx, W, H); else drawPlain(ctx, W, H, k); drawFull(ctx, W, H, finalCardModel(s), k, ph, 1, null); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, s.sampleLast, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, s.sampleLast), k, ph, 1, null); } }
@@ -1033,10 +1041,11 @@ function paint(animate) {
     const it = timeline(r, k)[ui.sel];
     if (!it) drawScene(ctx, W, H);
     else if (it.k === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
+    else if (it.k === 'meet') { drawMeetBack(ctx, W, H, k, formatName(r).toUpperCase()); drawMeet(ctx, W, H, meetModel(r, it.pid), k, ph); }
     else if (it.k === 'winner') drawCard(ctx, W, H, finalModel(r), k, ph);
     else if (it.k === 'final') { backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
     else if (it.k === 'recap') { const pic = bgFor(r, k, it.h); if (pic) drawCover(ctx, pic, W, H); else drawScene(ctx, W, H); drawFull(ctx, W, H, fullModel(r, it.h), k, ph, 1, null); }
-    else if (it.card === 'intro') { if (it.au) drawCard(ctx, W, H, introModel(r, k), k, ph); else drawCard(ctx, W, H, introModel(r, k), k, ph, 1); }
+    else if (it.card === 'intro') { const vid = document.getElementById('clipv'), ts = vid && !vid.paused ? clipTime(vid) - it.a : 0; if (it.au) drawCard(ctx, W, H, introModel(r, k), k, ph); else if (ts < INTRO_SECONDS) drawCard(ctx, W, H, introModel(r, k), k, ph, 1); }
     else if (it.card === 'final') { if (it.au) backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
     else if (!it.x) {
       const c = r.clips[it.i], vid = document.getElementById('clipv');
@@ -1045,6 +1054,10 @@ function paint(animate) {
         drawTrace(ctx, W, H, c.tr, mid ? at : Infinity, traceMap(c.w, c.vh, W, H, whole(c, k)), k, undefined, at);
       }
       drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who, it), k, ph);
+    }
+    if (it && it.meet && it.meet.length) { // players introduced over the filmed intro: the card for this moment, or the first one while the clip is still
+      const vid = document.getElementById('clipv'), on = vid && !vid.paused, ts = vid ? clipTime(vid) - it.a : 0, e = it.meet.find((x) => ts >= x.at && ts < x.at + MEET_SECONDS);
+      if (on && e) drawMeet(ctx, W, H, meetModel(r, e.pid), k, ph, ts - e.at, MEET_SECONDS); else if (!on && !it.card) drawMeet(ctx, W, H, meetModel(r, (e || it.meet[0]).pid), k, ph);
     }
     if (it && it.k === 'clip' && k.captions) { // the words being said at this moment of the clip
       const c = r.clips[it.i], vid = document.getElementById('clipv');
@@ -1516,6 +1529,7 @@ const ACT = {
   },
 
   export() { runExport(); },
+  pabout(d) { ui.pabout = ui.pabout === +d.i ? null : +d.i; ui.pcolor = null; redraw(); },
   'tour-next'() { tourTo(Math.min(TOUR.length - 1, ui.tour + 1)); },
   'tour-back'() { tourTo(Math.max(0, ui.tour - 1)); },
   'tour-done'() { ui.tour = null; try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ } if (view() !== 'home') go('home'); else redraw(); },
@@ -1584,7 +1598,8 @@ app.addEventListener('click', (ev) => {
   if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
   if (d.fit) { k.fit = d.fit; return change(); }
   if (d.glass) { k.glass = d.glass === '1'; return change(); }
-  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : k[d.lookToggle]); if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap';
+  if (d.meetside) { k.meetSide = d.meetside; ui.preview = 'meet'; return change(); }
+  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : k[d.lookToggle]); if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
     if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'Keep the Camera Steady', text: 'Put the phone on a tripod or prop it against your bag, behind the golfer and looking down the target line. The line stays where you draw it, so a still phone keeps it on the ball.', more: 'You add each tracer in the Studio in five steps: impact, landing, apex, flight and speed.' };
     return change(); }
   for (const key of ['shape', 'style', 'card', 'corner', 'theme', 'accent', 'font', 'icon']) {
@@ -1636,6 +1651,8 @@ app.addEventListener('input', (ev) => {
   else if (d.prof) { const p = profile(); if (d.prof === 'name') p.named = true; p[d.prof] = d.prof === 'hcp' ? (el.value === '' ? '' : Math.max(0, Math.min(54, Math.round(+el.value) || 0))) : el.value; save(); }
   else if (d.club) { const p = profile(), n = parseInt(el.value, 10); if (n > 0) p.clubs[d.club] = Math.min(400, n); else delete p.clubs[d.club]; save(); }
   else if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
+  else if (d.pknown != null) { r.players[+d.pknown].known = el.value; save(); }
+  else if (d.pfun != null) { r.players[+d.pfun].fun = el.value; save(); }
   else if (d.hcp != null) { const n = Math.max(0, Math.min(54, Math.round(+el.value || 0))); r.players[+d.hcp].hcp = n; save(); }
   else if (d.ch) { // a correction in the hole by hole table
     const h = +d.h, n = parseInt(el.value, 10); r.si = r.si || {};
@@ -1703,7 +1720,7 @@ app.addEventListener('change', async (ev) => {
   if (d.trim || 'si' in d) redraw();
   // A name is finished when its field is left. If that was a tap into another field, redrawing now would
   // throw away the keyboard, so the redraw waits for the next change.
-  if (d.playerName != null || d.teamName != null || d.hcp != null || d.ch) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text],input[type=number]'))) redraw(); }, 0);
+  if (d.playerName != null || d.teamName != null || d.hcp != null || d.pknown != null || d.pfun != null || d.ch) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text],input[type=number]'))) redraw(); }, 0);
 });
 // a fold stays the way it was left, across redraws
 app.addEventListener('toggle', (ev) => { const id = ev.target.dataset && ev.target.dataset.fold; if (id) ui.folds[id] = ev.target.open; }, true);
