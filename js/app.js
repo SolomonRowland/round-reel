@@ -3,11 +3,11 @@
 import { tidyTitles } from './titles.js';
 import {
   FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
-  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
+  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   CLUBS, clubName, suggestClub,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf } from './captions.js';
 import { hitMoment } from './tracer.js';
 import { tracerEditor } from './trace-edit.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 65; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 66; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -53,6 +53,18 @@ function photosOf(r) {
     if (img.complete && img.naturalWidth) out[id] = img;
   });
   return out;
+}
+/** The channel logo as a picture, once it has loaded. It is kept small, inside the layout itself, so templates carry it. */
+function logoOf(k) {
+  const url = k && k.logo; if (!url) return null;
+  let img = imgCache.get(url);
+  if (!img) { img = new Image(); img.onload = () => paint(); img.src = url; imgCache.set(url, img); }
+  return img.complete && img.naturalWidth ? img : null;
+}
+async function readLogo(file) {
+  const bmp = await createImageBitmap(file), s = Math.min(1, 240 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * s)); c.height = Math.max(1, Math.round(bmp.height * s)); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const png = c.toDataURL('image/png'); return png.length < 200000 ? png : c.toDataURL('image/jpeg', 0.85);
 }
 /* Transition photos: full screen pictures shown behind the scorecard between holes. Stored with the clips. */
 const bgCache = new Map(); // id -> { url, img }
@@ -628,7 +640,7 @@ function lookScreen() {
   const k = r.look;
   return `${tpl ? head(r.tplId ? 'Edit Layout' : 'New Layout', 'layouts', 'Layouts') : head('Video Layout', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
-  <div class="seg">${[['intro', 'Opening'], ...(k.meet ? [['meet', 'Players']] : []), ...(k.holeCards ? [['hole', 'Tee']] : []), ['play', 'Play'], ['recap', k.meet || k.holeCards ? 'Hole' : 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:${k.meet && k.holeCards ? 12 : k.meet || k.holeCards ? 13 : 14}px;padding:0 2px;white-space:nowrap" data-preview="${id}" aria-pressed="${ui.preview === id || (id === 'play' && (ui.preview === 'pop' || ui.preview === 'status'))}">${n}</button>`).join('')}</div></div>
+  <div class="seg">${[['intro', 'Opening'], ...(k.meet ? [['meet', 'Players']] : []), ...(k.holeCards ? [['hole', 'Tee']] : []), ['play', 'Play'], ['recap', k.meet || k.holeCards ? 'Hole' : 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:${k.meet && k.holeCards ? 12 : k.meet || k.holeCards ? 13 : 14}px;padding:0 2px;white-space:nowrap" data-preview="${id}" aria-pressed="${ui.preview === id || (id === 'play' && (ui.preview === 'pop' || ui.preview === 'status')) || (id === 'final' && ui.preview === 'stats')}">${n}</button>`).join('')}</div></div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
     : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
   <h2 class="sect">Video</h2>
@@ -657,10 +669,13 @@ function lookScreen() {
     ${tgl('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
     ${tgl('photoCards', 'Player photos on the cards', k.photoCards)}
     ${tgl('holeCards', 'Hole intro cards', k.holeCards)}${tgl('pops', 'Birdie and eagle pop-ups', k.pops !== false)}${k.holeCards ? '' : tgl('status', 'Standings at each tee', k.status)}
+    ${tgl('stats', 'Round stats card', k.stats)}${tgl('fade', 'Fade between holes', k.fade)}
     ${tgl('meet', 'Player intro cards', k.meet)}${k.meet ? tgl('meetPhoto', 'Photos on the intro cards', k.meetPhoto !== false) : ''}
     ${tgl('tracer', 'Shot tracer', k.tracer, 'A line that follows the ball. You add one to each shot in the Studio')}
     ${k.tracer ? `${tgl('traceApex', 'Mark the top of the flight', k.traceApex, 'A small APEX label where the ball is highest')}${tgl('traceStay', 'Keep the line after the ball lands', k.traceStay, 'When off, the line fades out a moment after landing')}` : ''}
     ${tgl('captions', 'Captions', k.captions, 'What is said shows as words on the video. They are written in the studio')}</div></div>
+  <div class="col"><h2>Channel Name</h2><input type="text" data-look-mark maxlength="24" value="${esc(k.mark || '')}" placeholder="@yourchannel, optional" aria-label="Channel name">
+    <div class="row wrap">${k.logo ? `<img src="${k.logo}" alt="Your logo" style="height:44px;max-width:132px;border-radius:6px;background:#0002"><button class="btn ghost danger" data-act="del-logo">Remove Logo</button>` : '<label class="btn ghost">Add a Logo<input type="file" accept="image/*" data-logo></label>'}</div></div>
   ${k.meet ? `<div class="col"><h2>Intro Card Side</h2><div class="seg"><button data-meetside="left" aria-pressed="${k.meetSide !== 'right'}">Left</button><button data-meetside="right" aria-pressed="${k.meetSide === 'right'}">Right</button></div></div>` : ''}
   ${k.recap ? `<div class="col"><h2>Behind the Scorecard</h2>
       <div class="seg"><button data-between="replay" aria-pressed="${k.between !== 'photo'}">Replay Last Shot</button><button data-between="photo" aria-pressed="${k.between === 'photo'}">Your Photos</button></div>
@@ -1030,12 +1045,14 @@ function paint(animate) {
     if (ui.preview === 'intro') { if (k.introBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, introModel(s, k), k, ph, 1); } else drawCard(ctx, W, H, introModel(s, k), k, ph); }
     else if (ui.preview === 'meet') { const p0 = s.players[0]; if (!p0.known && !p0.fun && !p0.nick && !p0.from) { if (!(r.players[0].name || '').trim()) p0.name = 'John Doe'; Object.assign(p0, { nick: 'The California King', from: 'San Diego, California', known: 'Long drives, short putts', fun: 'Allergic to fairways' }); if (p0.hcpx == null && !p0.hcp) p0.hcpx = 10.5; } drawScene(ctx, W, H); drawMeet(ctx, W, H, meetModel(s, p0.id), k, ph); }
     else if (ui.preview === 'hole') drawHoleCard(ctx, W, H, holeCardModel(s, s.hole), k);
+    else if (ui.preview === 'stats') drawStats(ctx, W, H, statsModel(sampleFor(r, true)), k);
     else if (ui.preview === 'status') { scene(); drawBoard(ctx, W, H, boardModel(s, s.hole, k, 1, s.players[0].id), k, ph); drawStatus(ctx, W, H, { text: holeCardModel(s, s.hole).status || 'ALL SQUARE', label: 'THRU ' + s.hole }, k); }
     else if (ui.preview === 'pop') { scene(); drawBoard(ctx, W, H, boardModel(s, s.hole, k, 2, s.players[0].id), k, ph); drawPop(ctx, W, H, { word: 'BIRDIE', name: s.players[0].name, color: sides(s)[0].color }, k); }
     else if (ui.preview === 'winner') { s.done = true; if (k.finalBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, finalModel(s), k, ph, 1); } else drawCard(ctx, W, H, finalModel(s), k, ph); }
     else if (ui.preview === 'final') { s.done = true; if (k.finalBg === 'clip') drawScene(ctx, W, H); else drawPlain(ctx, W, H, k); drawFull(ctx, W, H, finalCardModel(s), k, ph, 1, null); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, s.sampleLast, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, s.sampleLast), k, ph, 1, null); } }
     else { scene(); if (k.tracer) drawTrace(ctx, W, H, SAMPLE_TRACE, Infinity, traceMap(W, H, W, H, false), k); drawBoard(ctx, W, H, boardModel(s, s.hole, k, 2, (s.players[1] || s.players[0]).id, { yd: 152, club: '7i' }), k, ph); }
+    if (['play', 'pop', 'status'].includes(ui.preview)) drawMark(ctx, W, H, k, logoOf(k));
   } else if (v === 'film') {
     if (ui.side || ui.outro || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
     else if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
@@ -1048,6 +1065,7 @@ function paint(animate) {
     if (!it) drawScene(ctx, W, H);
     else if (it.k === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
     else if (it.k === 'hole') drawHoleCard(ctx, W, H, holeCardModel(r, it.h), k);
+    else if (it.k === 'stats') drawStats(ctx, W, H, statsModel(r), k);
     else if (it.k === 'meet') { drawMeetBack(ctx, W, H, k, formatName(r).toUpperCase()); drawMeet(ctx, W, H, meetModel(r, it.pid), k, ph); }
     else if (it.k === 'winner') drawCard(ctx, W, H, finalModel(r), k, ph);
     else if (it.k === 'final') { backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
@@ -1062,6 +1080,7 @@ function paint(animate) {
       }
       drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who, it), k, ph);
     }
+    if (it && it.k === 'clip' && !it.au && !it.card) drawMark(ctx, W, H, k, logoOf(k));
     if (it && it.status) { const vid = document.getElementById('clipv'), ts = vid ? clipTime(vid) - it.a : 0, n = Math.min(STATUS_SECONDS, it.len - 0.3); if (!vid || vid.paused) drawStatus(ctx, W, H, it.status, k); else if (ts >= 0.3 && ts < 0.3 + n) drawStatus(ctx, W, H, it.status, k, ts - 0.3, n); }
     if (it && it.pop) { const vid = document.getElementById('clipv'), ts = vid && !vid.paused ? clipTime(vid) - it.a : -1; if (ts >= it.len - POP_SECONDS) drawPop(ctx, W, H, it.pop, k, ts - (it.len - POP_SECONDS), POP_SECONDS); }
     if (it && it.meet && it.meet.length) { // players introduced over the filmed intro: the card for this moment, or the first one while the clip is still
@@ -1318,7 +1337,7 @@ async function runExport() {
   try {
     const { exportRound } = await import('./export.js');
     const out = await exportRound(r, k, {
-      size: ui.size, getClip, photos: photosOf(r), music: await musicForExport(r, k),
+      size: ui.size, getClip, photos: photosOf(r), logo: logoOf(k), music: await musicForExport(r, k),
       onProgress: (p, label) => { ui.exp.p = p; if (label) ui.exp.label = label; progress(p, ui.exp.label); },
     });
     const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + '.' + out.ext;
@@ -1483,6 +1502,7 @@ const ACT = {
   'music-lift'() { const k = subject().look, m = musicOf(k); k.music = { ...m, lift: !m.lift }; change(); },
 
   ccarry() { S.draft.custom.carry = S.draft.custom.carry === false; change(); },
+  'del-logo'() { const r = subject(); if (r && r.look) r.look.logo = ''; save(); redraw(); },
   'del-bg'(d) { ask('Remove this photo?', 'The photo is taken out of the cards between holes and deleted from Round Reel. It stays in your phone\u2019s own photo library.', async () => { const r = S.draft; r.bgs = (r.bgs || []).filter((x) => x !== d.id); await deleteClip(d.id).catch(() => {}); save(); }, 'Remove'); },
   'crop-cancel'() { ui.crop = null; redraw(); },
   'crop-save'() { S.draft.photos[ui.crop.id] = saveCrop(); ui.crop = null; change(); },
@@ -1608,7 +1628,7 @@ app.addEventListener('click', (ev) => {
   if (d.fit) { k.fit = d.fit; return change(); }
   if (d.glass) { k.glass = d.glass === '1'; return change(); }
   if (d.meetside) { k.meetSide = d.meetside; ui.preview = 'meet'; return change(); }
-  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
+  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'stats') ui.preview = k.stats ? 'stats' : 'final'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
     if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'Keep the Camera Steady', text: 'Put the phone on a tripod or prop it against your bag, behind the golfer and looking down the target line. The line stays where you draw it, so a still phone keeps it on the ball.', more: 'You add each tracer in the Studio in five steps: impact, landing, apex, flight and speed.' };
     return change(); }
   for (const key of ['shape', 'style', 'card', 'corner', 'theme', 'accent', 'font', 'icon']) {
@@ -1684,6 +1704,7 @@ app.addEventListener('input', (ev) => {
   else if ('customName' in d) { r.custom.name = el.value; save(); }
   else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
+  else if ('lookMark' in d) { r.look.mark = el.value; if (ui.preview !== 'play') { ui.preview = 'play'; document.querySelectorAll('[data-preview]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preview === 'play'))); } save(); paint(); } // typing must not redraw the page, so the tabs are set by hand
   else if ('musvol' in d) { r.look.music = { ...musicOf(r.look), vol: +el.value }; save(); }
   else if ('camzoom' in d) { stopGlide(); setZoomNow(+el.value); }
   else if ('helpq' in d) { ui.helpQ = el.value; const list = document.getElementById('helplist'); if (list) list.innerHTML = helpList(); }
@@ -1727,6 +1748,7 @@ app.addEventListener('change', async (ev) => {
     } catch (e) { ui.msg = 'That music file could not be read. Try an MP3 or M4A file.'; }
     return change();
   }
+  if ('logo' in d && el.files[0]) { try { r.look.logo = await readLogo(el.files[0]); ui.preview = 'play'; save(); } catch (e) { ui.msg = 'That picture could not be read.'; } return change(); }
   if ('bgs' in d && el.files.length) { try { await addBgs(r, [...el.files]); } catch (e) { ui.msg = 'A photo could not be read.'; } return change(); }
   if ('import' in d && el.files.length) return importFiles([...el.files]);
   if (d.trim || 'si' in d) redraw();

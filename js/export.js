@@ -5,8 +5,8 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
+import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
+import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { captionAt } from './captions.js';
 
@@ -151,14 +151,22 @@ export async function exportRound(r, look, opts) {
     }
     aEnd = Math.max(aEnd, end);
   };
+  /** The dip to black between holes: the last moments of one hole darken and the first of the next lighten. */
+  let cur = null;
+  const veil = (ts, len) => {
+    if (!cur) return;
+    const a = Math.max(cur.fadeIn ? 1 - ts / FADE_SECONDS : 0, cur.fadeOut ? 1 - (len - ts) / FADE_SECONDS : 0);
+    if (a > 0) { ctx.save(); ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  };
   /** Add `secs` of drawn frames. `draw(time)` is called for each one. */
   const drawn = async (secs, fps, draw) => {
     const from = t, n = Math.round(secs * fps);
-    await Promise.all([(async () => { for (let i = 0; i < n; i++) { await draw(i / fps); await vs.add(from + i / fps, 1 / fps); frames++; } })(), silence(from, secs)]);
+    await Promise.all([(async () => { for (let i = 0; i < n; i++) { await draw(i / fps); veil(i / fps, secs); await vs.add(from + i / fps, 1 / fps); frames++; } })(), silence(from, secs)]);
     t = from + secs; say(t / total, '');
   };
 
   for (const it of items) {
+    cur = it;
     level(it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k, it.k !== 'clip' || !!it.card);
     if (it.k === 'winner' || it.card === 'final') fadeAt = t + it.len - 1.8;
     if (it.k === 'intro') {
@@ -172,6 +180,10 @@ export async function exportRound(r, look, opts) {
       say(t / total, 'Hole ' + holeNo(r, it.h) + ' card');
       const hm = holeCardModel(r, it.h);
       await drawn(it.len, 30, (time) => drawHoleCard(ctx, W, H, hm, look, time, it.len));
+    } else if (it.k === 'stats') {
+      say(t / total, 'Stats card');
+      const sm = statsModel(r);
+      await drawn(it.len, 30, (time) => drawStats(ctx, W, H, sm, look, time, it.len));
     } else if (it.k === 'winner') {
       say(t / total, 'Winner card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, finalModel(r), look, opts.photos));
@@ -225,6 +237,7 @@ export async function exportRound(r, look, opts) {
       const capClip = look.captions ? r.clips[it.i] : null, capBox = capClip && bm ? boardRect(W, H, bm, look) : null;
       const caption = (ts) => { if (capClip && capClip.cap && capClip.cap.length) drawCaption(ctx, W, H, captionAt(capClip, it.a + ts), look, capBox, im && (it.au || ts < INTRO_SECONDS) ? CARD_CAPTION : wm && ts >= winAt ? CARD_CAPTION : 0); };
       const overlay = (ts) => {
+        if (!it.au) drawMark(ctx, W, H, look, opts.logo); // under the cards, so a card covers it
         if (im && it.au) drawCard(ctx, W, H, im, look, opts.photos); // a voice intro: the opening card stays up for as long as the talking lasts
         else if (im && ts < INTRO_SECONDS) drawCard(ctx, W, H, im, look, opts.photos, Math.min(1, (INTRO_SECONDS - ts) / 0.6));
         // the full scorecard first, then the winner card fades in for the last few seconds
@@ -238,7 +251,7 @@ export async function exportRound(r, look, opts) {
         if (it.au) { // no picture was recorded, so the card is drawn over the board colour while the voice plays
           drawPlain(bctx, W, H, look);
           const fps = im ? 10 : 30, n = Math.max(1, Math.round((it.b - it.a) * fps));
-          for (let i = 0; i < n; i++) { ctx.drawImage(back, 0, 0); overlay(i / fps); caption(i / fps); await vs.add(base + i / fps, 1 / fps); frames++; if (i % 10 === 0) say((base + i / fps) / total, ''); }
+          for (let i = 0; i < n; i++) { ctx.drawImage(back, 0, 0); overlay(i / fps); caption(i / fps); veil(i / fps, n / fps); await vs.add(base + i / fps, 1 / fps); frames++; if (i % 10 === 0) say((base + i / fps) / total, ''); }
           return n / fps;
         }
         const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), clip = r.clips[it.i], put = zoomed(painter(vt), clip);
@@ -253,7 +266,7 @@ export async function exportRound(r, look, opts) {
           const d = s.duration || 1 / 30;
           put(s, it.a + ts); s.close();
           if (tr && moving) tm = tmap(zoomAt(clip, it.a + ts)); // the line stays on the ball's path while the crop moves
-          ctx.drawImage(back, 0, 0); if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts); caption(ts);
+          ctx.drawImage(back, 0, 0); if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts); caption(ts); veil(ts, it.len);
           await vs.add(base + ts, d); frames++; end = ts + d;
           if (frames % 6 === 0) say((base + ts) / total, '');
         }

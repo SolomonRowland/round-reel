@@ -545,15 +545,64 @@ export function drawHoleCard(ctx, W, H, m, look, time = 1, len = 0) {
   }
   ctx.restore();
 }
+/** The round stats card: a column for each side, a row for each figure, the best in each row lit. Rows arrive one after another. */
+export function drawStats(ctx, W, H, m, look, time = 9, len = 0) {
+  const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3, n = m.cols.length;
+  ctx.save(); ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H); ctx.textBaseline = 'middle';
+  const cw = Math.min(W - 8 * u, 96 * u), x0 = (W - cw) / 2, lw = tall ? 0 : cw * 0.34, colw = (cw - lw) / n, rh = tall ? 9.2 * u : 6.4 * u, hh = 6 * u;
+  const total = 13 * u + hh + m.rows.length * rh, y0 = Math.max(4 * u, (H - total) / 2);
+  const a = ease(time / 0.4);
+  ctx.globalAlpha = a; ctx.textAlign = 'center';
+  pen(ctx, look, 700, 1.9 * u); ctx.fillStyle = t.ac; ctx.fillText(clipText(ctx, m.eye, cw), W / 2, y0 + 1.5 * u);
+  pen(ctx, look, 700, 6.4 * u); ctx.fillStyle = t.fg; ctx.fillText(m.title, W / 2, y0 + 7 * u);
+  // who each column is, over a bar in their colour
+  let y = y0 + 13 * u;
+  m.cols.forEach((c, i) => {
+    const cx = x0 + lw + colw * (i + 0.5);
+    ctx.fillStyle = t.fg; ctx.fillText(fitText(ctx, look, 700, (tall && n > 2 ? 1.7 : 2.4) * u, c.name, colw - 1.2 * u), cx, y + 2 * u);
+    ctx.fillStyle = c.color; box(ctx, cx - Math.min(colw - 3 * u, 14 * u) / 2, y + 4.4 * u, Math.min(colw - 3 * u, 14 * u), 0.6 * u, 0.3 * u); ctx.fill();
+  });
+  y += hh;
+  m.rows.forEach((row, ri) => {
+    const k = len ? ease((time - 0.35 - ri * 0.14) / 0.4) : 1; ctx.globalAlpha = k;
+    const yy = y + ri * rh + (1 - k) * 1.2 * u;
+    ctx.fillStyle = t.ln || 'rgba(255,255,255,.12)'; ctx.fillRect(x0, yy, cw, Math.max(1, 0.1 * u));
+    pen(ctx, look, 600, tall ? 1.7 * u : 2 * u); ctx.fillStyle = t.sub;
+    if (tall) { ctx.textAlign = 'center'; ctx.fillText(row.label, W / 2, yy + 2.3 * u); } else { ctx.textAlign = 'left'; ctx.fillText(row.label, x0 + 0.6 * u, yy + rh / 2); }
+    ctx.textAlign = 'center';
+    row.vals.forEach((v, i) => {
+      const cx = x0 + lw + colw * (i + 0.5), cy = tall ? yy + 6 * u : yy + rh / 2;
+      const txt = fitText(ctx, look, 700, (tall && n > 2 ? 2.3 : 3.3) * u, v, colw - (tall && n > 2 ? 2.8 : 2.4) * u);
+      if (row.best[i]) { const w = Math.max(ctx.measureText(txt).width + 2.6 * u, 6 * u), bh = 4.4 * u; ctx.fillStyle = t.ac; box(ctx, cx - w / 2, cy - bh / 2, w, bh, 1 * u); ctx.fill(); ctx.fillStyle = t.acf; }
+      else ctx.fillStyle = t.fg;
+      ctx.fillText(txt, cx, cy + 0.15 * u);
+    });
+  });
+  ctx.restore();
+}
+/** The channel's name, and its logo when there is one, small in the corner under or over the scoreboard. */
+export function drawMark(ctx, W, H, look, logo) {
+  const name = (look.mark || '').trim(); if (!name && !logo) return;
+  const u = unit(W, H), c = look.corner || 'tr', top = c[0] !== 't', left = c[1] === 'l', pad = 3 * u, lh = 4.6 * u;
+  const lw = logo ? Math.min(lh * 3, (logo.naturalWidth || logo.width) / (logo.naturalHeight || logo.height) * lh) : 0;
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; pen(ctx, look, 700, 2 * u);
+  const txt = name ? clipText(ctx, name, 40 * u) : '', tw = txt ? ctx.measureText(txt).width : 0, gap = logo && txt ? 1.2 * u : 0, w = lw + gap + tw;
+  const x = left ? pad : W - pad - w, y = top ? pad : H - pad - lh;
+  ctx.globalAlpha = 0.9;
+  if (logo) ctx.drawImage(logo, x, y, lw, lh);
+  if (txt) { ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = 0.8 * u; ctx.shadowOffsetY = 0.2 * u; ctx.fillStyle = '#FFFFFF'; ctx.fillText(txt, x + lw + gap, y + lh / 2 + 0.1 * u); }
+  ctx.restore();
+}
 /** How the game stands, on a bar that slides in from the side away from the scoreboard, holds, and slides out. */
 export function drawStatus(ctx, W, H, m, look, time = 1, len = 0) {
   const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
-  const k = len ? ease(time / 0.4) * ease((len - time) / 0.4) : 1, top = (look.corner || 'tr')[0] !== 't', hh = 5 * u, x = 3 * u;
+  const k = len ? ease(time / 0.4) * ease((len - time) / 0.4) : 1, top = (look.corner || 'tr')[0] !== 't', right = (look.corner || 'tr')[1] === 'l', hh = 5 * u;
   const y = top ? 3 * u : H * (tall ? 0.76 : 0.8);
   ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   pen(ctx, look, 700, 1.9 * u); const lw = ctx.measureText(m.label).width + 2.8 * u;
   pen(ctx, look, 700, 2.3 * u); const txt = clipText(ctx, m.text, W - 6 * u - lw - 4 * u), tw = ctx.measureText(txt).width + 3.6 * u;
-  ctx.globalAlpha = k; ctx.translate(-(1 - k) * (lw + tw + x), 0);
+  const x = right ? W - 3 * u - lw - tw : 3 * u; // on the side away from the scoreboard, which is where the channel name sits
+  ctx.globalAlpha = k; ctx.translate((right ? 1 : -1) * (1 - k) * (lw + tw + 3 * u), 0);
   ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2.4 * u; ctx.shadowOffsetY = 0.6 * u;
   ctx.fillStyle = t.bg; box(ctx, x, y, lw + tw, hh, 1.1 * u); ctx.fill(); ctx.shadowColor = 'transparent';
   ctx.fillStyle = t.ac; box(ctx, x, y, lw, hh, [1.1 * u, 0, 0, 1.1 * u]); ctx.fill();
