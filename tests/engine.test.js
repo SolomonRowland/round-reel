@@ -428,3 +428,11 @@ test('words with their own times make lines, and each short run comes on as its 
   const edited = { cap: C.retime(clip, 'Nice shot.\nThat one is right at the pin today\nflag') };
   assert.ok(C.captionAt(edited, 3.1).startsWith('That one'));
 });
+
+test('a label such as Dictated: in front of the words is never shown', async () => {
+  const C = await import('../js/captions.js');
+  assert.equal(C.unlabel('Dictated: nice shot'), 'nice shot'); assert.equal(C.unlabel('Speaker 1: nice shot'), 'nice shot'); assert.equal(C.unlabel('Nice shot: right at it'), 'Nice shot: right at it');
+  assert.deepEqual(C.linesFromWords([['Dictated:', 0, 0.4], ['Nice', 0.5, 0.8], ['shot.', 0.8, 1.2]].map(([t, a, b]) => ({ t, a, b }))).map((l) => l.t), ['Nice shot.']);
+  assert.equal(C.captionAt({ cap: [{ a: 0, b: 2, t: 'Dictated: nice shot' }] }, 1), 'nice shot', 'captions written before this are cleaned when they are drawn');
+  assert.deepEqual(C.fitCaptions([{ a: 0, b: 2, t: 'Dictation: nice shot' }]).map((l) => l.t), ['nice shot']);
+});

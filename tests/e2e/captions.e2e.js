@@ -27,7 +27,7 @@ try {
   browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-audio-capture=' + speech], ...(proxy ? { proxy: { server: proxy, bypass: 'localhost' } } : {}) });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'], serviceWorkers: 'block', ignoreHTTPSErrors: !!proxy });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; window.RR_NO_NOTES = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const shot = (n) => page.screenshot({ path: path.join(out, n + '.png') });
   const clips = () => page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).rounds[0].clips);

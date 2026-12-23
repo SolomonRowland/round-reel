@@ -1,6 +1,6 @@
 // Keeps the app opening on the course with no signal. The network is tried first so updates show
 // up right away; the saved copy is used when there is no signal, or a signal too weak to answer in three seconds.
-const CACHE = 'round-reel-shell-v80';
+const CACHE = 'round-reel-shell-v81';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/titles.js', 'js/engine.js', 'js/graphics.js', 'js/store.js', 'js/capture.js', 'js/export.js', 'js/music.js', 'js/courses.js', 'js/settings.js', 'js/captions.js', 'js/tracer.js', 'js/steady.js', 'js/trace-edit.js', 'js/account.js', 'js/config.js', 'assets/hole.jpg', 'assets/help/channel.jpg', 'assets/help/export.jpg', 'assets/help/film.jpg', 'assets/help/look-hole-card.jpg', 'assets/help/look.jpg', 'assets/help/new.jpg', 'assets/help/players.jpg', 'assets/help/recap.jpg', 'assets/help/saved.jpg', 'assets/help/scores.jpg', 'assets/help/settings.jpg', 'assets/help/studio.jpg', 'assets/help/switches.jpg', 'assets/help/thumbnail.jpg', 'assets/help/tracer.jpg',
   'vendor/mediabunny.min.mjs', 'vendor/mediabunny-aac-encoder.min.mjs', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
@@ -12,8 +12,8 @@ let weakUntil = 0; // the signal was too weak to wait for, until this time
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
-  // lookups to other sites, such as the course database, go straight to the network; only fonts are kept
-  if (new URL(req.url).origin !== location.origin && !req.url.includes('fonts.g')) return;
+  // lookups to other sites, such as the course database, go straight to the network; only fonts and the caption engine are kept
+  if (new URL(req.url).origin !== location.origin && !req.url.includes('fonts.g') && !req.url.includes('cdn.jsdelivr.net/')) return; // the caption engine is kept too, so captions can be written with no signal once it has been used
   if (req.url.includes('/vendor/speech/')) return; // the speech model is large and keeps its own copy, so it is not stored twice
   const own = new URL(req.url).origin === location.origin; let answered = false;
   // same-site files skip the browser's own short-term cache, so every file comes from the same release

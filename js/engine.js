@@ -68,6 +68,19 @@ export const DEFAULT_LOOK = {
 };
 
 /**
+ * Pro Layout: the layout every phone starts with. Everything the app can do is switched on, in black: the broadcast
+ * scoreboard with photos, hole cards, score pop-ups, stats, replays, player intros, a black tracer, captions and music.
+ */
+export const PRO_LOOK = {
+  ...DEFAULT_LOOK, style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'White', font: 'Broadcast', icon: 'Flag', corner: 'tr', glass: false,
+  full: true, par: true, dist: true, shots: true, shotInfo: true, recap: true, between: 'replay', photoBoard: true, photoCards: true,
+  meet: true, meetPhoto: true, meetSide: 'left', holeCards: true, pops: true, stats: true, fade: true, replay: true,
+  tracer: true, traceApex: true, traceColor: 'Black', traceStyle: 'line', traceWidth: 1,
+  captions: true, capColor: 'white', capCard: true,
+  music: { on: true, track: 'fairway', vol: 0.4, lift: true, duck: true },
+};
+
+/**
  * Clubs in bag order: id, name, the short label for a small button, and a typical distance in yards
  * that is only ever shown as a hint.
  */

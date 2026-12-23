@@ -18,7 +18,7 @@ try {
   browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; window.RR_NO_NOTES = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const shot = (n) => page.screenshot({ path: path.join(out, `moments-${n}.png`) });
   const state = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); return s.draft || s.rounds.find((x) => x.id === s.current) || s.rounds[0]; });
@@ -72,7 +72,7 @@ try {
   await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel="4"]'); await page.click('[data-sel="4"]'); await page.waitForSelector('[data-act=trim-hit]');
   await page.click('[data-act=trim-hit]'); await page.waitForFunction(() => /Trimmed to|could not be heard/.test(document.body.textContent), null, { timeout: 30000 });
   const said = await page.evaluate(() => (document.body.textContent.match(/Trimmed to [^.]*\.|The hit could not be heard[^.]*\./) || [''])[0]);
-  const c3 = (await state()).clips[2]; assert.ok(c3.b > c3.a && c3.b <= c3.dur + 0.05 && c3.a >= 0, 'the trim stays inside the clip');
+  const c3 = (await state()).clips[2]; assert.ok(c3.b > c3.a && c3.b <= c3.dur + 0.05 && c3.a >= 0, 'the trim stays inside the clip: ' + JSON.stringify({ a: c3.a, b: c3.b, dur: c3.dur, said }));
   // starring that shot gives it a slow-motion replay: a Replay part follows it, and the built video is longer by it
   assert.ok(!(await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim()))).includes('Replay'));
   await page.click('[data-act=cd-star]'); await wait(500);
