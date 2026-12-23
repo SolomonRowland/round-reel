@@ -321,13 +321,15 @@ export function stats(r) {
 export function awards(r) {
   const st = stats(r);
   if (!st.length || !played(r)) return [];
-  const top = (f) => st.reduce((a, x) => (f(x) > f(a) ? x : a), st[0]);
-  const birdie = top((x) => x.b), pars = top((x) => x.p);
+  // The best figure and who has it. Two who share it are both named; more than two is simply a tie.
+  const top = (f) => { const m = Math.max(...st.map(f)), w = st.filter((x) => f(x) === m); return { m, n: w.length === 1 ? w[0].name : w.length === 2 ? w[0].name + ' & ' + w[1].name : 'Tied' }; };
+  const mvp = top((x) => -x.st), birdie = top((x) => x.b), pars = top((x) => x.p);
+  // An award nobody earned is left out: no "most birdies" when there were none.
   return [
-    { t: 'MVP', n: top((x) => -x.st).name, d: 'Lowest score' },
-    { t: 'Most birdies', n: birdie.name, d: birdie.b + ' birdies or better' },
-    { t: 'Most pars', n: pars.name, d: pars.p + ' pars' },
-  ];
+    { t: 'MVP', n: mvp.n, d: 'Lowest score' },
+    birdie.m > 0 ? { t: 'Most birdies', n: birdie.n, d: birdie.m + (birdie.m === 1 ? ' birdie or better' : ' birdies or better') } : null,
+    pars.m > 0 ? { t: 'Most pars', n: pars.n, d: pars.m + (pars.m === 1 ? ' par' : ' pars') } : null,
+  ].filter(Boolean);
 }
 
 const membersLine = (s, sep) => s.members.map((p) => p.name).join(sep);

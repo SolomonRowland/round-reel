@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 67; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 68; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -662,21 +662,21 @@ function lookScreen() {
   <div class="col"><h2>Accent Color</h2>${swatches('look-accent', k.accent)}</div>
   <div class="col"><h2>Lettering</h2><div class="opts">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
   <h2 class="sect">Show on the Video</h2>
-  <div class="col"><div class="card">
+  <div class="col"><h2>On the Scoreboard</h2><div class="card">
     ${tgl('full', 'Full size scoreboard', k.full, 'Off makes the board smaller')}
     ${tgl('par', 'Par for the hole', k.par)}${tgl('dist', 'Yardage', k.dist)}${tgl('shots', 'Shot counter', k.shots)}
     ${tgl('shotInfo', 'Distance and club for each shot', k.shotInfo !== false, 'Shown on the shots where you note them while filming')}
-    ${tgl('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
+    ${tgl('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}</div></div>
+  <div class="col"><h2>Cards and Moments</h2><div class="card">
     ${tgl('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
     ${tgl('photoCards', 'Player photos on the cards', k.photoCards)}
     ${tgl('holeCards', 'Hole intro cards', k.holeCards)}${tgl('pops', 'Birdie and eagle pop-ups', k.pops !== false)}${k.holeCards ? '' : tgl('status', 'Standings at each tee', k.status)}
     ${tgl('stats', 'Round stats card', k.stats)}${tgl('fade', 'Fade between holes', k.fade)}
-    ${tgl('meet', 'Player intro cards', k.meet)}${k.meet ? tgl('meetPhoto', 'Photos on the intro cards', k.meetPhoto !== false) : ''}
+    ${tgl('meet', 'Player intro cards', k.meet)}${k.meet ? tgl('meetPhoto', 'Photos on the intro cards', k.meetPhoto !== false) : ''}</div></div>
+  <div class="col"><h2>Tracer and Captions</h2><div class="card">
     ${tgl('tracer', 'Shot tracer', k.tracer, 'A line that follows the ball. You add one to each shot in the Studio')}
     ${k.tracer ? `${tgl('traceApex', 'Mark the top of the flight', k.traceApex, 'A small APEX label where the ball is highest')}${tgl('traceStay', 'Keep the line after the ball lands', k.traceStay, 'When off, the line fades out a moment after landing')}` : ''}
     ${tgl('captions', 'Captions', k.captions, 'What is said shows as words on the video. They are written in the studio')}</div></div>
-  <div class="col"><h2>Channel Name</h2><input type="text" data-look-mark maxlength="24" value="${esc(k.mark || '')}" placeholder="@yourchannel, optional" aria-label="Channel name">
-    <div class="row wrap">${k.logo ? `<img src="${k.logo}" alt="Your logo" style="height:44px;max-width:132px;border-radius:6px;background:#0002"><button class="btn ghost danger" data-act="del-logo">Remove Logo</button>` : '<label class="btn ghost">Add a Logo<input type="file" accept="image/*" data-logo></label>'}</div></div>
   ${k.meet ? `<div class="col"><h2>Intro Card Side</h2><div class="seg"><button data-meetside="left" aria-pressed="${k.meetSide !== 'right'}">Left</button><button data-meetside="right" aria-pressed="${k.meetSide === 'right'}">Right</button></div></div>` : ''}
   ${k.recap ? `<div class="col"><h2>Behind the Scorecard</h2>
       <div class="seg"><button data-between="replay" aria-pressed="${k.between !== 'photo'}">Replay Last Shot</button><button data-between="photo" aria-pressed="${k.between === 'photo'}">Your Photos</button></div>
@@ -687,6 +687,9 @@ function lookScreen() {
   ${k.tracer ? `<div class="col"><h2>Tracer Line</h2><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_STYLES.map(([id, n]) => `<button data-trstyle="${id}" aria-pressed="${(k.traceStyle || 'line') === id}">${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div></div>` : ''}
+  <h2 class="sect">Your Channel</h2>
+  <div class="col"><h2>Channel Name</h2><input type="text" data-look-mark maxlength="24" value="${esc(k.mark || '')}" placeholder="@yourchannel, optional" aria-label="Channel name">
+    <div class="row wrap">${k.logo ? `<img src="${k.logo}" alt="Your logo" style="height:44px;max-width:132px;border-radius:6px;background:#0002"><button class="btn ghost danger" data-act="del-logo">Remove Logo</button>` : '<label class="btn ghost">Add a Logo<input type="file" accept="image/*" data-logo></label>'}</div></div>
   <h2 class="sect">Music</h2>
   <div class="col">${musicPanel(r, k, tpl).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div>
   ${tpl ? `${message()}<button class="btn primary big" data-act="tpl-save">Save Layout</button>`
@@ -823,12 +826,13 @@ function shotFold(r, h) {
   const list = mine && bagged ? CLUBS.filter((c) => c[0] === 'putter' || +bag[c[0]] > 0) : CLUBS;
   const shot = nextShot(r, h, w), tip = clubTip(r);
   const sum = [nx.yd ? nx.yd + (nx.ft ? ' feet' : ' yards') : '', clubName(nx.club)].filter(Boolean).join(' · ');
-  return drop('shot', `Shot Details<br><span class="muted">${sum ? esc(sum) + ', for the next clip' : 'Distance and club, optional'}</span>`, `
-    <div class="row" style="align-items:flex-end"><label class="grow col" style="gap:4px">To the pin<input type="number" inputmode="numeric" min="1" max="700" data-nextyd value="${nx.yd || ''}" placeholder="${shot === 1 && r.yards[h] ? r.yards[h] : 'Distance'}" aria-label="Distance to the pin"></label>
+  // Always on show, in one compact card: these are typed in the moment before the shot, so nothing is tucked away.
+  // Clubs sit on one row that slides sideways, with the putter first because it is used most.
+  const row = [...list.filter((c) => c[0] === 'putter'), ...list.filter((c) => c[0] !== 'putter')];
+  return `<div class="card pad col shotbar"><div class="row"><input class="grow" type="number" inputmode="numeric" min="1" max="700" data-nextyd value="${nx.yd || ''}" placeholder="${shot === 1 && r.yards[h] ? r.yards[h] + ' to the pin' : 'Distance to the pin'}" aria-label="Distance to the pin">
       <div class="seg" style="flex:none"><button data-nextunit="yd" aria-pressed="${!nx.ft}">Yards</button><button data-nextunit="ft" aria-pressed="${!!nx.ft}">Feet</button></div></div>
-    <div class="col" style="gap:6px"><span>Club</span><div class="clubrow">${list.map(([id, n, sh]) => `<button class="chip${tip && tip.id === id ? ' tip' : ''}" data-nextclub="${id}" aria-pressed="${nx.club === id}" aria-label="${n}">${sh}</button>`).join('')}</div>
-      <p class="muted" id="tipline" ${tip ? '' : 'hidden'}>${tip ? esc(tip.text) : ''}</p>${mine && !bagged ? '<p class="muted">Add your club distances in Settings and the app will point out the right club for the distance.</p>' : ''}</div>
-    <p class="muted">${lookOf(r).shotInfo === false ? 'Saved with the next clip. Showing them on the video is switched off in this layout.' : 'These go on the scoreboard with the next clip only, then clear for the shot after.'}</p>`);
+    <div class="clubrow" role="group" aria-label="Club">${row.map(([id, n, sh]) => `<button class="chip${tip && tip.id === id ? ' tip' : ''}" data-nextclub="${id}" aria-pressed="${nx.club === id}" aria-label="${n}">${sh}</button>`).join('')}</div>
+    <p class="muted" id="tipline" ${tip ? '' : 'hidden'}>${tip ? esc(tip.text) : ''}</p></div>`;
 }
 
 function film() {
@@ -910,17 +914,17 @@ function film() {
       <button class="stepper" data-act="stroke" data-d="-1" aria-label="One stroke back" ${shot < 2 ? 'disabled' : ''}>−</button><span class="num" style="width:auto;font-size:22px;white-space:nowrap">Stroke ${shot}</span>
       <button class="stepper" data-act="stroke" data-d="1" aria-label="One stroke on">+</button></div></div>
     <p class="muted">When teammates hit the same shot, it stays on one stroke. It moves to the next stroke by itself when a player hits again. If the number is wrong for the next clip, fix it with − and +.</p>` : ''}
+  ${r.extra ? '<p class="muted">Extra is on. The next clip is plain video with no scoreboard, and it does not count as a shot. Pick ' + (one ? 'Golf Shot' : 'a player') + ' to go back to counting.</p>' : shotFold(r, h)}
   ${recRow(nextLabel, count(n, 'clip', 'clips') + ' on this hole')}
   ${savedCard(r)}
-  ${r.extra ? '<p class="muted">Extra is on. The next clip is plain video with no scoreboard, and it does not count as a shot. Pick ' + (one ? 'Golf Shot' : 'a player') + ' to go back to counting.</p>' : shotFold(r, h)}
-  ${camFold}
+  <div class="col"><h2>Scores for hole ${hn}</h2>${scoreEntry(r, h)}</div>
+  <button class="btn primary big" data-act="hole-done">Finish Hole ${hn}</button>
   ${drop('hole', `Hole ${hn}<br><span class="muted">${esc(holeSum)}</span>`, `<div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
     <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div>
     ${hcpMode(r) === 'holes' ? `<label class="row"><span class="grow">Hole handicap on the scorecard<br><span class="muted">1 is the hardest hole</span></span><input type="number" inputmode="numeric" min="1" max="18" data-si placeholder="${h + 1}" aria-label="Hole handicap" value="${si || ''}" style="width:96px"></label>
       <p class="muted">${(() => { const g = r.players.filter((p) => strokesOnHole(r, p.id, h)).map((p) => esc(p.name)); return g.length ? 'Getting a stroke on this hole: <b>' + g.join(', ') + '</b>.' : 'Nobody gets a stroke on this hole.'; })()}</p>` : ''}
     <p class="muted">${r.course ? 'Filled in from ' + esc(r.course.name) + '. Change anything that is wrong.' : 'These show on the scoreboard. Pick a course when you set up a round and they fill themselves in.'}</p>`, !r.course)}
-  <div class="col"><h2>Scores for hole ${hn}</h2>${scoreEntry(r, h)}</div>
-  <button class="btn primary big" data-act="hole-done">Finish Hole ${hn}</button>
+  ${camFold}
   <button class="btn ghost" data-act="finish">End the Round Here</button>
   ${addFiles}`);
 }
@@ -933,7 +937,7 @@ function finalScreen() {
   return `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">Round Complete</span><span style="width:48px"></span></div>
   ${frame(k)}
   ${aw.length ? `<div class="row wrap">${aw.map((a) => `<div class="award"><span class="muted">${a.t}</span><b>${esc(a.n)}</b><span class="muted">${a.d}</span></div>`).join('')}</div>` : ''}
-  ${played(r) ? `<div class="card scroll"><table><tr><th>${teamEntry(r) ? 'Team' : 'Player'}</th><th>Strokes</th><th>To par</th><th>Birdies</th><th>Pars</th><th>Bogeys+</th></tr>
+  ${played(r) ? `<div class="card scroll"><table class="stats"><tr><th>${teamEntry(r) ? 'Team' : 'Player'}</th><th>Strokes</th><th>To Par</th><th>Birdies</th><th>Pars</th><th>Bogeys</th></tr>
     ${st.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.st}</td><td>${fmtPar(x.toPar)}</td><td>${x.b}</td><td>${x.p}</td><td>${x.bo}</td></tr>`).join('')}</table></div>` : '<p class="note">No holes were scored.</p>'}
   <button class="btn" data-act="outro">${svg(CAMERA)} ${r.clips.some((c) => c.end) ? 'Change the Closing Video' : 'Film a Closing'}</button>
   <p class="muted">Optional. The final scorecard plays over it. You can film a video or record your voice only. Without one, the scorecard plays on a plain color.</p>
@@ -982,7 +986,7 @@ function studio() {
       <label class="col" style="gap:4px">Note to yourself<input type="text" data-cdnote maxlength="80" value="${esc(clip.note || '')}" placeholder="Not shown on the video" aria-label="Note for this clip"></label></div>` : ''}
     ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${holeNo(r, it.h)}</h2>${scoreEntry(r, it.h)}</div>` : ''}
     ${musicOf(k).on && it ? `<div class="col"><h2>Music on This Part</h2><div class="seg">${LEVELS.map(([v, n]) => `<button data-mlev="${v}" aria-pressed="${((r.mlev || {})[partKey(it)] ?? 1) === v}">${n}</button>`).join('')}</div></div>` : ''}
-    <details class="card pad" ${musicOf(k).on || ui.musOpen ? 'open' : ''}><summary><b>Music</b></summary><div class="col" style="margin-top:10px">${musicPanel(r, k).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div></details>
+    ${drop('mus', `Music<br><span class="muted">${musicOf(k).on ? 'On' : 'Off'}</span>`, musicPanel(r, k).replace(/<p class="muted">[^<]*<\/p>/g, ''), musicOf(k).on || ui.musOpen)}
     <div class="card pad col"><h2>Captions</h2>
       <div class="card"><button class="toggle" data-act="cap-on" aria-pressed="${!!k.captions}"><span>Show captions on the video</span><span class="track"><i></i></span></button></div>
       ${k.captions ? (ui.cap ? `<p class="note" id="capmsg">${esc(ui.cap.label)}</p>` : `${(() => { const done = r.clips.filter((c) => c.cap).length, all = r.clips.length; return `<button class="btn ${done < all ? 'primary' : ''}" data-act="cap-write" ${all ? '' : 'disabled'}>${done && done >= all ? 'Write Them Again' : done ? 'Write Captions for the Other ' + (all - done) : 'Write Captions'}</button>
@@ -1336,7 +1340,7 @@ function timeLeft(p) {
 let exportLock = null; // the phone drops the keep-awake when the page is hidden, so it is asked for again on return
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && exportLock) exportLock(); else if (ui.exp && ui.exp.running) ui.exp.hid = true; });
 /** The words on the thumbnail: what you typed, or who won, or the course, or the format. */
-const thumbTitle = (r) => (r.thumb != null ? r.thumb : r.done ? finalModel(r).title : (lookOf(r).label || '').trim() || formatName(r));
+const thumbTitle = (r) => (r.thumb != null ? r.thumb : r.done ? finalModel(r).title.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : (lookOf(r).label || '').trim() || formatName(r));
 async function makeThumb() {
   const r = round(), k = lookOf(r), tall = k.shape === 'tall', W = tall ? 1080 : 1280, H = tall ? 1920 : 720;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'); await loadFonts([k.font]);
