@@ -526,6 +526,60 @@ function wrap(ctx, text, max, maxLines) {
 }
 
 /** The opening and final cards: a label chip, a headline, one line under it, and the sides along the bottom. */
+/** The card that opens a hole. `time` of `len` seconds in: the number rises in, and the facts and standings follow it. */
+export function drawHoleCard(ctx, W, H, m, look, time = 1, len = 0) {
+  const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
+  const a = len ? ease(time / 0.4) : 1, b = len ? ease((time - 0.18) / 0.45) : 1, c = len ? ease((time - 0.4) / 0.45) : 1, out = len ? Math.min(1, Math.max(0, (len - time) / 0.3)) : 1;
+  ctx.save(); ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.6); g.addColorStop(0, t.sh); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const cx = W / 2, cy = H * (tall ? 0.42 : 0.44);
+  // the number, very large and faint, behind everything
+  ctx.globalAlpha = 0.07 * a * out; ctx.fillStyle = t.fg; pen(ctx, look, 700, (tall ? 46 : 40) * u); ctx.fillText(String(m.no), cx, cy + u);
+  ctx.globalAlpha = a * out; pen(ctx, look, 700, 2 * u); ctx.fillStyle = t.ac; ctx.fillText('HOLE ' + m.n + ' OF ' + m.of, cx, cy - 9.5 * u - (1 - a) * 2 * u);
+  ctx.fillStyle = t.fg; pen(ctx, look, 700, 13 * u); ctx.fillText('HOLE ' + m.no, cx, cy - (1 - a) * 3 * u);
+  ctx.globalAlpha = b * out; ctx.fillStyle = t.ac; ctx.fillRect(cx - 5 * u * b, cy + 8.2 * u, 10 * u * b, 0.45 * u);
+  ctx.fillStyle = t.fg; ctx.fillText(fitText(ctx, look, 600, 3.1 * u, m.facts.join(tall ? '  \u00b7  ' : '   \u00b7   '), W - 6 * u), cx, cy + 12.4 * u);
+  if (m.status) {
+    pen(ctx, look, 700, 2.1 * u); const txt = clipText(ctx, m.status, W - 14 * u), w = ctx.measureText(txt).width + 4 * u, hh = 4.2 * u, y = cy + 17.2 * u + (1 - c) * 1.5 * u;
+    ctx.globalAlpha = c * out; ctx.fillStyle = t.ac; box(ctx, cx - w / 2, y, w, hh, hh / 2); ctx.fill(); ctx.fillStyle = t.acf; ctx.fillText(txt, cx, y + hh / 2 + 0.1 * u);
+  }
+  ctx.restore();
+}
+/** How the game stands, on a bar that slides in from the side away from the scoreboard, holds, and slides out. */
+export function drawStatus(ctx, W, H, m, look, time = 1, len = 0) {
+  const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
+  const k = len ? ease(time / 0.4) * ease((len - time) / 0.4) : 1, top = (look.corner || 'tr')[0] !== 't', hh = 5 * u, x = 3 * u;
+  const y = top ? 3 * u : H * (tall ? 0.76 : 0.8);
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  pen(ctx, look, 700, 1.9 * u); const lw = ctx.measureText(m.label).width + 2.8 * u;
+  pen(ctx, look, 700, 2.3 * u); const txt = clipText(ctx, m.text, W - 6 * u - lw - 4 * u), tw = ctx.measureText(txt).width + 3.6 * u;
+  ctx.globalAlpha = k; ctx.translate(-(1 - k) * (lw + tw + x), 0);
+  ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2.4 * u; ctx.shadowOffsetY = 0.6 * u;
+  ctx.fillStyle = t.bg; box(ctx, x, y, lw + tw, hh, 1.1 * u); ctx.fill(); ctx.shadowColor = 'transparent';
+  ctx.fillStyle = t.ac; box(ctx, x, y, lw, hh, [1.1 * u, 0, 0, 1.1 * u]); ctx.fill();
+  ctx.fillStyle = t.acf; pen(ctx, look, 700, 1.9 * u); ctx.fillText(m.label, x + 1.4 * u, y + hh / 2 + 0.1 * u);
+  ctx.fillStyle = t.fg; pen(ctx, look, 700, 2.3 * u); ctx.fillText(txt, x + lw + 1.8 * u, y + hh / 2 + 0.1 * u);
+  ctx.restore();
+}
+/** BIRDIE, EAGLE and the like, called out over the picture: it pops in low in the frame, holds, and fades. `time` of `len` seconds in. */
+export function drawPop(ctx, W, H, m, look, time = 0.8, len = 0) {
+  const t = theme(look), u = unit(W, H), tall = H > W;
+  const k = len ? Math.min(1, time / 0.22) : 1, pop = len ? 1 + 0.18 * Math.sin(Math.min(1, time / 0.34) * Math.PI) : 1, out = len ? Math.min(1, Math.max(0, (len - time) / 0.35)) : 1;
+  const cx = W / 2, cy = H * (tall ? 0.7 : 0.74);
+  ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, k * out)); ctx.translate(cx, cy); ctx.scale(pop * (0.6 + 0.4 * k), pop * (0.6 + 0.4 * k)); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  pen(ctx, look, 700, 7.5 * u); const fit = Math.min(1, (W - 14 * u) / ctx.measureText(m.word).width), fs = 7.5 * u * fit; pen(ctx, look, 700, fs);
+  const w = Math.max(ctx.measureText(m.word).width + 7 * u, 26 * u), h = 10.5 * u * (0.5 + 0.5 * fit), nh = 3.6 * u;
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 3 * u; ctx.shadowOffsetY = u;
+  ctx.fillStyle = t.ac; box(ctx, -w / 2, -h / 2, w, h, 1.4 * u); ctx.fill(); ctx.shadowColor = 'transparent';
+  ctx.fillStyle = m.color; box(ctx, -w / 2, -h / 2, 1.1 * u, h, [1.4 * u, 0, 0, 1.4 * u]); ctx.fill(); box(ctx, w / 2 - 1.1 * u, -h / 2, 1.1 * u, h, [0, 1.4 * u, 1.4 * u, 0]); ctx.fill();
+  ctx.fillStyle = t.acf; ctx.fillText(m.word, 0, 0.3 * u);
+  // who made it, on a dark tab under the word
+  pen(ctx, look, 700, 1.9 * u); const name = clipText(ctx, m.name.toUpperCase(), w - 6 * u), nw = ctx.measureText(name).width + 3.6 * u;
+  ctx.fillStyle = 'rgba(8,12,10,.86)'; box(ctx, -nw / 2, h / 2 - 0.4 * u, nw, nh, [0, 0, 1.1 * u, 1.1 * u]); ctx.fill();
+  ctx.fillStyle = '#FFFFFF'; ctx.fillText(name, 0, h / 2 - 0.4 * u + nh / 2 + 0.1 * u);
+  ctx.restore();
+}
+
 /**
  * A player's introduction card, at the left or right of the picture. `time` is how long it has been up, out of `len`:
  * it slides in from its edge, holds, and slides back out. Drawn over whatever is in the frame.

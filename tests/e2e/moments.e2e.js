@@ -1,0 +1,50 @@
+// Hole cards, score pop-ups and the standings bar, end to end: switch them on, film a shot, build a video.
+// Run with: npm run test:moments
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), out = path.join(root, 'tests/e2e/out'); mkdirSync(out, { recursive: true });
+const PORT = 8793;
+const server = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: root, stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let browser;
+try {
+  await wait(800);
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  const shot = (n) => page.screenshot({ path: path.join(out, `moments-${n}.png`) });
+  const state = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); return s.draft || s.rounds.find((x) => x.id === s.current) || s.rounds[0]; });
+
+  await page.goto(`http://localhost:${PORT}/`); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]');
+  await page.click('[data-go=look]'); await page.waitForSelector('[data-look-toggle=holeCards]');
+  let r = await state(); assert.ok(!r.look.holeCards && !r.look.status, 'cards and the bar start off'); assert.equal(await page.getAttribute('[data-look-toggle=pops]', 'aria-pressed') ?? await page.getAttribute('[data-look-toggle=pops]', 'aria-checked'), 'true', 'pop-ups start on');
+  // the standings bar previews over the Play picture
+  await page.click('[data-look-toggle=status]'); await wait(300); assert.equal((await state()).look.status, true); assert.equal(await page.getAttribute('[data-preview=play]', 'aria-pressed'), 'true'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('1-status');
+  await page.click('[data-look-toggle=pops]'); await wait(200); assert.equal((await state()).look.pops, false); await page.click('[data-look-toggle=pops]'); await wait(300); assert.equal((await state()).look.pops, true); await page.evaluate(() => window.scrollTo(0, 0)); await shot('2-pop');
+  // hole cards get a preview tab of their own, and take the place of the bar
+  assert.equal(await page.locator('[data-preview=hole]').count(), 0);
+  await page.click('[data-look-toggle=holeCards]'); await wait(300);
+  assert.equal(await page.getAttribute('[data-preview=hole]', 'aria-pressed'), 'true'); assert.equal(await page.locator('[data-look-toggle=status]').count(), 0, 'the card carries the standings'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3-hole-card');
+  // film one shot: the Studio has the card ahead of it, and the video is longer by it
+  await page.click('[data-act=start]'); await page.waitForSelector('[data-act=tee]'); await page.click('[data-act=tee]'); await page.waitForSelector('[data-act=camera]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
+  await page.click('#rec'); await wait(1500); if (await page.$('#count')) { await page.click('#rec'); await page.click('[data-delay="0"]'); await page.click('#rec'); await wait(1500); } await page.click('#rec');
+  await page.waitForFunction(() => /1 clip on this hole/.test(document.body.textContent), null, { timeout: 20000 });
+  await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel]');
+  const labels = await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim()));
+  assert.equal(labels[1], 'Card', 'the opening card, then the hole card: ' + labels.join(', '));
+  await page.click('[data-sel="1"]'); await wait(400); await shot('4-studio-card');
+  await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
+  assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
+  const secs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
+  assert.ok(secs > 4 + 2.6 + 0.5 && secs < 4 + 2.6 + 12, 'opening card, hole card and the shot: ' + secs);
+  assert.deepEqual(errors, []);
+  console.log('moments: all checks passed, video ' + secs.toFixed(1) + ' seconds');
+} finally { if (browser) await browser.close(); server.kill(); }
