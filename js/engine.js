@@ -64,7 +64,7 @@ export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 
 export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
   icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
-  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, tracer: false, traceApex: false, traceStay: false, captions: false, shotInfo: true,
+  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, holeCards: false, pops: true, status: false, tracer: false, traceApex: false, traceStay: false, captions: false, shotInfo: true,
 };
 
 /**
@@ -95,6 +95,9 @@ export function shotInfo(r, h, shot, d) {
 }
 
 export const INTRO_SECONDS = 4;
+export const HOLE_SECONDS = 2.6; // the card that opens each hole
+export const POP_SECONDS = 2.2; // a BIRDIE or EAGLE pop-up over the end of the shot that made it
+export const STATUS_SECONDS = 3.5; // the standings bar over the first shot of a hole
 export const MEET_SECONDS = 4; // each player's introduction card
 export const RECAP_SECONDS = 4.5;
 export const RECAP_GROW_SECONDS = 1;
@@ -454,6 +457,21 @@ export function meetModel(r, pid) {
   };
 }
 
+/** The card that opens a hole: its number, par, length and handicap, and how the game stands going into it. */
+export function holeCardModel(r, h) {
+  const yd = r.yards && r.yards[h], si = r.si && r.si[h], facts = ['PAR ' + parOf(r, h)];
+  if (yd) facts.push(yd + ' YARDS');
+  if (si) facts.push('HANDICAP ' + si);
+  let status = '';
+  if (h > 0 && Object.keys(r.scores).some((k) => +k < h)) status = standing(r, calc(r, h).S);
+  return { no: holeNo(r, h), n: h + 1, of: r.holes, facts, status: status.toUpperCase() };
+}
+/** The name golf gives a score that beats par, or '' for anything else. */
+export function popWord(strokes, par) {
+  const d = strokes - par;
+  return strokes === 1 && par > 2 ? 'HOLE IN ONE' : d <= -3 ? 'ALBATROSS' : d === -2 ? 'EAGLE' : d === -1 ? 'BIRDIE' : '';
+}
+
 export function finalModel(r) {
   const { S } = calc(r, r.holes);
   const n = played(r);
@@ -524,14 +542,27 @@ export function timeline(r, look) {
   }
   const last = r.done ? r.holes : r.hole + 1;
   for (let h = 0; h < last; h++) {
-    const count = {};
+    const count = {}, first = out.length;
+    // a card to open the hole, when the look asks for one and something was filmed on it
+    if (look.holeCards && r.clips.some((c) => c.h === h && !c.after && !c.end)) out.push({ k: 'hole', group: 'Hole ' + holeNo(r, h), h, label: 'Card', len: HOLE_SECONDS });
     r.clips.forEach((c, i) => {
       if (c.h !== h || c.after) return;
       if (c.x) return extra(c, i, 'Hole ' + holeNo(r, h));
       const key = shotKey(r, c.who), shot = (count[key] = (sharedStrokes(r) && c.s) || (count[key] || 0) + 1);
       out.push({ k: 'clip', group: 'Hole ' + holeNo(r, h), h, i, id: c.id, shot, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a), star: !!c.star, club: c.club || '', yd: c.yd || 0, ft: !!c.ft });
     });
+    // How the game stands, over the first shot of the hole. The hole card already says it, so one or the other.
+    if (look.status && !look.holeCards && h > 0) {
+      const m = holeCardModel(r, h), it = out.slice(first).find((x) => x.k === 'clip' && x.len >= 1.5);
+      if (it && m.status) it.status = { text: m.status, label: 'THRU ' + h };
+    }
     const finished = r.scores[h] && (h < r.hole || r.stage === 'recap' || r.done);
+    // A score that beats par is called out over the end of the last shot that side hit on the hole.
+    if (finished && look.pops !== false) units(r).forEach((u) => {
+      const n = r.scores[h][u.id], word = n != null ? popWord(n, parOf(r, h)) : '';
+      if (!word) return;
+      for (let i = out.length - 1; i >= first; i--) { const it = out[i]; if (it.k === 'clip' && !it.x && it.h === h && shotKey(r, it.who) === u.id && it.len >= 1) { it.pop = { word, name: u.name, color: u.color }; break; } }
+    });
     if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + holeNo(r, h), h, label: 'Recap', len: RECAP_SECONDS });
     // extras filmed after the hole was finished play after its scorecard
     r.clips.forEach((c, i) => { if (c.h === h && c.after) extra(c, i, 'Hole ' + holeNo(r, h)); });

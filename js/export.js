@@ -5,8 +5,8 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
+import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS } from './engine.js';
+import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { captionAt } from './captions.js';
 
@@ -168,6 +168,10 @@ export async function exportRound(r, look, opts) {
       say(t / total, 'Player introductions');
       const mm = meetModel(r, it.pid); drawMeetBack(bctx, W, H, look, formatName(r).toUpperCase());
       await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawMeet(ctx, W, H, mm, look, opts.photos, time, it.len); });
+    } else if (it.k === 'hole') {
+      say(t / total, 'Hole ' + holeNo(r, it.h) + ' card');
+      const hm = holeCardModel(r, it.h);
+      await drawn(it.len, 30, (time) => drawHoleCard(ctx, W, H, hm, look, time, it.len));
     } else if (it.k === 'winner') {
       say(t / total, 'Winner card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, finalModel(r), look, opts.photos));
@@ -226,6 +230,8 @@ export async function exportRound(r, look, opts) {
         // the full scorecard first, then the winner card fades in for the last few seconds
         if (fm2 && ts < winAt + 0.5) drawFull(ctx, W, H, fm2, look, opts.photos, ts / RECAP_GROW_SECONDS, null);
         if (wm && ts >= winAt) drawCard(ctx, W, H, wm, look, opts.photos, Math.min(1, (ts - winAt) / 0.5));
+        if (it.status && ts >= 0.3 && ts < 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3)) drawStatus(ctx, W, H, it.status, look, ts - 0.3, Math.min(STATUS_SECONDS, it.len - 0.3));
+        if (it.pop && ts >= it.len - POP_SECONDS) drawPop(ctx, W, H, it.pop, look, ts - (it.len - POP_SECONDS), POP_SECONDS); // BIRDIE and the like, over the end of the shot that made it
         if (meets) { const e = meets.find((x) => ts >= x.at && ts < x.at + MEET_SECONDS); if (e) drawMeet(ctx, W, H, e.m, look, opts.photos, ts - e.at, MEET_SECONDS); } // players introduced over the filmed intro
       };
       const vjob = (async () => {
