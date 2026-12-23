@@ -12,7 +12,6 @@
 // ball. So the timing here comes from a simple picture of a ball flying away from a camera, fitted
 // to the line that was drawn.
 
-import { trimCam } from './steady.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const hyp = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
@@ -222,7 +221,6 @@ export function tidy(d) {
   if (d.yd > 0) { tr.yd = Math.min(999, Math.round(d.yd)); if (d.ft) tr.ft = true; }
   if (Math.abs(d.k) > 0.0015) tr.k = clamp(r4(d.k), -0.5, 0.5);
   if (d.ap > 0) tr.ap = Math.min(999, Math.round(d.ap));
-  const cam = trimCam(d.cam, tr.t0, tr.dur); if (cam) tr.cam = cam; // how the camera moved, so the line stays on the course
   return tr;
 }
 

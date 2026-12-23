@@ -8,7 +8,6 @@
 // while a dot is being dragged.
 
 import { shapeOf, withSync, topFor, airTime, tidy, pointAt } from './tracer.js';
-import { watchCamera, mover, covers } from './steady.js';
 import { tidyTitles } from './titles.js';
 import { drawTrace, traceMap, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS } from './graphics.js';
 
@@ -35,7 +34,7 @@ export function tracerEditor(root, o) {
   const lo = c.a || 0, hi = Math.max(lo + 0.1, (c.b || c.dur || 1) - 0.02);
   const fps = c.fps > 5 && c.fps < 130 ? c.fps : 30, frame = 1 / fps, guess = airTime(c.club), putt = c.club === 'putter';
   if (!s.step) { // first time in
-    if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft, k: c.tr.k || 0, ap: c.tr.ap || 0, cam: c.tr.cam || null }; s.camRaw = s.d.cam; s.cam = 'done'; s.step = 'flight'; s.time = clamp(c.tr.t0, lo, hi); }
+    if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft, k: c.tr.k || 0, ap: c.tr.ap || 0, cam: null }; s.camRaw = s.d.cam; s.cam = 'done'; s.step = 'flight'; s.time = clamp(c.tr.t0, lo, hi); }
     else { s.d = { t0: 0, dur: 0, sync: [], yd: 0, ft: putt }; s.step = 'hit'; s.time = lo; }
     s.fold = {}; s.dirty = false; s.touched = false; s.slow = false;
   }
@@ -53,7 +52,7 @@ export function tracerEditor(root, o) {
   const map = traceMap(c.w, c.vh, W, H, o.contain);
   // A dot is kept as a spot on the course, as it sat in the picture at the hit. When the camera moved, that spot is somewhere
   // else in the picture being looked at now, so every dot is moved with the scenery on its way to the screen and back.
-  const moved = () => (s.d.cam && s.d.a ? mover(s.d.cam, s.d.t0, cur(), map.asp) : null);
+  const moved = () => null; // marks and the line are fixed in the picture: nothing moves them while the clip plays
   const to = (q) => { const mv = moved(), r = mv ? mv.to(q) : q; return map.to(r[0], r[1]); };
   const from = (p, wide) => { const mv = moved(), f = map.from(p[0], p[1]), q = mv ? mv.from(f) : f, r = wide || mv ? 0.9 : 0.03; return [clamp(q[0], -r, 1 + r), clamp(q[1], -r, 1 + r)]; };
   const pathOn = (sh, t0 = 0, t1 = 1) => { ctx.beginPath(); for (let i = 0; i <= 48; i++) { const q = to(pointAt(sh, t0 + ((t1 - t0) * i) / 48)); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); } };
@@ -124,7 +123,6 @@ export function tracerEditor(root, o) {
     if (s.step === 'flight') return `${steps(4)}<h2>Adjust the flight</h2>
       <p>Watch the line against the ball. Drag any dot to fix the shape.${putt ? '' : ' If the ball bent on the way down, drag the small dot below Top sideways.'}</p>
       <button class="btn trx-go" data-tx="watch">${icon(PLAY)} Watch It</button>
-      ${d.cam ? '<p class="trx-lock"><i></i><span>Line locked to the course. The phone moved while filming, and the line stays on its spot.</span></p>' : ''}
       <button class="btn" data-tx="next">Next: Match the Speed</button>
       <button class="btn ghost" data-tx="toapex">Back to the Apex</button>
       <button class="btn ghost" data-tx="again">Start Over</button>`;
@@ -344,27 +342,9 @@ export function tracerEditor(root, o) {
     const air = s.landAt - d.t0; d.dur = Math.round((air > 0.25 ? air : Math.max(0.3, Math.min(guess, hi - d.t0))) * 100) / 100;
     d.m = topFor(d.a, d.b, putt, (c.w || W) / (c.vh || H)); d.k = 0; s.step = 'apex';
   }
-  /* ---------- did the phone move? ---------- */
-  let camJob = null;
-  function camStart() {
-    const d = s.d;
-    if (!globalThis.RR_FOLLOW) { s.cam = 'done'; s.camRaw = null; delete d.cam; return; } // marks stay where they are put in the picture
-    if (s.cam === 'done' && (s.camRaw ? covers(s.camRaw, d.t0) : s.camFrom <= d.t0 && d.t0 <= s.camTo)) { d.cam = s.camRaw; return; } // already watched
-    if (camJob) camJob.stop();
-    s.cam = 'run'; s.camPct = 0; s.camRaw = null; delete d.cam;
-    const a = Math.max(lo, d.t0 - 0.5), b = Math.min(hi, d.t0 + 14), job = (camJob = watchCamera(o.url, a, b, { host: root, onProgress: (k) => { s.camPct = k; const bar = $('#trxprog'); if (bar) bar.style.width = Math.round(k * 100) + '%'; } }));
-    job.then((res) => {
-      if (dead || camJob !== job) return;
-      const cam = s.camSkip ? null : res.cam, t = s.d;
-      camJob = null; s.cam = 'done'; s.camRaw = cam; s.camFrom = a; s.camTo = b; s.camSkip = false;
-      // a landing tapped before the movement was known was taken as a place in its own picture: put it where that spot was at the hit
-      const at = s.step === 'wait' ? s.landAt : s.step === 'land' && s.drag && s.drag.k === 'b' ? cur() : null, mv = cam && at != null && t.b ? mover(cam, t.t0, at, map.asp) : null;
-      if (mv) { const q = mv.from(t.b); t.b = [clamp(q[0], -0.9, 1.9), clamp(q[1], -0.9, 1.9)]; }
-      t.cam = cam;
-      const was = s.step; if (was === 'wait') landed();
-      refresh(); paint();
-    });
-  }
+  // Nothing watches the camera. A mark is a place in the picture, and it stays there. An older tracer that carried camera
+  // movement has it dropped the moment it is opened here.
+  function camStart() { s.cam = 'done'; delete s.d.cam; }
   cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
 
   /* ---------- buttons ---------- */
@@ -378,7 +358,6 @@ export function tracerEditor(root, o) {
     hear: () => { s.touched = true; s.jumped = true; seek(s.heard); refresh(); },
     tohit: () => { s.step = 'hit'; s.snapped = false; delete s.d.b; delete s.d.m; delete s.d.cam; s.jumped = false; seek(s.d.t0); refresh(); },
     again: () => { s.d = { t0: 0, dur: 0, sync: [], yd: s.d.yd, ft: s.d.ft, ap: s.d.ap }; s.step = 'hit'; s.snapped = false; s.dirty = true; s.jumped = false; refresh(); paint(); },
-    skipcam: () => { s.camSkip = true; if (camJob) camJob.stop(); },
     // each mark is put down with a tap and kept with its own button, so nothing moves on by itself
     setA: () => {
       const d = s.d; if (!d.a) return;
@@ -387,7 +366,7 @@ export function tracerEditor(root, o) {
       delete d.b; delete d.m; d.sync = []; s.step = 'land'; s.jumped = false; s.dirty = true; camStart(); go();
     },
     clearA: () => { delete s.d.a; s.snapped = false; refresh(); paint(); },
-    setB: () => { const d = s.d; if (!d.b) return; if (!v.paused) v.pause(); s.landAt = cur(); s.dirty = true; if (s.cam === 'run') s.step = 'wait'; else landed(); go(); },
+    setB: () => { const d = s.d; if (!d.b) return; if (!v.paused) v.pause(); s.landAt = cur(); s.dirty = true; landed(); go(); },
     setM: () => { s.step = 'flight'; s.dirty = true; go(); },
     toland: () => { delete s.d.m; s.step = 'land'; go(); },
     toapex: () => { s.step = 'apex'; go(); },
@@ -445,7 +424,6 @@ export function tracerEditor(root, o) {
   // the hit, found by its sound: a new tracer starts there unless the user has already moved off
   if (s.heard === undefined && o.heard) o.heard.then((sec) => { if (dead) return; s.heard = sec >= lo && sec <= hi ? sec : -1; refresh(); }).catch(() => { s.heard = -1; });
 
-  if (s.cam === 'run') { if (s.step === 'wait') s.step = 'land'; if (s.step === 'land') delete s.d.b; s.cam = ''; camStart(); } // the editor was closed part way through the check: start it again
   measure(); refresh(); showTime(); paint();
-  return () => { dead = true; if (camJob) camJob.stop(); release(); s.time = cur(); s.drag = null; document.removeEventListener('keydown', keys); window.removeEventListener('resize', measure); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ } };
+  return () => { dead = true; release(); s.time = cur(); s.drag = null; document.removeEventListener('keydown', keys); window.removeEventListener('resize', measure); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ } };
 }
