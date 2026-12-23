@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [56, 'December 22, 2026', ['Shot Tracer: the line is always locked. The on and off switch is gone, and the line stays on its spot without you choosing anything.', 'Shot Tracer: a person walking in front of the camera no longer pulls the line off its spot. The app now reads more of the picture and goes by the course, not by whoever is crossing it.', 'Shot Tracer: a little more smoothing, so the line sits even steadier on a handheld clip.']],
   [55, 'December 22, 2026', ['Shot Tracer: the line now holds steady. The camera lock follows where the phone is going, such as a pan or a slow drift, and ignores hand shake, so the line no longer trembles. A phone that only trembled leaves the line fixed in place.', 'Studio: after the ball lands and the line fades, it stays gone at the end of the clip instead of showing again.', 'Reel: the camera view closes once your shot is filmed, so Create Your Tracer is right there. There is also a close button on the camera view, and Film It Again opens it back up.']],
   [54, 'December 22, 2026', ['Shot Tracer: a cleaner, darker editing screen so the picture stands out, with shorter instructions, a yellow Watch It button and round color swatches.', 'Shot Tracer: the line is now crisp with a soft shadow instead of a glow, and the dots, name tags, apex marker and distance tag are smaller and neater. Neon still glows if you want that look.']],
   [53, 'December 22, 2026', ['The yellow play button for a Reel is a touch smaller.']],
@@ -111,7 +112,8 @@ export const HELP = [
     tips: [
       'Film from behind the player, looking down the line of the shot. A still phone gives the cleanest line, and leaning it on the bag or the cart works well.',
       'Leave sky above the player so the ball has room to climb.',
-      'If the phone moves, pans or zooms while the ball is in the air, the app locks the line to the course so it does not slide with the camera. It needs trees, ground or a horizon in the picture to hold on to, so it cannot lock on a frame that is all sky.',
+      'If the phone moves, pans or zooms while the ball is in the air, the app locks the line to the course so it does not slide with the camera. It needs trees, ground or a horizon in the picture to hold on to, so it cannot lock on a frame that is all sky. The line is always locked: there is nothing to switch on.',
+      'If someone walks in front of the camera, the line stays on its spot on the course. It is drawn on top of the picture, so it shows over the person while they pass.',
       'Line Color And Style has two more choices: mark the top of the flight with an APEX label, and fade the line out after the ball lands or keep it.',
       'White or yellow stands out against trees, and black or red against a bright sky. Comet leaves a tail that fades, and Neon glows.',
       'After the first tracer, Trace The Next Shot in the Studio takes you straight to the next shot without one.',

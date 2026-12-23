@@ -16,12 +16,13 @@ const land = (x, y, sky) => {
 };
 const W = 256, H = 144, ASP = W / H;
 /** A picture of the landscape through a camera whose view has moved by `m` since the start. A grey box stands in for the golfer, and moves by itself. */
-function shot(m, golfer, sky) {
+function shot(m, golfer, sky, walker) {
   const g = new Uint8Array(W * H), q = m[0] * m[0] + m[1] * m[1];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const X = (x - W / 2) / H - m[2], Y = (y - H / 2) / H - m[3], u = (m[0] * X + m[1] * Y) / q, v = (m[0] * Y - m[1] * X) / q; // where this dot was at the start
     let val = land(u, v, sky);
     if (golfer != null && Math.abs(x - 128 - golfer) < 22 && y > 70 && y < 135) val = 60 + ((x + y) % 7) * 6;
+    if (walker != null && Math.abs(x - walker) < 45 && y > 8) val = 90 + (((x - Math.round(walker)) * 3 + y * 5) % 23) * 5; // a person close to the camera, with their own pattern, walking through
     g[y * W + x] = Math.max(0, Math.min(255, val + (rnd() - 0.5) * 6));
   }
   return g;
@@ -30,7 +31,7 @@ const turn = (s, deg, dx, dy) => { const a = (deg * Math.PI) / 180; return [s * 
 const apply = (m, p) => { const x = (p[0] - 0.5) * ASP, y = p[1] - 0.5; return [(m[0] * x - m[1] * y + m[2]) / ASP + 0.5, m[0] * y + m[1] * x + m[3] + 0.5]; };
 function run(truth, secs, opt = {}) {
   const F = follower(W, H), n = Math.round(secs * 30);
-  for (let i = 0; i <= n; i++) { const t = i / 30; F.push(shot(truth(t), opt.golfer ? opt.golfer(t) : null, opt.sky), 1 + t); }
+  for (let i = 0; i <= n; i++) { const t = i / 30; F.push(shot(truth(t), opt.golfer ? opt.golfer(t) : null, opt.sky, opt.walker ? opt.walker(t) : null), 1 + t); }
   const cam = F.path(); let worst = 0;
   if (cam) for (let i = 0; i <= n; i += 3) {
     const t = i / 30, mv = mover(cam, 1, 1 + t, ASP);
@@ -77,4 +78,19 @@ test('a path can be cut down to one tracer and still places the line the same', 
   assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3);
   const back = mover(cam, 2, 3, ASP).from(a); assert.ok(Math.hypot(back[0] - 0.4, back[1] - 0.6) < 1e-6, 'from undoes to');
   assert.equal(mover(null, 1, 2, ASP), null); assert.equal(mover(cam, 2, 2, ASP), null, 'no movement at the hit itself');
+});
+
+// Someone walking between the camera and the shot covers a third of the picture and moves all of it their own way.
+const across = (t) => -60 + t * 125; // in from the left, out at the right, in three seconds
+test('a person walking in front of a tripod camera does not move the line', () => {
+  const r = run(() => [1, 0, 0, 0], 3, { walker: across });
+  assert.equal(r.cam, null);
+});
+test('a person walking in front of a panning camera does not pull the line off the course', () => {
+  const r = run((t) => turn(1, 0, 0.06 * t, -0.01 * t), 3, { walker: across });
+  assert.ok(r.cam); assert.ok(r.worst < 0.02, 'worst error ' + r.worst);
+});
+test('a person standing still in the way and then walking off does not move the line', () => {
+  const r = run(() => [1, 0, 0, 0], 3, { walker: (t) => (t < 1 ? 128 : 128 + (t - 1) * 110) });
+  assert.equal(r.cam, null);
 });

@@ -82,9 +82,9 @@ try {
   assert.ok(drawn.early.n > 50 && drawn.land.n > drawn.early.n, 'the line grows'); assert.equal(drawn.gone.n, 0, 'and has faded away two seconds after the ball lands'); assert.ok(drawn.stay.n > 200, 'unless the look says to keep it');
   assert.ok(drawn.land.n > drawn.noApex.n + 100, 'the apex label adds to the picture');
   near(drawn.land.minx, (A[0] - (PAN * (tr.dur + 0.5)) / 640) * 640, 22, 'after landing the start of the line has slid left with the tee');
-  // reopening keeps the lock, and it can be switched off and on
+  // reopening keeps the lock, and there is nothing to switch off
   await page.click('[data-act=trace-edit]'); await page.waitForSelector('#trxcv'); await wait(600);
-  assert.match(await panel(), /locked to the course/); await page.click('[data-tx=lock]:not([disabled])'); assert.match(await panel(), /not following the camera/); await page.click('[data-tx=lock]:not([disabled])'); assert.match(await panel(), /locked to the course/);
+  assert.match(await panel(), /locked to the course/); assert.equal(await page.locator('[data-tx=lock]').count(), 0, 'there is no switch: the line is always locked');
   // the Curve dot bends the way down, and only that
   const curveAt = await page.evaluate(async (tr) => { const T = await import('/js/tracer.js'), sh = T.shapeOf(tr, false); return T.pointAt(sh, sh.tn); }, tr);
   await scrubTo(tr.t0); const b = await page.locator('#trxcv').boundingBox(), P = (q) => [b.x + b.width * q[0], b.y + b.height * q[1]];
