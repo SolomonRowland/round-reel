@@ -15,11 +15,12 @@ import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from 
 import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
 import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
-import { CHANGES, HELP } from './settings.js';
+import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 78; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 79; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -220,7 +221,7 @@ function home() {
   <div class="col"><h2>Your rounds and reels</h2>
   ${rounds.length ? rounds.map((r) => roundCard(r)).join('')
     : '<p class="note">No rounds yet.</p>'}</div>
-  <p class="muted" style="text-align:center">Version ${VERSION}</p>${tabs('home')}`;
+  <p class="muted" style="text-align:center">Version ${VNAME}</p>${tabs('home')}`;
 }
 
 /** One round as a card: the course, the game and who played, when, and where it stands. */
@@ -330,7 +331,7 @@ const guideRow = (t, title) => srow('settings/help/' + t.id, HELP_ICONS[t.id] ||
 const srow = (to, icon, title, line, pill) => `<button class="srow" data-go="${to}"><span class="ic">${svg(icon)}</span><span class="t"><b>${title}</b><span>${line}</span></span>${pill ? `<span class="pill live">${pill}</span>` : ''}<span class="go">${svg(CHEV)}</span></button>`;
 const fold = (q, body, open) => `<details class="fold" ${open ? 'open' : ''}><summary>${esc(q)}</summary>${body}</details>`;
 const paras = (ps) => ps.map((t) => `<p>${esc(t)}</p>`).join('');
-const versionLine = () => (ui.updating ? esc(ui.updating) : ui.latest === -1 ? 'Could not check for a newer version. You may have no signal.' : ui.latest > VERSION ? 'Version ' + ui.latest + ' is ready.' : ui.latest ? 'You have the newest version.' : 'Checking for a newer version…');
+const versionLine = () => (ui.updating ? esc(ui.updating) : ui.latest === -1 ? 'Could not check for a newer version. You may have no signal.' : ui.latest > VERSION ? 'Version ' + versionName(ui.latest) + ' is ready.' : ui.latest ? 'You have the newest version.' : 'Checking for a newer version…');
 /** The guides in the Help Center, or what matches the words typed in its search box. */
 function helpList() {
   const words = (ui.helpQ || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -382,10 +383,11 @@ function settings() {
   ${saveBtn}`;
   if (page === 'version') return `${head('Version History', 'settings')}${message()}
   <div class="card pad col">
-    <div><b>Version ${VERSION}</b><br><span class="muted">${versionLine()}</span></div>
+    <div><b>Version ${VNAME}</b><br><span class="muted">${versionLine()}</span></div>
     <button class="btn ${newer ? 'primary' : ''}" data-act="update-app" ${ui.updating ? 'disabled' : ''}>Update App</button>
     <p class="muted">Updating reloads the app with the newest version. Your rounds, clips and settings are not touched.</p></div>
-  <div class="col"><h2>What Changed</h2><div class="card">${CHANGES.map(([v, when, lines], i) => fold('Version ' + v + (v === VERSION ? ' (this one)' : ''), `<p class="muted">${esc(when)}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`, i === 0)).join('')}</div></div>`;
+  <div class="col"><h2>What Changed</h2><div class="card">${CHANGES.filter(([v]) => v >= FIRST).map(([v, when, lines], i) => fold('Version ' + versionName(v) + (v === VERSION ? ' (this one)' : ''), `<p class="muted">${esc(when)}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`, i === 0)).join('')}</div></div>
+  <div class="col"><h2>Before Version 1.0</h2><div class="card">${CHANGES.filter(([v]) => v < FIRST).map(([v, when, lines]) => fold('Build ' + v, `<p class="muted">${esc(when)}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`, false)).join('')}</div></div>`;
   if (page === 'storage') return `${head('Storage', 'settings')}${message()}
   <div class="card pad col">${ui.store ? `<div><b>${mb(ui.store.usage)} used</b><br><span class="muted">${ui.store.quota ? 'of about ' + mb(ui.store.quota) + ' this browser allows Round Reel' : 'on this phone'}</span></div>` : ''}
     <span>${S.rounds.length} ${S.rounds.length === 1 ? 'round' : 'rounds'} and ${S.templates.length} ${S.templates.length === 1 ? 'layout' : 'layouts'} are saved on this phone.</span>
@@ -417,11 +419,11 @@ function settings() {
   </div>
   <div class="card">
     ${srow('settings/help', SET_ICONS.help, 'Help Center', 'Guides for filming, the Shot Tracer, scoring and saving')}
-    ${srow('settings/version', SET_ICONS.version, 'Version History', 'Version ' + VERSION + ' · ' + (newer ? 'Version ' + ui.latest + ' is ready' : ui.latest > 0 ? 'you have the newest' : ui.latest === -1 ? 'could not check' : 'checking…'), newer ? 'Update' : '')}
+    ${srow('settings/version', SET_ICONS.version, 'Version History', 'Version ' + VNAME + ' · ' + (newer ? 'Version ' + versionName(ui.latest) + ' is ready' : ui.latest > 0 ? 'you have the newest' : ui.latest === -1 ? 'could not check' : 'checking…'), newer ? 'Update' : '')}
     ${srow('settings/storage', SET_ICONS.storage, 'Storage', (ui.store ? mb(ui.store.usage) + ' used · ' : '') + S.rounds.length + (S.rounds.length === 1 ? ' round' : ' rounds') + ' on this phone')}
   </div>
   <button class="btn" data-act="tour-start">Take the Tour</button>
-  <p class="muted" style="text-align:center">Round Reel · Version ${VERSION}</p>`;
+  <p class="muted" style="text-align:center">Round Reel · Version ${VNAME}</p>`;
 }
 
 /* ---------- sign in ----------

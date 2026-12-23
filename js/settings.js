@@ -1,9 +1,14 @@
 // What the Settings pages list: what each release changed, and the Help Center guides.
 
 /** Newest first. Plain lines a golfer would care about. */
+/** The first release with a version name. Releases are counted 1, 2, 3 and so on; from this one the count is shown as 1.0, 1.1 … 1.9, 2.0. */
+export const FIRST = 79;
+/** The name people see for release number `n`: 79 is 1.0, 80 is 1.1, 89 is 2.0. Earlier ones are builds and keep their number. */
+export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
-  [78, 'December 23, 2026', ['Captions: each word now shows at the moment it is said, not spaced by guesswork. Captions already written keep the old timing until you tap Write Them Again in the Studio.', 'Video Layout is much shorter: each section folds under its name. Tap a name to open it.', 'Shot Tracer: the distance on the line is in yards only.', 'The pop-up chime from Version 77 is removed. The app adds no sounds to your video apart from music you choose.']],
-  [77, 'December 23, 2026', ['Added a chime with score pop-ups. Removed again in Version 78.']],
+  [79, 'December 23, 2026', ['Round Reel is now Version 1.0. Releases are numbered 1.0, 1.1 and on to 1.9, then 2.0. The 78 builds before this are listed under Before Version 1.0.']],
+  [78, 'December 23, 2026', ['Captions: each word now shows at the moment it is said, not spaced by guesswork. Captions already written keep the old timing until you tap Write Them Again in the Studio.', 'Video Layout is much shorter: each section folds under its name. Tap a name to open it.', 'Shot Tracer: the distance on the line is in yards only.', 'The pop-up chime from Build 77 is removed. The app adds no sounds to your video apart from music you choose.']],
+  [77, 'December 23, 2026', ['Added a chime with score pop-ups. Removed again in Build 78.']],
   [76, 'December 23, 2026', ['The channel name is gone from the video and from Video Layout. A logo can still be added.', 'Captions in the top corner sit a little higher and tidier.', 'Shot Tracer: the one-frame buttons are now plain < and > arrows beside Play. Tap to move one frame, hold to keep moving.']],
   [75, 'December 23, 2026', ['Captions: only the few words being said now show, small and on one line, across the picture from the scoreboard.', 'Captions: choose white or black text, on a card or text only, in Video Layout and in the Studio.', 'Captions: switching them on in the Studio writes them straight away, and building a video writes any that are missing.']],
   [74, 'December 23, 2026', ['Filming pages: the instruction lines are gone. Everything they said is in the Help Center.', 'Distance is in yards only. The Feet option is removed.']],
