@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 82; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 83; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -596,7 +596,8 @@ function players() {
       <button class="stepper" data-cpoint="${k}" data-d="1" aria-label="One more point for ${n}">+</button></div>`).join('')}</div></div>` : ''}
     ${c.score === 'skins' ? `<div class="card"><button class="toggle" data-act="ccarry" aria-pressed="${c.carry !== false}"><span>Tied holes carry over<br><span class="muted">Off means a tied hole is worth nothing</span></span><span class="track"><i></i></span></button></div>` : ''}
     <div class="col" style="gap:6px"><span>How a team scores a hole</span><div class="opts">${chips('ccount', COUNTS, c.count)}</div><p class="muted">${COUNTS.find((x) => x.id === c.count).note}${r.teams ? '' : ' This only matters when you play in teams.'}</p></div></div>` : ''}
-  <div class="col"><h2>Holes</h2><div class="seg">${[9, 18].map((n) => `<button data-holes="${n}" aria-pressed="${r.holes === n}">${n} Holes</button>`).join('')}</div></div>
+  <div class="col"><h2>Holes</h2><div class="seg">${[9, 18].map((n) => `<button data-holes="${n}" aria-pressed="${r.holes === n && !ui.hcustom}">${n} Holes</button>`).join('')}<button data-holes="custom" aria-pressed="${!!ui.hcustom || ![9, 18].includes(r.holes)}">Custom</button></div>
+    ${ui.hcustom || ![9, 18].includes(r.holes) ? `<div class="card"><div class="prow"><span class="grow">Number of Holes</span><button class="stepper" data-act="holes-step" data-d="-1" aria-label="One hole fewer" ${r.holes <= 1 ? 'disabled' : ''}>−</button><span class="num" id="holesn">${r.holes}</span><button class="stepper" data-act="holes-step" data-d="1" aria-label="One hole more" ${r.holes >= 18 ? 'disabled' : ''}>+</button></div></div>` : ''}</div>
   ${coursePanel(r)}
   <div class="col"><h2>Sides</h2><div class="seg"><button data-teams="0" aria-pressed="${!r.teams}">Solo</button><button data-teams="1" aria-pressed="${r.teams}">Teams</button></div>${TEAM_FORMATS.includes(r.format) ? `<p class="muted">${r.teams ? esc(FORMATS.find((x) => x.id === r.format).name) + ' is a team game, so this is set to Teams.' : esc(FORMATS.find((x) => x.id === r.format).name) + ' is normally played in teams.'}</p>` : ''}</div>
   ${r.teams ? `<div class="col"><h2>Teams</h2>${r.teamDefs.map((t, i) => `<div class="card pad col"><div class="row"><span class="dot" style="background:${COLORS[t.color]}"></span>
@@ -690,7 +691,7 @@ function hcpPanel(r) {
       <input type="number" inputmode="numeric" min="0" max="54" step="1" data-hcp="${i}" value="${p.hcp || ''}" placeholder="0" aria-label="Handicap for ${esc(pName(p, i))}" style="width:84px"></div>`).join('')}</div>
     <div class="seg"><button data-hcpmode="start" aria-pressed="${mode === 'start'}" ${hcpStartOk(r) ? '' : 'disabled'}>Head Start</button><button data-hcpmode="holes" aria-pressed="${mode === 'holes'}">Stroke Holes</button></div>
     <p class="muted">${mode === 'start' ? 'Head Start takes the strokes off before the first tee. A 10 handicap playing a 5 starts the round 5 under.' : 'Stroke Holes takes one stroke off on the hardest holes, using the hole handicap printed on the scorecard. You enter that number for each hole while you film.'}${hcpStartOk(r) ? '' : ' Head Start is only for games where every score counts, so ' + esc(fn) + (r.teams ? ' in teams' : '') + ' uses Stroke Holes.'}</p>
-    <p class="muted">Strokes are worked out against the best player in the group${r.holes === 9 ? ', and halved for 9 holes' : ''}. ${given.length ? given.map(([n, s]) => `<b>${esc(n)} gets ${s}</b>`).join(', ') + '.' : 'Enter the handicaps to see who gets strokes.'}</p>` : ''}</div>`;
+    <p class="muted">Strokes are worked out against the best player in the group${r.holes < 18 ? ', and scaled down for ' + r.holes + (r.holes === 1 ? ' hole' : ' holes') : ''}. ${given.length ? given.map(([n, s]) => `<b>${esc(n)} gets ${s}</b>`).join(', ') + '.' : 'Enter the handicaps to see who gets strokes.'}</p>` : ''}</div>`;
 }
 
 /** One section of the layout page, folded under its name so the page is short. Tap the name to open it. */
@@ -924,7 +925,10 @@ function filmPage() {
   const yd = r.yards[h], facts = ['Par ' + parOf(r, h), yd ? yd + ' yards' : '', h + 1 + ' of ' + r.holes].filter(Boolean).join(' · ');
   const tagLine = r.reel ? (() => { const m = reelModel(r); return [m.name, m.facts].filter(Boolean).join(' \u00b7 ') || 'One shot'; })() : '';
   const title = r.reel ? ['Reel', tagLine] : ui.outro ? ['Closing Video', 'Plays under the final scorecard'] : r.stage === 'intro' ? (ui.pintro ? ['Player Intros', 'One short clip for each player'] : ['Opening', formatName(r) + ' · ' + r.holes + ' holes']) : r.stage === 'recap' ? ['Hole ' + hn + ' Scorecard', h + 1 + ' of ' + r.holes + ' played'] : ['Hole ' + hn, facts];
-  const top = `<div class="bar"><button class="btn icon" ${ui.outro ? 'data-act="outro-done"' : 'data-go="home"'} aria-label="${ui.outro ? 'Back' : 'Back to Rounds'}">${svg(BACK)}</button><div class="holehead"><b>${title[0]}</b><span>${esc(title[1])}</span></div>${ui.outro ? '<span style="width:48px"></span>' : '<button class="btn ghost" data-go="studio">Studio</button>'}</div>`;
+  // The arrow goes back one step: a player intro or the round intro to the opening, a first hole with nothing filmed to the opening, anything else to Rounds.
+  const fresh = !r.reel && r.stage === 'play' && h === 0 && !r.scores[0] && !r.clips.some((c) => c.h >= 0);
+  const backBtn = ui.outro ? 'data-act="outro-done" aria-label="Back"' : r.stage === 'intro' && ui.pintro ? 'data-act="pintro" aria-label="Back to the Opening"' : r.stage === 'intro' && ui.side ? 'data-act="side" aria-label="Back to the Opening"' : fresh ? 'data-act="reopen" aria-label="Back to the Opening"' : 'data-go="home" aria-label="Back to Rounds"';
+  const top = `<div class="bar"><button class="btn icon" ${backBtn}>${svg(BACK)}</button><div class="holehead"><b>${title[0]}</b><span>${esc(title[1])}</span></div>${ui.outro ? '<span style="width:48px"></span>' : '<button class="btn ghost" data-go="studio">Studio</button>'}</div>`;
   const plain = ui.side || ui.outro || (r.stage === 'play' && r.extra) || (r.stage === 'intro' && ui.pintro); // the opening card is not drawn over the picture
   const fr = `<div class="sticky">${frame(k, `<canvas id="camcv" width="${size(k)[0]}" height="${size(k)[1]}"></canvas>${micOn && voiceOk ? `<div class="msg">${svg(MIC, 'width="40" height="40"')}<br>Voice only. ${ui.outro ? 'The final scorecard' : 'The opening card'} shows while you talk.</div>` : ''}${camOn || (r.stage !== 'play' && !ui.side && !ui.outro && !ui.pintro) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Use Upload Video instead.'}</div>`}
     ${camOn && !micOn && (r.stage === 'play' || ui.side || ui.outro || ui.pintro) ? zoomChips() : ''}
@@ -1000,7 +1004,7 @@ function filmPage() {
       <button class="stepper" data-act="stroke" data-d="-1" aria-label="One stroke back" ${shot < 2 ? 'disabled' : ''}>−</button><span class="num" style="width:auto;font-size:22px;white-space:nowrap">Stroke ${shot}</span>
       <button class="stepper" data-act="stroke" data-d="1" aria-label="One stroke on">+</button></div></div>
     <p class="muted">When teammates hit the same shot, it stays on one stroke. It moves to the next stroke by itself when a player hits again. If the number is wrong for the next clip, fix it with − and +.</p>` : ''}
-  ${r.extra ? '<p class="muted">Extra is on. The next clip is plain video with no scoreboard, and it does not count as a shot. Pick ' + (one ? 'Golf Shot' : 'a player') + ' to go back to counting.</p>' : shotFold(r, h)}
+  ${r.extra ? `<label class="row between"><span>Where It Goes</span><select data-xto aria-label="Where this clip goes" style="width:auto;max-width:210px" ${busy ? 'disabled' : ''}><option value="">Right Here, Hole ${hn}</option><option value="intro" ${ui.xto === 'intro' ? 'selected' : ''}>Round Intro</option>${r.players.map((p, i) => `<option value="p:${esc(p.id)}" ${ui.xto === 'p:' + p.id ? 'selected' : ''}>${esc(firstName(p) || 'Player ' + (i + 1))}’s Intro${r.clips.some((c) => c.h < 0 && c.pid === p.id) ? ' (Film Again)' : ''}</option>`).join('')}</select></label>` : shotFold(r, h)}
   ${recRow(nextLabel, count(n, 'clip', 'clips') + ' on this hole')}
   ${savedCard(r)}
   <div class="col"><h2>Scores for hole ${hn}</h2>${scoreEntry(r, h)}</div>
@@ -1183,6 +1187,7 @@ function paint(animate) {
     if (['play', 'pop', 'status', 'replay', 'caption', 'lower', 'count'].includes(ui.preview)) drawMark(ctx, W, H, k, logoOf(k));
   } else if (v === 'film') {
     if (r.stage === 'intro' && ui.pintro && !ui.outro) drawMeet(ctx, W, H, meetModel(r, pintroWho(r)), k, ph); // the player's card, as it will sit on their clip
+    else if (r.stage === 'play' && r.extra && (ui.xto || '').startsWith('p:')) drawMeet(ctx, W, H, meetModel(r, ui.xto.slice(2)), k, ph); // a missed player intro, with their card on the picture
     else if (ui.side || ui.outro || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
     else if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
     else if (r.stage === 'recap') { if (animate) animateFull(ctx, W, H, r, k, r.hole); else drawFull(ctx, W, H, fullModel(r, r.hole), k, ph, 1, null); }
@@ -1365,7 +1370,12 @@ async function addClip(blob, seconds, filmed) {
     if (ui.pintro) { const pid = pintroWho(r); for (const old of r.clips.filter((c) => c.h < 0 && c.pid === pid)) await deleteClip(old.id).catch(() => {}); r.clips = r.clips.filter((c) => !(c.h < 0 && c.pid === pid)); clip.pid = pid; ui.pwho = pid; }
   }
   else if (r.stage === 'recap') { clip.x = true; clip.after = true; } // an extra after the hole's scorecard
-  else if (r.extra) clip.x = true;
+  else if (r.extra) { // an extra goes right here, or to the opening when it is something that was missed earlier
+    clip.x = true; const to = ui.xto || '', pid = to.startsWith('p:') ? to.slice(2) : '';
+    if (pid && r.players.some((p) => p.id === pid)) { for (const old of r.clips.filter((c) => c.h < 0 && c.pid === pid)) await deleteClip(old.id).catch(() => {}); r.clips = r.clips.filter((c) => !(c.h < 0 && c.pid === pid)); clip.h = -1; clip.pid = pid; }
+    else if (to === 'intro') clip.h = -1;
+    ui.xto = ''; // one clip at a time: the next extra goes right here again
+  }
   if (r.reel) { // a Reel is one recording, so a new take replaces the old one
     for (const old of r.clips) await deleteClip(old.id).catch(() => {});
     r.clips = []; delete clip.x; if (r.tag && r.tag.club) clip.club = r.tag.club;
@@ -1713,6 +1723,8 @@ const ACT = {
   },
   side() { ui.side = !ui.side; ui.pintro = false; if (!ui.side) stopCount(); redraw(); },
   pintro() { if (cam.recording()) return; ui.pintro = !ui.pintro; ui.side = false; ui.pwho = ''; stopCount(); if (ui.pintro && cam.micOnly()) cam.closeCamera(); redraw(); if (ui.pintro && !cam.cameraOpen()) ACT.camera(); },
+  'holes-step'(d) { const r = S.draft; if (!r) return; r.holes = Math.max(1, Math.min(18, r.holes + (+d.d || 0))); if (r.contest && r.contest.h >= r.holes) r.contest.h = -1; change(); },
+  reopen() { if (cam.recording()) return; stopCount(); const r = round(); r.stage = 'intro'; r.extra = false; ui.side = false; ui.pintro = false; ui.xto = ''; change(); },
   tee() { if (cam.recording()) return; stopCount(); ui.side = false; ui.pintro = false; if (cam.micOnly()) cam.closeCamera(); round().stage = 'play'; change(); },
   async camera() {
     const was = cam.cameraOpen() && !cam.micOnly();
@@ -1823,7 +1835,7 @@ app.addEventListener('click', (ev) => {
   if (d.cscore) { r.custom.score = d.cscore; return change(); }
   if (d.ccount) { r.custom.count = d.ccount; return change(); }
   if (d.cpoint) { r.custom.points[d.cpoint] = Math.max(-10, Math.min(20, r.custom.points[d.cpoint] + +d.d)); return change(); }
-  if (d.holes) { r.holes = +d.holes; return change(); }
+  if (d.holes) { if (d.holes === 'custom') { ui.hcustom = true; if ([9, 18].includes(r.holes)) r.holes = 3; } else { ui.hcustom = false; r.holes = +d.holes; } if (r.contest && r.contest.h >= r.holes) r.contest.h = -1; return change(); }
   if (d.teams) { r.teams = d.teams === '1'; r.autoTeams = false; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
   if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
@@ -1861,7 +1873,7 @@ app.addEventListener('click', (ev) => {
   if (d.introBg) { k.introBg = d.introBg; ui.preview = 'intro'; return change(); }
   if (d.finalBg) { k.finalBg = d.finalBg; ui.preview = 'final'; return change(); }
   if (d.mlev) { const it = timeline(r, lookOf(r))[ui.sel]; if (it) { r.mlev = r.mlev || {}; r.mlev[partKey(it)] = +d.mlev; } return change(); }
-  if (d.who) { r.extra = d.who === 'extra'; if (!r.extra) r.who = d.who; return change(); }
+  if (d.who) { r.extra = d.who === 'extra'; if (!r.extra) { r.who = d.who; ui.xto = ''; } return change(); }
   if (d.pwho) { if (cam.recording() || counting()) return; ui.pwho = d.pwho; ui.msg = ''; return redraw(); }
   if (d.lcwho) { const c = lastClip(); if (c && !c.x) { c.who = d.lcwho; r.who = d.lcwho; ui.msg = ''; } ui.fixWho = false; return change(); }
   if (d.tag) { const c = lastClip(); if (c) { const have = (c.note || '').split(', ').filter(Boolean), at = have.indexOf(d.tag); if (at >= 0) have.splice(at, 1); else have.push(d.tag); c.note = have.join(', ').slice(0, 80); if (!c.note) delete c.note; } return change(); }
@@ -1914,6 +1926,7 @@ app.addEventListener('input', (ev) => {
   else if ('thumb' in d) { r.thumb = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
   else if (d.lookText) { r.look[d.lookText] = el.value.slice(0, 44); save(); paint(); }
+  else if ('xto' in d) { ui.xto = el.value; redraw(); }
   else if (d.rx === 'stakes') { r.stakes = el.value.slice(0, 40); save(); paint(); }
   else if (d.rx === 'contestH') { r.contest = { type: 'ctp', v: {}, ...(r.contest || {}), h: +el.value }; save(); if (view() === 'studio') redraw(); else paint(); }
   else if (d.cv) { const n = parseFloat(el.value), c = (r.contest = { type: 'ctp', h: -1, ...(r.contest || {}) }); c.v = c.v || {}; if (n > 0) c.v[d.cv] = Math.min(999, Math.round(n * 10) / 10); else delete c.v[d.cv]; save(); paint(); }

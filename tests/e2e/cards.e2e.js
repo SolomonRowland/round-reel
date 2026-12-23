@@ -29,6 +29,9 @@ try {
   await page.goto(URL + '#settings/profile'); await page.waitForSelector('[data-prof=name]');
   await page.fill('[data-prof=name]', 'John Doe'); for (const [c, y] of [['driver', 240], ['7i', 150], ['pw', 115], ['sw', 85]]) await page.fill(`[data-club="${c}"]`, String(y)); await page.locator('[data-club="sw"]').blur();
   await page.evaluate(() => { location.hash = 'home'; }); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.waitForSelector('[data-player-name="1"]');
+  // Custom gives any number of holes from 1 to 18
+  await page.click('[data-holes=custom]'); await wait(200); assert.equal((await state()).holes, 3); await page.click('[data-act=holes-step][data-d="1"]'); await wait(200); assert.equal((await state()).holes, 4); assert.equal(await page.textContent('#holesn'), '4');
+  await page.click('[data-act=holes-step][data-d="-1"]'); await page.click('[data-act=holes-step][data-d="-1"]'); await page.click('[data-act=holes-step][data-d="-1"]'); await wait(200); assert.equal((await state()).holes, 1); assert.ok(await page.locator('[data-act=holes-step][data-d="-1"]').isDisabled());
   await page.click('[data-holes="9"]'); await page.fill('[data-player-name="1"]', 'Sam Lee'); await page.click('[data-go=look]'); await page.waitForSelector('[data-act=start]');
   // every new card starts switched off, and Pro Layout leaves them off too
   let r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) assert.equal(!!r.look[k], false, k + ' starts off');
@@ -48,22 +51,36 @@ try {
   await page.click('.btn.primary[data-go=film]'); await page.waitForSelector('[data-act=tee]');
   r = await state(); assert.equal(r.started, true); assert.equal(r.players[1].name, 'Sam Lee Jr'); assert.equal(r.players[1].nick, 'Slammin Sam'); assert.ok(r.photos[r.players[1].id], 'the photo was added to the round in play');
   // film one shot, then the Studio has the new cards in order ahead of the hole
-  await page.click('[data-act=tee]'); await page.waitForSelector('[data-act=camera]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
+  await page.click('[data-act=tee]'); await page.waitForSelector('[data-act=reopen]');
+  // the arrow on a first hole with nothing filmed goes back to the opening, and from a player intro back to the opening
+  await page.click('[data-act=reopen]'); await page.waitForSelector('[data-act=tee]'); assert.equal((await state()).stage, 'intro');
+  await page.click('.deck [data-act=pintro]'); await page.waitForSelector('[data-pwho]'); await page.click('.bar [data-act=pintro]'); await page.waitForSelector('[data-act=side]'); assert.equal(await page.locator('[data-pwho]').count(), 0);
+  await page.click('[data-act=tee]'); await page.waitForSelector('[data-act=camera], #rec'); if (await page.$('[data-act=camera]')) await page.click('[data-act=camera]'); await page.waitForSelector('#rec'); // the camera may still be open from the player intro page
   await page.click('#rec'); await wait(2600); if (await page.$('#count')) { await page.click('#rec'); await page.click('[data-delay="0"]'); await page.click('#rec'); await wait(2600); } await page.click('#rec');
   await page.waitForFunction(() => /1 clip on this hole/.test(document.body.textContent), null, { timeout: 20000 });
+  assert.equal(await page.locator('[data-act=reopen]').count(), 0, 'once a shot is filmed the arrow goes to Rounds');
+  // something missed earlier is filmed as an Extra and sent to where it belongs: a player's intro, then the round intro
+  const take = async () => { await page.click('#rec'); await wait(2300); await page.click('#rec'); await page.waitForFunction(() => !document.getElementById('badge') || document.getElementById('badge').hidden, null, { timeout: 20000 }); await wait(900); };
+  await page.click('[data-who=extra]'); await page.waitForSelector('[data-xto]'); assert.equal(await page.inputValue('[data-xto]'), '');
+  await page.selectOption('[data-xto]', 'p:' + r.players[1].id); await wait(400); await shot('extra-to-player'); await take();
+  let rr = await state(); let last = rr.clips[rr.clips.length - 1]; assert.deepEqual([last.h, last.pid, last.x], [-1, r.players[1].id, true]); assert.equal(await page.inputValue('[data-xto]'), '', 'the next extra goes right here again');
+  await page.selectOption('[data-xto]', 'intro'); await wait(300); await take();
+  rr = await state(); last = rr.clips[rr.clips.length - 1]; assert.deepEqual([last.h, !!last.pid, last.x], [-1, false, true]);
+  await take(); rr = await state(); last = rr.clips[rr.clips.length - 1]; assert.deepEqual([last.h, last.x], [0, true], 'a plain extra stays on the hole');
   await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel]');
   const labels = await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim()));
-  assert.deepEqual(labels.slice(0, 7), ['Intro', 'John', 'Sam', 'Versus', 'Bag', 'Stakes', 'Flyover'], labels.join(', ')); // Pro Layout brings the two player intro cards
-  for (const [i, n] of [[3, 'versus'], [4, 'bag'], [5, 'stakes'], [6, 'flyover'], [7, 'shot']]) { await page.click(`[data-sel="${i}"]`); await wait(500); await top(); await shot('studio-' + n); }
-  await page.click('[data-sel="5"]'); await wait(300); assert.equal(await page.inputValue('.insp [data-rx=stakes]'), 'Loser Buys Lunch');
-  await page.click('[data-sel="6"]'); await wait(300); await page.fill('[data-hnote="0"]', 'Water Left'); await page.locator('[data-hnote="0"]').blur(); assert.equal((await state()).hnotes[0], 'Water Left');
-  await page.click('[data-sel="7"]'); await wait(300); assert.equal(await page.locator('.insp [data-cv]').count(), 2, 'each player has a box for the challenge on its hole');
+  assert.deepEqual(labels.slice(0, 8), ['Intro', 'Intro clip', 'Sam', 'John', 'Versus', 'Bag', 'Stakes', 'Flyover'], labels.join(', ')); // the round intro and Sam's intro, both filmed late, are at the start; John, with no clip of his own, gets a card
+  const at = (n) => labels.indexOf(n);
+  for (const [i, n] of [[at('Versus'), 'versus'], [at('Bag'), 'bag'], [at('Stakes'), 'stakes'], [at('Flyover'), 'flyover'], [at('Flyover') + 1, 'shot']]) { await page.click(`[data-sel="${i}"]`); await wait(500); await top(); await shot('studio-' + n); }
+  await page.click(`[data-sel="${at('Stakes')}"]`); await wait(300); assert.equal(await page.inputValue('.insp [data-rx=stakes]'), 'Loser Buys Lunch');
+  await page.click(`[data-sel="${at('Flyover')}"]`); await wait(300); await page.fill('[data-hnote="0"]', 'Water Left'); await page.locator('[data-hnote="0"]').blur(); assert.equal((await state()).hnotes[0], 'Water Left');
+  await page.click(`[data-sel="${at('Flyover') + 1}"]`); await wait(300); assert.equal(await page.locator('.insp [data-cv]').count(), 2, 'each player has a box for the challenge on its hole');
   await page.fill(`[data-cv="${r.players[0].id}"]`, '262'); await page.locator(`[data-cv="${r.players[0].id}"]`).blur(); assert.equal((await state()).contest.v[r.players[0].id], 262);
   assert.equal(await page.locator('.insp [data-act=roster]').count(), 1, 'Edit Players is in the Studio too');
   await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   const secs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
-  assert.ok(secs > 4 + 8 + 3 * 4.5 + 4 + 1.5 && secs < 4 + 8 + 3 * 4.5 + 4 + 8, 'opening, two player cards, three cards, the flyover and the shot: ' + secs);
+  assert.ok(secs > 4 + 4 + 3 * 4.5 + 4 + 4 * 1.5 && secs < 4 + 4 + 3 * 4.5 + 4 + 4 * 4 + 8, 'the two late intros, three cards, the flyover, the shot and the extra: ' + secs);
   assert.deepEqual(errors, [], 'no page errors: ' + errors.join(' | '));
   console.log('cards: all checks passed, video ' + secs.toFixed(1) + ' seconds');
 } finally {
