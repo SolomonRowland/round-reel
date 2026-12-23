@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 71; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 72; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -805,8 +805,8 @@ function savedCard(r) {
   const canMove = !c.x && r.players.length > 1;
   const more = [time(c.b - c.a) + ' long', c.club ? clubName(c.club) : '', c.yd ? c.yd + (c.ft ? ' feet' : ' yards') : ''].filter(Boolean).join(' · ');
   const RING = ['M12 5V2L7.5 6 12 10V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z'], PERSON = ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'], STAR = ['M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z'], BOOK = ['M6 2h11a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm2 5v2h7V7zm0 4v2h7v-2zm0 4v2h4v-2z'];
-  return `<div class="saved col" id="saved"><div class="row"><span class="tick" aria-hidden="true">✓</span><span class="grow what"><b>${(what[0].toUpperCase() + what.slice(1)).replace(' for ', ' \u00b7 ')}</b><span class="muted">${esc(more)}</span></span>
-    <span class="quick"><button class="ib" data-act="redo" aria-label="Redo this clip" title="Redo">${svg(RING)}</button>${canMove ? `<button class="ib" data-act="lc-who" aria-expanded="${!!ui.fixWho}" aria-label="Swap player" title="Swap Player">${svg(PERSON)}</button>` : ''}<button class="ib" data-act="lc-star" aria-pressed="${!!c.star}" aria-label="Highlight" title="Highlight">${svg(STAR)}</button><button class="ib" data-act="lc-note" aria-expanded="${!!ui.noteOpen}" aria-pressed="${!!c.note}" aria-label="Note" title="Note">${svg(BOOK)}</button></span></div>
+  return `<div class="saved col" id="saved"><div class="row"><span class="tick" aria-hidden="true">✓</span><span class="grow what"><b>${(what[0].toUpperCase() + what.slice(1)).replace(' for ', ' \u00b7 ')}</b><span class="muted">${esc(more)}</span></span></div>
+    <div class="quick"><button class="ib" data-act="redo" aria-label="Redo this clip" title="Redo">${svg(RING)}</button>${canMove ? `<button class="ib" data-act="lc-who" aria-expanded="${!!ui.fixWho}" aria-label="Swap player" title="Swap Player">${svg(PERSON)}</button>` : ''}<button class="ib" data-act="lc-star" aria-pressed="${!!c.star}" aria-label="Highlight" title="Highlight">${svg(STAR)}</button><button class="ib" data-act="lc-note" aria-expanded="${!!ui.noteOpen}" aria-pressed="${!!c.note}" aria-label="Note" title="Note">${svg(BOOK)}</button></div>
     ${ui.fixWho && canMove ? `<div class="col" style="gap:6px"><span class="muted">Who really hit it? Tap the player and the clip moves to them.</span><div class="hitters">${r.players.map((p) => `<button class="hit" data-lcwho="${esc(p.id)}" aria-pressed="${p.id === c.who}">${face(r, p)}<span class="grow"><span class="nm">${esc(p.name)}</span></span></button>`).join('')}</div></div>` : ''}
     ${ui.noteOpen ? `<div class="col" style="gap:8px"><input type="text" data-clipnote maxlength="80" value="${esc(c.note || '')}" placeholder="A note to yourself about this clip" aria-label="Note for this clip">
       <div class="tags">${TAGS.map((t) => `<button class="tag" data-tag="${t}" aria-pressed="${(c.note || '').split(', ').includes(t)}">${t}</button>`).join('')}</div>
