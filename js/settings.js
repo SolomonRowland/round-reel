@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [75, 'December 23, 2026', ['Captions: only the few words being said now show, small and on one line, across the picture from the scoreboard.', 'Captions: choose white or black text, on a card or text only, in Video Layout and in the Studio.', 'Captions: switching them on in the Studio writes them straight away, and building a video writes any that are missing.']],
   [74, 'December 23, 2026', ['Filming pages: the instruction lines are gone. Everything they said is in the Help Center.', 'Distance is in yards only. The Feet option is removed.']],
   [73, 'December 23, 2026', ['Help Center: guides now show pictures of the real app with example players, and there is a new guide, Cards, Pop-Ups and Highlights. Filming a Round is rewritten for the new page and explains the four icons.', 'Slow-Motion Replay: switch it on in Video Layout and your starred shots and birdies play again at half speed with a REPLAY tag.', 'Tour: updated for the saved-clip icons, highlights and thumbnails.']],
   [72, 'December 23, 2026', ['Saved Clip: the shot number and name are on top, with four larger icons in a row underneath.']],
@@ -208,7 +209,9 @@ export const HELP = [
   {
     id: 'sound', title: 'Captions, Voice and Microphones', blurb: 'Words on screen, voice only recordings, external microphones',
     qa: [
-      ['How do captions work?', ['Turn on Captions in the video layout, or in the Studio. In the Studio tap Write Captions. The app listens to every clip on your phone and writes down what is said. Nothing is uploaded.', 'The first time, it downloads a speech model of about 45 MB, so use Wi-Fi. It works in English. Tap any clip to fix a word it got wrong, one caption per line.']],
+      ['How do captions work?', ['Turn on Captions in the video layout, or in the Studio. In the Studio the app then listens to every clip on your phone and writes down what is said. Nothing is uploaded. Clips filmed later are written when you build the video.', 'The first time, it downloads a speech model of about 45 MB, so use Wi-Fi. It works in English. Tap any clip to fix a word it got wrong, one caption per line.']],
+      ['Where do captions show, and how big are they?', ['Small, on one line, and only the few words being said at that moment. With the scoreboard at the top they sit at the bottom in the middle. With the scoreboard at the bottom they sit in the top corner on the other side.', 'Caption Text sets white or black lettering. Caption Style puts the words on a soft card, or shows the text only. Both are in the video layout and in the Studio.']],
+      ['Will captions pick up the background music?', ['No. Captions are written from the sound your phone or microphone recorded in each clip. Background music is only added when the video is built, so it is never heard. A song playing near you on the course is quieter than your voice and is left out too.']],
       ['Can I record my voice without filming?', ['Yes, for the intro and the closing. On the opening screen tap Film an Intro First, then Record Voice Only. The opening card stays on screen while you talk.', 'For the closing, tap Film a Closing after the round, then Record Voice Only. The final scorecard plays while you talk.']],
       ['How do I use an external microphone?', ['Plug it in or pair it over Bluetooth. Most phones switch to it by themselves. To be sure, open Settings, Microphone, tap Find Microphones and choose it.']],
     ],

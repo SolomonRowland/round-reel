@@ -45,7 +45,12 @@ try {
   assert.ok(cap && cap.length, 'no words were heard: ' + (await page.locator('.warn').allTextContents()).join(' / '));
   const said = cap.map((c) => c.t).join(' ').toLowerCase();
   console.log('heard:', JSON.stringify(cap));
-  for (const w of ['welcome', 'first', 'driver']) // a robot voice and a small model: most words land, not all assert.ok(said.includes(w), 'expected to hear "' + w + '" in: ' + said);
+  // a robot voice and a small model: most words land, not all
+  for (const w of ['welcome', 'first', 'driver']) assert.ok(said.includes(w), 'expected to hear "' + w + '" in: ' + said);
+  // white or black, on a card or text only, set here in the Studio
+  await page.click('[data-capcolor=black]'); await page.click('[data-capcard="0"]'); await wait(300);
+  { const k = (await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); return (s.rounds.find((x) => x.id === s.current) || s.rounds[0]).look; })); assert.equal(k.capColor, 'black'); assert.equal(k.capCard, false); }
+  await page.click('[data-capcolor=white]'); await page.click('[data-capcard="1"]'); await wait(300);
   assert.ok(cap.every((c) => c.b > c.a && c.a >= 0 && c.b < 12), 'each caption has a sensible time');
   // the words can be fixed by hand, one caption per line
   await page.click('[data-sel="0"]'); await page.waitForSelector('[data-cap]');

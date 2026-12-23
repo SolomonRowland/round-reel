@@ -64,7 +64,7 @@ export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 
 export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
   icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
-  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, holeCards: false, pops: true, status: false, stats: false, fade: false, replay: false, mark: '', logo: '', tracer: false, traceApex: false, traceStay: false, captions: false, shotInfo: true,
+  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, holeCards: false, pops: true, status: false, stats: false, fade: false, replay: false, mark: '', logo: '', tracer: false, traceApex: false, traceStay: false, captions: false, capColor: 'white', capCard: true, shotInfo: true,
 };
 
 /**
