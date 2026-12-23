@@ -18,7 +18,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 56; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 57; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -899,7 +899,7 @@ function studio() {
         ${k.tracer ? '' : '<p class="warn">Tracers are turned off for this video.</p><button class="btn" data-act="trace-on">Turn Tracers On</button>'}
         <div class="row"><button class="btn grow" data-act="trace-edit">Change The Tracer</button><button class="btn ghost danger" data-act="trace-del">Remove</button></div>
         ${nextBare >= 0 ? '<button class="btn" data-act="trace-next">Trace The Next Shot</button>' : ''}`
-    : `<p class="muted">Draw this shot’s flight as a line that follows the ball. It takes three taps: the ball, where it lands, and the top of the flight.</p><button class="btn primary" data-act="trace-edit">Add A Tracer</button>`}
+    : `<p class="muted">Draw this shot’s flight as a line that follows the ball. Four short steps: the ball, where it lands, the shape of the flight, and the speed.</p><button class="btn primary" data-act="trace-edit">Add A Tracer</button>`}
       <button class="btn ghost" data-act="help" data-id="tracer">How To Trace A Shot</button></div>` : '';
   const e = ui.exp, nclips = T.filter((x) => x.k === 'clip').length;
   return `<div class="bar"><button class="btn icon" data-go="${ui.back === 'studios' ? 'studios' : r.reel ? 'home' : r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
@@ -1005,14 +1005,14 @@ function paint(animate) {
     else if (!it.x) {
       const c = r.clips[it.i], vid = document.getElementById('clipv');
       if (c && c.tr && k.tracer) { // before the hit the whole line shows, so it can be seen at a glance
-        const at = vid ? vid.currentTime : 0, mid = vid && (!vid.paused || at > c.tr.t0); // once the hit has gone by, the picture is as the video has it: the line fades after landing and stays gone at the end
+        const at = vid ? clipTime(vid) : 0, mid = vid && (!vid.paused || at > c.tr.t0); // once the hit has gone by, the picture is as the video has it: the line fades after landing and stays gone at the end
         drawTrace(ctx, W, H, c.tr, mid ? at : Infinity, traceMap(c.w, c.vh, W, H, whole(c, k)), k, undefined, at);
       }
       drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who, it), k, ph);
     }
     if (it && it.k === 'clip' && k.captions) { // the words being said at this moment of the clip
       const c = r.clips[it.i], vid = document.getElementById('clipv');
-      if (c && c.cap && c.cap.length) drawCaption(ctx, W, H, captionAt(c, vid ? vid.currentTime : c.a), k, it.x ? null : boardRect(W, H, boardModel(r, it.h, k, it.shot, it.who, it), k), it.card === 'intro' ? 0.7 : 0);
+      if (c && c.cap && c.cap.length) drawCaption(ctx, W, H, captionAt(c, vid ? clipTime(vid) : c.a), k, it.x ? null : boardRect(W, H, boardModel(r, it.h, k, it.shot, it.who, it), k), it.card === 'intro' ? 0.7 : 0);
     }
   }
 }
@@ -1086,6 +1086,8 @@ async function clipSource(id) {
   }
   return clipUrl;
 }
+let shownAt = null; // the clip picture on screen in the Studio, and its moment
+const clipTime = (vid) => (shownAt && shownAt.el === vid && Math.abs(shownAt.t - vid.currentTime) < 0.2 ? shownAt.t : vid.currentTime);
 async function loadClipPreview() {
   const r = round(), it = timeline(r, lookOf(r))[ui.sel], el = document.getElementById('clipv');
   if (!el || !it || it.k !== 'clip') return;
@@ -1096,7 +1098,12 @@ async function loadClipPreview() {
   if (!clipUrl) { ui.msg = 'This clip is missing from this device.'; return; }
   const c0 = r.clips[it.i], keep = ui.vt && ui.vt.id === it.id && c0 && ui.vt.t >= c0.a && ui.vt.t <= c0.b ? ui.vt.t : 0;
   now.src = clipUrl + '#t=' + (keep || it.a || 0.001);
-  now.onplay = () => { const loop = () => { paint(); if (!now.paused && now.isConnected) requestAnimationFrame(loop); }; loop(); };
+  // The line is drawn for the picture that is really on screen. A video's clock can run a picture ahead of what is shown,
+  // which on a moving camera would put the line a little off the course, so each picture reports its own moment.
+  now.onplay = () => {
+    if (now.requestVideoFrameCallback) { const each = (n, meta) => { if (!now.isConnected) return; shownAt = { el: now, t: meta.mediaTime }; paint(); if (!now.paused) now.requestVideoFrameCallback(each); }; now.requestVideoFrameCallback(each); }
+    else { const loop = () => { paint(); if (!now.paused && now.isConnected) requestAnimationFrame(loop); }; loop(); }
+  };
   now.onpause = now.onseeked = () => paint();
   now.ontimeupdate = () => { const c = r.clips[it.i]; if (c && now.currentTime >= c.b) now.pause(); };
 }
@@ -1511,7 +1518,7 @@ app.addEventListener('click', (ev) => {
   if (d.fit) { k.fit = d.fit; return change(); }
   if (d.glass) { k.glass = d.glass === '1'; return change(); }
   if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : k[d.lookToggle]); if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap';
-    if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'The Shot Tracer Needs A Steady Camera', text: 'The tracer is a line drawn over the picture, so the phone has to stay completely still for the whole shot. Put it on a tripod or prop it against your bag, behind the golfer and looking down the target line. On a hand held clip the line will drift away from the ball.', more: 'You add each tracer in the Studio with three taps: the ball, where it lands, and the top of the flight.' };
+    if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'A Steady Camera Makes The Best Tracer', text: 'Put the phone on a tripod or prop it against your bag, behind the golfer and looking down the target line. If the phone does move, the app keeps the line locked to the course, as long as there are trees, ground or a horizon in the picture.', more: 'You add each tracer in the Studio in four short steps: the ball, where it lands, the shape of the flight, and the speed.' };
     return change(); }
   for (const key of ['shape', 'style', 'card', 'corner', 'theme', 'accent', 'font', 'icon']) {
     const val = d['look' + key[0].toUpperCase() + key.slice(1)];
