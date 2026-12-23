@@ -54,7 +54,7 @@ try {
   assert.match(await panel(), /locked to the course.*phone moved while filming/s, 'the editor says the line is locked'); await shot('1-locked');
   // paused part way through: the dots sit on the same spots of the course, wherever those are in the picture now
   await scrubTo(HIT + 1.5); await shot('2-mid-flight');
-  await page.click('summary >> text=Line Color And Style'); await page.click('[data-txapex="1"]'); await page.click('[data-txcolor=Pink]'); await shot('3-apex');
+  await page.click('[data-tx=next]'); await page.click('summary >> text=Line Color And Style'); await page.click('[data-txapex="1"]'); await page.click('[data-txcolor=Pink]'); await shot('3-apex');
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(400);
   const s = await saved(), tr = s.clip.tr;
   assert.ok(tr.cam && tr.cam.p.length >= 8, 'the camera path is saved with the tracer'); assert.ok(JSON.stringify(tr.cam).length < 6000, 'and it is small: ' + JSON.stringify(tr.cam).length);

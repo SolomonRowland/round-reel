@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [57, 'December 22, 2026', ['Shot Tracer: four short steps instead of three. Mark the ball, mark the landing, shape the flight, then match the speed. Each step has only what it needs.', 'Shot Tracer: after you tap the ball, the dot snaps onto the middle of the ball, so the line starts exactly on it.', 'Shot Tracer: the line plays once by itself as soon as you mark the landing.', 'Shot Tracer: the frame arrows always move exactly one frame per tap, and the Studio preview draws the line for the exact picture on screen.']],
   [56, 'December 22, 2026', ['Shot Tracer: the line is always locked. The on and off switch is gone, and the line stays on its spot without you choosing anything.', 'Shot Tracer: a person walking in front of the camera no longer pulls the line off its spot. The app now reads more of the picture and goes by the course, not by whoever is crossing it.', 'Shot Tracer: a little more smoothing, so the line sits even steadier on a handheld clip.']],
   [55, 'December 22, 2026', ['Shot Tracer: the line now holds steady. The camera lock follows where the phone is going, such as a pan or a slow drift, and ignores hand shake, so the line no longer trembles. A phone that only trembled leaves the line fixed in place.', 'Studio: after the ball lands and the line fades, it stays gone at the end of the clip instead of showing again.', 'Reel: the camera view closes once your shot is filmed, so Create Your Tracer is right there. There is also a close button on the camera view, and Film It Again opens it back up.']],
   [54, 'December 22, 2026', ['Shot Tracer: a cleaner, darker editing screen so the picture stands out, with shorter instructions, a yellow Watch It button and round color swatches.', 'Shot Tracer: the line is now crisp with a soft shadow instead of a glow, and the dots, name tags, apex marker and distance tag are smaller and neater. Neon still glows if you want that look.']],
@@ -100,14 +101,14 @@ export const HELP = [
     ],
   },
   {
-    id: 'tracer', title: 'Shot Tracer Guide', blurb: 'Put a line on the ball\u2019s flight with three taps',
+    id: 'tracer', title: 'Shot Tracer Guide', blurb: 'Put a line on the ball\u2019s flight in four short steps',
     steps: [
       ['Open the shot', 'Open the round on the Studio tab and tap the shot in the timeline. In the Shot Tracer box, tap Add A Tracer. The tracer opens on its own screen.'],
-      ['Tap the ball at the hit', 'The app listens for the sound of the hit and jumps to it. If it is a little off, use the arrows beside Play to move one frame at a time. Then tap the ball. Keep your finger down to see a magnifier, and slide to place the dot exactly.'],
-      ['Tap where it lands', 'The clip skips ahead to about where the ball comes down. Move the slider to the moment it lands, then tap that spot. If the ball leaves the picture, tap where it leaves. The app then checks whether the phone moved, which takes a few seconds.'],
-      ['Drag the Top', 'The line appears. Drag the dot named Top to the highest point of the flight. Any of the three dots can be moved, and the line always passes through all three. If the ball curved on its way down, drag the small dot below Top sideways.'],
-      ['Watch it', 'Tap Watch It. The line leaves fast, hangs at the top and comes down the way a ball does when it is filmed from behind. Slow plays it at quarter speed.'],
-      ['Fine tune, then Done', 'The \u2212 and + beside The Hit move the start one frame. Time In The Air moves the landing. Done saves the tracer and takes you back to the Studio.'],
+      ['Tap the ball at the hit', 'The app listens for the sound of the hit and jumps to it. If it is a little off, use the arrows beside Play to move one frame at a time. Then tap the ball. The dot snaps onto the middle of the ball. To place it yourself, keep your finger down to see a magnifier and slide.'],
+      ['Tap where it lands', 'The clip skips ahead to about where the ball comes down. Move the slider to the moment it lands, then tap that spot. If the ball leaves the picture, tap where it leaves. The app then checks whether the phone moved, which takes a few seconds, and plays the line once.'],
+      ['Shape the flight', 'Step 3. Drag the dot named Top to the highest point of the flight. Any of the three dots can be moved, and the line always passes through all three. If the ball curved on its way down, drag the small dot below Top sideways.'],
+      ['Watch it', 'Tap Watch It at any time. The line leaves fast, hangs at the top and comes down the way a ball does when it is filmed from behind. Slow plays it at quarter speed.'],
+      ['Match the speed, then Done', 'Tap Next: Match The Speed for step 4. The \u2212 and + beside The Hit move the start one frame. Time In The Air moves the landing. The color, style, distance and height are here too. Done saves the tracer and takes you back to the Studio.'],
     ],
     tips: [
       'Film from behind the player, looking down the line of the shot. A still phone gives the cleanest line, and leaning it on the bag or the cart works well.',

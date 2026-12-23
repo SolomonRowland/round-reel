@@ -63,7 +63,7 @@ try {
   await page.waitForFunction(() => /listened for the hit/.test(document.getElementById('trxpanel').textContent), null, { timeout: 20000 }); await wait(400);
   const heard = await time(); assert.ok(heard > 0.02 && heard < 3, 'the clip jumped to the sound of the hit, at ' + heard);
   // one frame on, one frame back
-  await page.click('[data-tx=fwd]'); await wait(400); const on1 = await time(); assert.ok(on1 > heard + 0.01 && on1 < heard + 0.12, `one frame on: ${heard} to ${on1}`);
+  await page.click('[data-tx=fwd]'); await wait(400); const on1 = await time(); assert.ok(on1 > heard + 0.01 && on1 < heard + 0.5, `one frame on: ${heard} to ${on1}`); // one picture on, however long the stand-in camera held that picture
   await page.click('[data-tx=back]'); await wait(400); near(await time(), heard, 0.012, 'and one frame back');
   await shot('1-hit');
   // pressing on the ball shows the magnifier; letting go marks it and moves on to the landing
@@ -78,7 +78,7 @@ try {
   await page.waitForFunction(() => /Shape it and watch/.test(document.getElementById('trxpanel').textContent), null, { timeout: 30000 }); // the clip is checked for camera movement first
   // step 3: the line is there, with its top above the landing
   assert.match(await panel(), /Shape it and watch/); assert.ok(!(await page.isDisabled('[data-tx=done]')), 'three marks make a tracer');
-  assert.match(await panel(), /4\.2 seconds/, 'the time in the air is the time between the two taps'); await shot('4-line');
+  await page.click('[data-tx=next]'); assert.match(await panel(), /4\.2 seconds/, 'the time in the air is the time between the two taps'); await shot('4-line');
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(500);
   let s = await saved(); const first = s.clip.tr;
   assert.ok(first && first.a && first.m && first.b && !first.q, 'saved as three marks'); assert.ok(!first.cam, 'a camera that did not move leaves nothing extra on the tracer'); near(first.t0, heard, 0.05, 'the hit'); near(first.dur, 4.2, 0.06, 'the time in the air');
@@ -94,7 +94,7 @@ try {
   await openEditor(); assert.match(await panel(), /Shape it and watch/, 'a shot that has a tracer opens ready to adjust');
   let at = await onLine(first, s.clip, null);
   await drag(at.m, [at.m[0] - 0.06, at.m[1] + 0.07]); await shot('6-top-drag'); await page.mouse.up(); await wait(300);
-  await page.click('[data-tx="t0+"]'); await wait(300); await page.click('[data-tx="dur+"]'); await wait(300);
+  await page.click('[data-tx=next]'); await page.click('[data-tx="t0+"]'); await wait(300); await page.click('[data-tx="dur+"]'); await wait(300);
   await page.click('[data-tx=watch]'); await page.waitForFunction(() => document.querySelector('[data-tx=play]').getAttribute('aria-label') === 'Pause', null, { timeout: 5000 });
   await wait(1500); await shot('7-watching');
   await page.waitForFunction(() => document.querySelector('[data-tx=play]').getAttribute('aria-label') === 'Play', null, { timeout: 15000 });
@@ -104,7 +104,7 @@ try {
   assert.ok(second.t0 > first.t0 + 0.01 && second.t0 < first.t0 + 0.08, `the hit moved one frame later: ${first.t0} to ${second.t0}`);
   near(second.t0 + second.dur, first.t0 + first.dur + 0.1, 0.03, 'the landing stayed where it was when the hit moved, then a tenth of a second was added');
 
-  await openEditor();
+  await openEditor(); await page.click('[data-tx=next]');
   // pause a second into the flight: the ball's dot is ringed, and dragging it back along the line matches it to the real ball
   await scrubTo(second.t0 + 1); const sec = (await time()) - second.t0; at = await onLine(second, s.clip, sec);
   await shot('8-mid-flight'); await drag(at.head, at.ahead); await shot('9-matching'); await page.mouse.up(); await wait(300);
@@ -122,7 +122,7 @@ try {
   await shot('12-studio-comet');
 
   // undo the matching, switch to feet, and cancel: nothing is saved without Done
-  await openEditor(); assert.match(await panel(), /Line matched to the ball at one moment/);
+  await openEditor(); await page.click('[data-tx=next]'); assert.match(await panel(), /Line matched to the ball at one moment/);
   await page.click('[data-tx=unsync]'); assert.doesNotMatch(await panel(), /Line matched/); await page.click('[data-txunit=ft]');
   await page.click('[data-tx=cancel]'); await page.waitForSelector('.modal'); assert.match(await page.textContent('.modal'), /Leave without saving\?/);
   await page.click('[data-act=ask-no]'); await wait(200); assert.equal(await page.locator('#trxcv').count(), 1, 'staying keeps the editor open, as it was'); assert.doesNotMatch(await panel(), /Line matched/);
@@ -131,7 +131,7 @@ try {
   // opening and cancelling without touching anything asks nothing
   await openEditor(); await page.click('[data-tx=cancel]'); await page.waitForSelector('[data-act=trace-edit]'); assert.equal(await page.locator('.modal').count(), 0);
   // start over goes back to step 1 and keeps the distance
-  await openEditor(); await page.locator('#trxpanel').evaluate((el) => { el.scrollTop = el.scrollHeight; }); await page.click('[data-tx=again]'); assert.match(await panel(), /Find the hit/); assert.ok(await page.isDisabled('[data-tx=done]'));
+  await openEditor(); await page.click('[data-tx=again]'); assert.match(await panel(), /Find the hit/); assert.ok(await page.isDisabled('[data-tx=done]'));
   await page.click('[data-tx=cancel]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(300); // nothing new was marked, so there is nothing to lose
   s = await saved(); assert.deepEqual(s.clip.tr, third, 'and the saved tracer is untouched');
 
@@ -146,13 +146,13 @@ try {
   assert.match(await page.textContent('[data-act=trace-edit]'), /Change The Tracer/); await shot('14-old-tracer');
   // with tracers switched off for the video, the shot says so and offers to turn them back on
   assert.match(await page.textContent('#app'), /Tracers are turned off for this video/); await page.click('[data-act=trace-on]'); await wait(200); assert.equal((await saved()).look.tracer, true);
-  await openEditor(); assert.match(await panel(), /Shape it and watch/); assert.match(await panel(), /4\.0 seconds/);
+  await openEditor(); assert.match(await panel(), /Shape it and watch/); await page.click('[data-tx=next]'); assert.match(await panel(), /4\.0 seconds/);
   at = await onLine({ q: [0.3, 0.8, 0.5, -0.1, 0.7, 0.5], t0: 1, dur: 4 }, s.clip, null); await drag(at.m, [at.m[0], at.m[1] + 0.02]); await page.mouse.up(); await wait(200);
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(300);
   s = await saved(); assert.ok(s.clip.tr.a && s.clip.tr.m && s.clip.tr.b && !s.clip.tr.q, 'saved as three marks'); assert.deepEqual([s.clip.tr.a, s.clip.tr.b], [[0.3, 0.8], [0.7, 0.5]], 'with the same ends');
 
   // the finished video: the line is drawn over the shot, growing from the hit, and is not there when tracers are switched off
-  await openEditor(); await page.click('summary >> text=Line Color And Style'); await page.click('[data-txcolor=Pink]'); await page.click('[data-txstyle=line]'); await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]');
+  await openEditor(); await page.click('[data-tx=next]'); await page.click('summary >> text=Line Color And Style'); await page.click('[data-txcolor=Pink]'); await page.click('[data-txstyle=line]'); await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]');
   const build = async (name) => {
     await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result', { timeout: 180000 });
     const b64 = await page.evaluate(async () => { const v = document.getElementById('result'); if (!v) return null; const buf = new Uint8Array(await (await fetch(v.src)).arrayBuffer()); let str = ''; for (let i = 0; i < buf.length; i += 8192) str += String.fromCharCode(...buf.subarray(i, i + 8192)); return btoa(str); });

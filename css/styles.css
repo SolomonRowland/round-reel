@@ -195,7 +195,7 @@ canvas.mini.tall{width:74px;aspect-ratio:9/16}
 .trx-panel>.btn{flex:none}
 .trx-prog{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.trx-prog i{display:block;height:100%;background:var(--pine);transition:width .2s}
 .trx-steps{display:flex;align-items:center;gap:5px}
-.trx-steps i{flex:none;width:26px;height:4px;border-radius:2px;background:var(--line)}
+.trx-steps i{flex:none;width:22px;height:4px;border-radius:2px;background:var(--line)}
 .trx-steps i.on{background:#FDC82F}
 .trx-steps span{margin-left:6px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 /* the tracer is a dark room, whatever the app's theme: the picture is what matters */

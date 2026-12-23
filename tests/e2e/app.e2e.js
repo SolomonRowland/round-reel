@@ -51,7 +51,7 @@ try {
   await page.fill('[data-helpq]', 'zoom'); assert.match(await page.textContent('#helplist'), /How do I zoom\?/, 'search finds an answer'); assert.equal(await page.evaluate(() => document.activeElement.dataset.helpq != null), true, 'and the box keeps the keyboard');
   await page.fill('[data-helpq]', 'qqqq'); assert.match(await page.textContent('#helplist'), /Nothing matches/);
   await page.fill('[data-helpq]', 'tracer'); await page.click('#helplist [data-go="settings/help/tracer"]'); await page.waitForSelector('ol.steps');
-  assert.equal(await page.locator('ol.steps li').count(), 6, 'the tracer guide is six steps'); assert.match(await page.textContent('#app'), /Tap the ball at the hit.*Tap where it lands.*Drag the Top.*Tips.*The line runs ahead of the ball.*Does the app find the ball by itself\?/s);
+  assert.equal(await page.locator('ol.steps li').count(), 6, 'the tracer guide is six steps'); assert.match(await page.textContent('#app'), /Tap the ball at the hit.*Tap where it lands.*Shape the flight.*Tips.*The line runs ahead of the ball.*Does the app find the ball by itself\?/s);
   await shot('01d-help-tracer'); await noSideScroll('tracer guide');
   await page.click('.srow >> nth=0'); await title('Scores, Games And Handicaps'); // Next goes to the following guide
   await page.click('[data-go="settings/help"]');

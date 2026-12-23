@@ -15,7 +15,7 @@ const server = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: root
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const HIT = 1;
 const film = (name, secs) => { const f = path.join(out, name); execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', path.join(root, 'assets/hole.jpg'), '-f', 'lavfi', '-i', `aevalsrc='0.9*sin(2*PI*3100*t)*between(t,${HIT},${HIT + 0.012})':d=${secs}:s=48000`,
-  '-vf', 'scale=-2:640,crop=360:640', '-t', String(secs), '-r', '30', '-c:v', 'libvpx', '-b:v', '1500k', '-c:a', 'libopus', f]); return f; };
+  '-vf', 'scale=-2:640,crop=360:640,drawbox=x=176:y=508:w=9:h=9:color=white:t=fill', '-t', String(secs), '-r', '30', '-c:v', 'libvpx', '-b:v', '1500k', '-c:a', 'libopus', f]); return f; };
 const first = film('reel-a.webm', 3), second = film('reel-b.webm', 5);
 let browser;
 try {
@@ -58,10 +58,12 @@ try {
   // straight to the tracer
   await page.click('[data-act=reel-done]'); await page.waitForSelector('#trxcv'); await page.waitForFunction(() => document.getElementById('trxv').readyState >= 2, null, { timeout: 15000 });
   await page.waitForFunction(() => /listened for the hit/.test(document.getElementById('trxpanel').textContent), null, { timeout: 20000 }); await wait(400);
-  await tap(0.5, 0.8); await tap(0.6, 0.45);
+  await tap(0.52, 0.815); // a finger's width off the ball: the dot snaps onto it
+  assert.match(await page.textContent('#trxpanel'), /snapped onto the ball/); await tap(0.6, 0.45);
   await page.waitForFunction(() => /Shape it and watch/.test(document.getElementById('trxpanel').textContent), null, { timeout: 40000 }); await shot('4-tracer');
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=export]'); await wait(500);
   r = await reel(); assert.ok(r.clips[0].tr, 'the tracer is saved'); assert.equal(r.done, true);
+  assert.ok(Math.abs(r.clips[0].tr.a[0] - 180.5 / 360) < 0.008 && Math.abs(r.clips[0].tr.a[1] - 512.5 / 640) < 0.008, 'the line starts on the middle of the ball: ' + r.clips[0].tr.a);
   assert.match(await body(), /Your Reel/); assert.equal(await page.locator('[data-sel]').count(), 1, 'the timeline is the one shot: no opening card, no scorecards');
   let L = await label(); assert.ok(L.n > 3000 && L.x > 200 && L.x + L.w > 660 && L.y < 60 && L.h < 260, 'the label is a small tag in the top right corner: ' + JSON.stringify(L)); await shot('5-studio');
   // the label can be changed in the Studio, and emptied
