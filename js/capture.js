@@ -50,7 +50,11 @@ export async function openCamera(video, wideVideo = true) {
   // picture with a quarter of its short side cut away. Held sideways the extra is trimmed off again and nothing is lost.
   // Held upright for a sideways video, the short side is the width of the video, so the whole sensor gives a third more
   // to see and a sharper picture. A phone that cannot do it, or answers with a small picture, gets the usual one.
-  const want = (w, h) => (snd) => ({ audio: snd({}), video: { facingMode: { ideal: 'environment' }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } });
+  // Sound for video is asked for as it is: no echo cancelling, noise gating or automatic level. Those are made for phone
+  // calls. They narrow the sound, pump the level up and down, and on an iPhone switch the microphone into its call mode.
+  // Plain capture is fuller and steadier, and in stereo where the phone has it.
+  const natural = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } };
+  const want = (w, h) => (snd) => ({ audio: snd(natural), video: { facingMode: { ideal: 'environment' }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } });
   const long = (st) => { const s = st.getVideoTracks()[0].getSettings(); return [Math.max(s.width || 0, s.height || 0), Math.min(s.width || 0, s.height || 0)]; };
   try { stream = await ask(want(1920, 1440)); } catch (e) { if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e; stream = null; }
   // Some phones answer with a smaller 4 by 3 picture. That is still the better one when the phone is upright and the video is
@@ -98,7 +102,7 @@ export function startRecording(to = null) {
   if (!stream) throw new Error('The camera is not on');
   sink = to;
   const mimeType = (mic ? VOICE_TYPES : TYPES).find((t) => MediaRecorder.isTypeSupported(t));
-  recorder = new MediaRecorder(stream, mic ? { mimeType, audioBitsPerSecond: 160_000 } : { mimeType, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 }); // 8 Mbps is plenty for 1080p from a phone, and a third less to store and to read back
+  recorder = new MediaRecorder(stream, mic ? { mimeType, audioBitsPerSecond: 160_000 } : { mimeType, videoBitsPerSecond: 12_000_000, audioBitsPerSecond: 192_000 }); // a recording goes straight to storage now, so it can be kept at full quality without filling memory
   chunks = [];
   const out = sink;
   recorder.ondataavailable = (e) => { if (!e.data || !e.data.size) return; if (out) out.add(e.data); else chunks.push(e.data); };

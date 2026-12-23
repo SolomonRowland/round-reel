@@ -45,7 +45,7 @@ export function tracerEditor(root, o) {
   <div class="trx-main"><div class="trx-pic">
     <div class="frame"><video id="trxv" playsinline preload="auto"></video><canvas id="trxcv" width="${W}" height="${H}"></canvas></div>
     <div class="trx-bar"><button class="btn icon" data-tx="back" aria-label="One frame back">${icon(BACK1)}</button><button class="btn icon trx-play" data-tx="play" aria-label="Play">${icon(PLAY)}</button><button class="btn icon" data-tx="fwd" aria-label="One frame on">${icon(FWD1)}</button>
-      <span class="grow" id="trxtime" aria-live="off"></span><button class="chip" data-tx="slow" aria-pressed="${!!s.slow}">Slow</button></div>
+      <span class="grow" id="trxtime" aria-live="off"></span>${hi - lo > 15 ? '<button class="chip" data-tx="jb" aria-label="One second back">\u22121s</button><button class="chip" data-tx="jf" aria-label="One second on">+1s</button>' : ''}<button class="chip" data-tx="slow" aria-pressed="${!!s.slow}">Slow</button></div>
     <div class="trx-scrub"><input type="range" id="trxscrub" min="${lo}" max="${hi}" step="0.01" value="${s.time}" aria-label="Move through the clip"><i id="trxhit" hidden></i><i id="trxland" hidden></i></div>
   </div><div class="trx-panel col" id="trxpanel"></div></div>`;
   const $ = (q) => root.querySelector(q), v = $('#trxv'), cv = $('#trxcv'), ctx = cv.getContext('2d'), scrub = $('#trxscrub'), panel = $('#trxpanel');
@@ -350,7 +350,7 @@ export function tracerEditor(root, o) {
     if (s.cam === 'done' && (s.camRaw ? covers(s.camRaw, d.t0) : s.camFrom <= d.t0 && d.t0 <= s.camTo)) { d.cam = s.camRaw; return; } // already watched
     if (camJob) camJob.stop();
     s.cam = 'run'; s.camPct = 0; s.camRaw = null; delete d.cam;
-    const a = Math.max(lo, d.t0 - 0.5), b = Math.min(hi, d.t0 + 14), job = (camJob = watchCamera(o.url, a, b, { host: root, onProgress: (k) => { s.camPct = k; const bar = $('#trxprog'); if (bar) bar.style.width = Math.round(k * 100) + '%'; } }));
+    const a = Math.max(lo, d.t0 - 0.5), b = Math.min(hi, d.t0 + 10), job = (camJob = watchCamera(o.url, a, b, { host: root, onProgress: (k) => { s.camPct = k; const bar = $('#trxprog'); if (bar) bar.style.width = Math.round(k * 100) + '%'; } }));
     job.then((res) => {
       if (dead || camJob !== job) return;
       const cam = s.camSkip ? null : res.cam, t = s.d;
@@ -398,6 +398,7 @@ export function tracerEditor(root, o) {
   root.addEventListener('click', (ev) => {
     const el = ev.target.closest('button'); if (!el || el.disabled || !root.contains(el)) return;
     const d = el.dataset, t = s.d;
+    if (d.tx === 'jb' || d.tx === 'jf') { v.pause(); seek(clamp(cur() + (d.tx === 'jb' ? -1 : 1), lo, hi)); return; } // a long clip: the slider is coarse, so there are one second steps as well as one frame steps
     if (d.tx === 'back' || d.tx === 'fwd') { if (Date.now() - held > 600) step(d.tx === 'back' ? -1 : 1); return; } // a finger already stepped on the way down; this is for keyboards
     if (d.tx in nudge) {
       if (!v.paused) v.pause();

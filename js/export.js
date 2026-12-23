@@ -68,7 +68,7 @@ export async function exportRound(r, look, opts) {
   await loadFonts([look.font]);
 
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; // clips are scaled to the video's size with the better filter
   const back = document.createElement('canvas'); back.width = W; back.height = H;
   const bctx = back.getContext('2d'); bctx.fillStyle = '#0E1512'; bctx.fillRect(0, 0, W, H);
 
@@ -92,7 +92,8 @@ export async function exportRound(r, look, opts) {
     target = new StreamTarget(await onDisk.createWritable(), { chunked: true });
   } catch (e) { onDisk = null; target = new BufferTarget(); }
   const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
-  const vs = new CanvasSource(canvas, { codec: vcodec, bitrate: opts.size === 720 ? QUALITY_MEDIUM : QUALITY_HIGH });
+  // A sharper picture than the library's own presets give: about 10 Mbps at Full HD and 5 Mbps at 720p, in line with what video sites ask for.
+  const vs = new CanvasSource(canvas, { codec: vcodec, bitrate: opts.size === 720 ? 5_000_000 : 10_000_000 });
   output.addVideoTrack(vs);
   let as = null;
   if (acodec) { as = new AudioSampleSource({ codec: acodec, bitrate: QUALITY_HIGH }); output.addAudioTrack(as); }
@@ -165,9 +166,22 @@ export async function exportRound(r, look, opts) {
     if (a > 0) { ctx.save(); ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   };
   /** Add `secs` of drawn frames. `draw(time)` is called for each one. */
-  const drawn = async (secs, fps, draw) => {
-    const from = t, n = Math.round(secs * fps);
-    await Promise.all([(async () => { for (let i = 0; i < n; i++) { await draw(i / fps); veil(i / fps, secs); await vs.add(from + i / fps, 1 / fps); frames++; } })(), silence(from, secs)]);
+  /**
+   * `still` is a stretch of the card, [from, to] in seconds, where nothing on it moves. Those moments are drawn once and
+   * written five times a second, in place of thirty, which makes cards several times quicker to build and looks the same.
+   */
+  const drawn = async (secs, fps, draw, still = null) => {
+    const from = t, n = Math.round(secs * fps), hold = still && !cur.fadeIn && !cur.fadeOut && still[1] - still[0] > 0.6 ? still : null, slow = 1 / 5;
+    await Promise.all([(async () => {
+      for (let i = 0; i < n;) {
+        const at = i / fps;
+        if (hold && at >= hold[0] && at + slow <= hold[1]) { // a frame that stands for a fifth of a second
+          if (!hold.done) { await draw(at); hold.done = true; }
+          await vs.add(from + at, slow); frames++; i += Math.round(slow * fps); continue;
+        }
+        await draw(at); veil(at, secs); await vs.add(from + at, 1 / fps); frames++; i++;
+      }
+    })(), silence(from, secs)]);
     t = from + secs; say(t / total, '');
   };
 
@@ -183,22 +197,22 @@ export async function exportRound(r, look, opts) {
     } else if (it.k === 'meet') {
       say(t / total, 'Player introductions');
       const mm = meetModel(r, it.pid); drawMeetBack(bctx, W, H, look, formatName(r).toUpperCase());
-      await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawMeet(ctx, W, H, mm, look, opts.photos, time, it.len); });
+      await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawMeet(ctx, W, H, mm, look, opts.photos, time, it.len); }, [0.6, it.len - 0.45]);
     } else if (it.k === 'hole') {
       say(t / total, 'Hole ' + holeNo(r, it.h) + ' card');
       const hm = holeCardModel(r, it.h);
       // a flyover card sits over one of the round's course photos, when it has any
       const fly = it.fly && r.bgs && r.bgs.length ? await opts.getClip(r.bgs[it.h % r.bgs.length]).then((b) => (b ? createImageBitmap(b) : null)).catch(() => null) : null;
-      await drawn(it.len, 30, (time) => drawHoleCard(ctx, W, H, hm, look, time, it.len, fly));
+      await drawn(it.len, 30, (time) => drawHoleCard(ctx, W, H, hm, look, time, it.len, fly), [1.0, it.len - 0.4]);
       if (fly && fly.close) fly.close();
     } else if (it.k === 'info') {
       say(t / total, it.label + ' card');
       const xm = infoModel(r, look, it.kind);
-      await drawn(it.len, 30, (time) => drawInfo(ctx, W, H, xm, look, opts.photos, time, it.len, opts.logo));
+      await drawn(it.len, 30, (time) => drawInfo(ctx, W, H, xm, look, opts.photos, time, it.len, opts.logo), [1.8, it.len - 0.4]);
     } else if (it.k === 'stats') {
       say(t / total, 'Stats card');
       const sm = statsModel(r);
-      await drawn(it.len, 30, (time) => drawStats(ctx, W, H, sm, look, time, it.len));
+      await drawn(it.len, 30, (time) => drawStats(ctx, W, H, sm, look, time, it.len), [1.5, it.len - 0.4]);
     } else if (it.k === 'winner') {
       say(t / total, 'Winner card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, finalModel(r), look, opts.photos));
@@ -206,7 +220,7 @@ export async function exportRound(r, look, opts) {
       say(t / total, 'Final card');
       // the closing scorecard grows in over a plain background in the board colour
       const fm = finalCardModel(r); drawPlain(bctx, W, H, look);
-      await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm, look, opts.photos, time / RECAP_GROW_SECONDS, null); });
+      await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawFull(ctx, W, H, fm, look, opts.photos, time / RECAP_GROW_SECONDS, null); }, [RECAP_GROW_SECONDS + 0.2, it.len - 0.4]);
     } else if (it.k === 'recap') {
       say(t / total, 'Hole ' + holeNo(r, it.h) + ' scoreboard');
       const fm = fullModel(r, it.h), from = boardRect(W, H, boardModel(r, it.h, look, 0), look);
