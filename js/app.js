@@ -11,7 +11,7 @@ import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, 
 import { captionAt, retime, speechOf } from './captions.js';
 import { hitMoment } from './tracer.js';
 import { tracerEditor } from './trace-edit.js';
-import { loadState, saveState, putClip, getClip, deleteClip, keepStorage } from './store.js';
+import { loadState, saveState, putClip, getClip, deleteClip, keepStorage, putPart, getParts, deleteParts, sweepParts } from './store.js';
 import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
 import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 83; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 84; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -1331,7 +1331,7 @@ const heard = {}; // the moment of the hit in each clip, found by its sound
 function hearHit(c) {
   const key = c.id + ':' + c.a + ':' + c.b;
   if (!(key in heard)) heard[key] = (async () => {
-    if (c.size > 150e6 || c.dur > 150) return -1; // too much to hold in memory at once
+    if (c.b - c.a > 150) return -1; // only the sound between the trim marks is read, and more than this is too long to be one shot
     const blob = await getClip(c.id).catch(() => null), pcm = blob && (await speechOf(blob, c.a, c.b)), at = pcm ? hitMoment(pcm, 16000) : -1;
     return at < 0 ? -1 : c.a + at;
   })().catch(() => -1);
@@ -1353,10 +1353,12 @@ async function openTracer() {
 }
 
 /* ---------- clips ---------- */
-async function addClip(blob, seconds, filmed) {
+async function addClip(blob, seconds, filmed, rec = null) {
   const r = round(), { measure } = await import('./export.js');
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  await putClip(id, blob); measureStorage();
+  // a filmed clip is already in storage in pieces, so only a note of which pieces is saved; anything else is stored whole
+  if (rec && rec.parts) await putClip(id, { parts: rec.parts, type: rec.type }); else { await putClip(id, blob); if (rec && rec.drop) await rec.drop(); }
+  measureStorage();
   const m = await measure(blob);
   const dur = Math.round((m.dur > 0 ? m.dur : seconds || 0) * 100) / 100;
   if (!dur) { await deleteClip(id); throw new Error('That recording could not be read.'); }
@@ -1424,6 +1426,28 @@ async function stayAwake(on) {
     if (!on && awake) { await awake.release(); awake = null; }
   } catch (e) { /* not supported */ }
 }
+/**
+ * Where a recording goes while it is being filmed: straight to storage, a second at a time, so that a long take does not
+ * pile up in the phone's memory. A piece that cannot be written is kept in memory so nothing is lost. When the recording
+ * stops, the clip is those pieces joined, which stay on disk.
+ */
+function recSink() {
+  const rid = 'rec-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), held = new Map();
+  let n = 0, chain = Promise.resolve();
+  return {
+    add(blob) { const i = n++; chain = chain.then(() => putPart(rid, i, blob)).catch(() => { held.set(i, blob); }); },
+    async finish(type) {
+      await chain;
+      if (held.size) { // storage refused some pieces: fall back to one whole clip made from what was written and what was kept
+        const disk = await getParts(rid).catch(() => []), all = []; let d = 0;
+        for (let i = 0; i < n; i++) all.push(held.has(i) ? held.get(i) : disk[d++]);
+        return { blob: new Blob(all.filter(Boolean), { type }), drop: () => deleteParts(rid).catch(() => {}) };
+      }
+      const parts = await getParts(rid);
+      return { blob: new Blob(parts, { type }), parts: rid, type };
+    },
+  };
+}
 const REEL_SECONDS = 120; // the longest a Reel records
 function beginRecording() {
   const show = () => {
@@ -1431,7 +1455,7 @@ function beginRecording() {
     if ((round() || {}).reel && cam.recording() && cam.elapsed() >= REEL_SECONDS && !ui.busy) { ui.msg = 'A Reel stops at two minutes, so the recording was saved there.'; toggleRecord(); }
   };
   ui.msg = '';
-  try { cam.startRecording(); } catch (e) { ui.msg = 'Recording could not start: ' + (e.message || e); return redraw(); }
+  try { cam.startRecording(recSink()); } catch (e) { ui.msg = 'Recording could not start: ' + (e.message || e); return redraw(); }
   ui.zk = [[0, ui.zoom || 1]];
   clearInterval(tick); tick = setInterval(show, 250);
   redraw();
@@ -1457,7 +1481,7 @@ async function toggleRecord() {
   clearInterval(tick);
   const got1 = await cam.stopRecording();
   ui.busy = 'Saving the clip…'; redraw();
-  try { if (got1) await addClip(got1.blob, got1.seconds, true); else ui.msg = 'Nothing was recorded.'; } catch (e) { ui.msg = String(e.message || e); }
+  try { if (got1) await addClip(got1.blob, got1.seconds, true, got1); else ui.msg = 'Nothing was recorded.'; } catch (e) { if (got1 && got1.parts) deleteParts(got1.parts).catch(() => {}); ui.msg = String(e.message || e); }
   ui.busy = ''; redraw();
 }
 
@@ -1514,8 +1538,17 @@ async function writeCaptionsNow(missingOnly) {
       let n = 0, heard = 0;
       for (const c of todo) {
         tell('Listening to clip ' + ++n + ' of ' + todo.length + '…');
-        const blob = await getClip(c.id).catch(() => null), pcm = blob && (await C.speechOf(blob, 0, c.dur));
-        c.cap = pcm && !C.quiet(pcm) ? await C.hear(pcm, 0) : [];
+        // A long clip is listened to a minute at a time, with a pause between, so the phone stays responsive and only a
+        // minute of sound is ever held at once.
+        const blob = await getClip(c.id).catch(() => null), cap = [], WIN = 60;
+        for (let t = 0; blob && t < c.dur; t += WIN) {
+          if (c.dur > WIN) tell('Listening to clip ' + n + ' of ' + todo.length + ', ' + Math.round((t / c.dur) * 100) + '%…');
+          const pcm = await C.speechOf(blob, t, Math.min(c.dur, t + WIN));
+          if (pcm && !C.quiet(pcm)) cap.push(...(await C.hear(pcm, t)));
+          await new Promise((ok) => setTimeout(ok, 30));
+          if (!round() || round().id !== r.id || !r.clips.includes(c)) break; // the round was left, or the clip deleted, while it was being listened to
+        }
+        c.cap = cap;
         if (c.cap.length) heard++; save();
       }
       ui.msg = heard ? 'Captions are written for ' + heard + (heard === 1 ? ' clip.' : ' clips.') + ' Tap a clip to read or fix them.' : 'No words were heard in ' + (todo.length === 1 ? 'that clip.' : 'those clips.');
@@ -2019,5 +2052,6 @@ applyTheme();
 cam.setMic(profile().micId);
 try { if (!localStorage.getItem(TOUR_KEY)) ui.tour = 0; } catch (e) { /* private mode: no tour, nothing to remember it by */ }
 measureStorage();
+sweepParts().then((n) => { if (n) measureStorage(); }).catch(() => {}); // pieces of a recording that was cut off before it was saved
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
