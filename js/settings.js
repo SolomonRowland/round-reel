@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [70, 'December 23, 2026', ['Filming Page: the club row is gone. Add a club to any shot afterwards in the Studio. Distance stays, on one line.', 'Saved Clip: now one slim row with four icons for Redo, Swap Player, Highlight and Note.']],
   [69, 'December 23, 2026', ['Filming Page: the club you picked stays in view on the club row.']],
   [68, 'December 23, 2026', ['Filming Page: distance and club are always on show above the record button, with clubs on one row that slides. Scores and Finish Hole now come straight after the record button.', 'Video Layout: the switches are grouped into On the Scoreboard, Cards and Moments, and Tracer and Captions. Channel name has its own section.', 'Awards: a tie now names both players, and an award nobody earned is left out.', 'Final page: the stats table fits the screen. The Studio Music section opens and closes like the others.']],
   [67, 'December 23, 2026', ['Highlight Reel: Build Highlights in the Studio makes a short video from your starred shots and every birdie or better.', 'Thumbnail Maker: pause a clip on a good frame, type a few big words, and save a picture for the video.', 'Music Lowers for Voices: the music dips when someone talks and comes back after. Switch it off under Music if you prefer.', 'Trim Around the Hit: one tap cuts a shot to a few seconds before the hit and enough after for the ball to land.']],

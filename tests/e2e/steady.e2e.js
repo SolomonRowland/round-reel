@@ -43,7 +43,7 @@ try {
 
   await page.goto(URL); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]'); await page.click('[data-go=look]'); await page.click('[data-act=start]');
   await page.click('[data-act=tee]'); await page.setInputFiles('[data-import]', film);
-  await page.waitForFunction(() => document.body.textContent.includes('Saved: shot 1'), null, { timeout: 30000 });
+  await page.waitForFunction(() => document.body.textContent.includes('Shot 1'), null, { timeout: 30000 });
   await page.click('[data-act=hole-done]'); await wait(600); await page.click('[data-act=finish]'); await page.waitForSelector('[data-go=studio]');
   await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel]'); await wait(300); await page.locator('[data-sel]', { hasText: 'Player 1' }).first().click(); await wait(500);
   await page.click('[data-act=trace-edit]'); await page.waitForSelector('#trxcv'); await page.waitForFunction(() => document.getElementById('trxv').readyState >= 2, null, { timeout: 15000 });

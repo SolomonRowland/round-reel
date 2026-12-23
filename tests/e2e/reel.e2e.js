@@ -52,7 +52,7 @@ try {
   assert.match(await body(), /SAM PLAYER · HOLE 3 · PAR 5 · 140 YDS/); assert.equal(await page.locator('[data-act=reel-done]').count(), 0, 'no tracer step before there is a clip');
   assert.equal(await page.locator('[data-act=hole-done]').count() + await page.locator('[data-score]').count(), 0, 'no scores on a Reel');
   // one recording: a second take replaces the first
-  await page.setInputFiles('[data-import]', first); await page.waitForFunction(() => document.body.textContent.includes('Saved: shot 1'), null, { timeout: 30000 });
+  await page.setInputFiles('[data-import]', first); await page.waitForFunction(() => document.body.textContent.includes('Shot 1'), null, { timeout: 30000 });
   await page.setInputFiles('[data-import]', second); await page.waitForFunction(() => document.body.textContent.includes('Shot filmed, 0:05'), null, { timeout: 30000 });
   r = await reel(); assert.equal(r.clips.length, 1, 'only the last take is kept'); assert.equal(r.clips[0].club, '8i'); await shot('3-filmed');
   // straight to the tracer

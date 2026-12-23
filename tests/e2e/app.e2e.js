@@ -137,11 +137,8 @@ try {
   await page.click('[data-act=tee]'); await page.waitForSelector('#rec');
   for (let hole = 0; hole < 2; hole++) {
     if (hole === 1) { // distance and club for the next shot; the owner's own bag points out a club
-      await openFold('shot'); await page.fill('[data-nextyd]', '250');
-      assert.match(await page.textContent('#tipline'), /your Driver is the closest, at 255/, 'the profile\u2019s club distances suggest a club');
-      assert.ok(await page.locator('[data-nextclub=driver].tip').count(), 'and it is marked');
-      await page.click('[data-who]:nth-child(2)'); assert.equal(await page.locator('.tip').count(), 0, 'nothing is suggested for someone else');
-      await page.fill('[data-nextyd]', '152'); await page.click('[data-nextclub="7i"]'); await shot('08f-film-details');
+      assert.equal(await page.locator('[data-nextclub]').count(), 0, 'no club is asked for while filming');
+      await page.click('[data-who]:nth-child(2)'); await page.fill('[data-nextyd]', '152'); await shot('08f-film-details');
     }
     await page.click('#rec'); await wait(2200);
     if (hole === 0) await shot('08-film-recording');
@@ -160,12 +157,12 @@ try {
       await shot('08c-film-redo');
     }
     if (hole === 1) { // the clip just saved can be starred, noted and moved to the player who really hit it
-      assert.match(await page.textContent('#saved'), /Saved: shot 1 for Player 2.*152 yards/s, 'the saved card says what the clip was filed as');
+      assert.match(await page.textContent('#saved'), /Shot 1 · Player 2.*152 yards/s, 'the saved card says what the clip was filed as');
       await page.click('[data-act=lc-star]'); await page.click('[data-act=lc-note]'); await page.click('[data-tag="Great shot"]'); await page.fill('[data-clipnote]', 'Great shot, off the tree');
       await page.click('[data-act=lc-who]'); await page.click('[data-lcwho]:nth-child(3)');
       const last = (await page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).rounds[0])).clips.slice(-1)[0];
-      assert.deepEqual([!['p1', 'p2'].includes(last.who), last.star, last.note, last.club, last.yd], [true, true, 'Great shot, off the tree', '7i', 152], 'star, note, club and distance are kept with the clip');
-      assert.match(await page.textContent('#saved'), /shot 1 for Player 3/, 'Wrong Player moves the clip');
+      assert.deepEqual([!['p1', 'p2'].includes(last.who), last.star, last.note, last.club || '', last.yd], [true, true, 'Great shot, off the tree', '', 152], 'star, note, club and distance are kept with the clip');
+      assert.match(await page.textContent('#saved'), /Shot 1 · Player 3/, 'Wrong Player moves the clip');
       await page.click('[data-act=lc-who]'); await page.click('[data-lcwho]:nth-child(2)'); await shot('08e-film-saved');
       assert.match(await page.textContent('[data-who]:nth-child(2)'), /Shot 2 is next/, 'the picker counts the moved clip');
       await page.click('[data-who]:nth-child(1)');
