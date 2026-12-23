@@ -555,11 +555,19 @@ export function timeline(r, look) {
   // A voice recording has no picture, so the opening card always plays over it.
   const firstIntro = r.clips.find((c) => c.h < 0), over = firstIntro && (look.introBg === 'clip' || firstIntro.au);
   if (!over) out.push({ k: 'intro', group: 'Open', label: 'Intro', len: INTRO_SECONDS });
-  r.clips.forEach((c, i) => { if (c.h >= 0) return; extra(c, i, 'Open'); if ((over && c === firstIntro) || c.au) Object.assign(out[out.length - 1], { card: 'intro', label: c.au ? 'Voice' : 'Intro' }); });
+  r.clips.forEach((c, i) => { if (c.h >= 0 || c.pid) return; extra(c, i, 'Open'); if ((over && c === firstIntro) || c.au) Object.assign(out[out.length - 1], { card: 'intro', label: c.au ? 'Voice' : 'Intro' }); });
   // Player introductions: one card each, at the side of the picture. They play over the filmed intro for as long as it
   // lasts, after the opening card has gone, and any players it has no room for get a few seconds of their own after it.
+  // A player's own filmed intro comes next, in playing order, with that player's card on it for as long as it lasts.
+  const own = new Set();
+  r.players.forEach((p) => r.clips.forEach((c, i) => {
+    if (c.h >= 0 || c.pid !== p.id || own.has(p.id)) return;
+    own.add(p.id); extra(c, i, 'Open'); const it = out[out.length - 1];
+    it.label = ((p.name || '').trim().split(/\s+/)[0] || 'Player').slice(0, 8); it.pid = p.id;
+    if (!c.au && it.len > 1) it.meet = [{ pid: p.id, at: 0.3, dur: Math.max(1, it.len - 0.3) }];
+  }));
   if (look.meet) {
-    const ids = r.players.map((p) => p.id), host = out.find((x) => x.k === 'clip' && x.h < 0 && !x.au);
+    const ids = r.players.map((p) => p.id).filter((id) => !own.has(id)), host = out.find((x) => x.k === 'clip' && x.h < 0 && !x.au && !x.pid);
     if (host) { const from = host.card === 'intro' ? INTRO_SECONDS : 0.4; host.meet = []; while (ids.length && from + (host.meet.length + 1) * MEET_SECONDS <= host.len + 0.05) host.meet.push({ pid: ids.shift(), at: from + host.meet.length * MEET_SECONDS }); }
     ids.forEach((pid) => { const p = r.players.find((x) => x.id === pid); out.push({ k: 'meet', group: 'Open', pid, label: ((p.name || '').trim().split(/\s+/)[0] || 'Player').slice(0, 8), len: MEET_SECONDS }); });
   }

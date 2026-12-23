@@ -27,6 +27,7 @@ try {
     const keys = await page.$$eval('#app button[aria-pressed="false"]:not(#rec)', (els) => els.filter((b) => b.getClientRects().length).map((b) => JSON.stringify(b.dataset)));
     for (const key of [...new Set(keys)]) {
       const find = (k) => [...document.querySelectorAll('#app button')].find((b) => JSON.stringify(b.dataset) === k);
+      await page.waitForFunction(() => !document.getElementById('capmsg'), null, { timeout: 180000 }); // captions being written in the background redraw the page when they finish
       await page.evaluate(() => document.querySelectorAll('#app details').forEach((d) => { d.open = true; })); // a dropdown shuts after each pick
       const before = await page.evaluateHandle(find, key);
       if (!(await before.evaluate((b) => !!b && b.getAttribute('aria-pressed') === 'false'))) continue; // an earlier tap changed the screen
