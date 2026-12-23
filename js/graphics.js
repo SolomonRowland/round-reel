@@ -1020,17 +1020,18 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
  */
 export function drawCaption(ctx, W, H, text, look, avoid, low) {
   if (!text) return;
-  const u = W / 100, tall = H > W, size = (tall ? 4.6 : 2.5) * u, maxW = W * (tall ? 0.86 : 0.7), pad = size * 0.5, lh = size * 1.25;
+  // Small and out of the way: one short line, across the picture from the scoreboard. With the board at the top the
+  // words sit bottom centre; with the board at the bottom they sit in the top corner on the other side. Over a card
+  // (`low`) they are always centred, at that height. White or black lettering, on a soft card or on nothing.
+  const u = unit(W, H), tall = H > W, size = 2.1 * u, pad = size * 0.55, c = look.corner || 'tr', dark = look.capColor === 'black', card = look.capCard !== false;
   ctx.save(); pen(ctx, look, 600, size);
-  const words = String(text).split(/\s+/), lines = []; let cur = '';
-  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (cur && ctx.measureText(t).width > maxW) { lines.push(cur); cur = w; } else cur = t; }
-  if (cur) lines.push(cur);
-  if (lines.length > 2) { lines.length = 2; while (ctx.measureText(lines[1] + '\u2026').width > maxW && lines[1].includes(' ')) lines[1] = lines[1].slice(0, lines[1].lastIndexOf(' ')); lines[1] += '\u2026'; }
-  const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + pad * 2, bh = lines.length * lh + pad * 1.2;
-  const x = (W - bw) / 2; let y = H * (low || (tall ? 0.8 : 0.86)) - bh;
-  if (avoid && avoid.x < x + bw && avoid.x + avoid.w > x && avoid.y < y + bh && avoid.y + avoid.h > y) y = avoid.y - bh - size * 0.4;
-  ctx.fillStyle = 'rgba(8,12,10,.78)'; box(ctx, x, y, bw, bh, size * 0.35); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  lines.forEach((l, i) => ctx.fillText(l, W / 2, y + pad * 0.6 + lh * (i + 0.5)));
+  const line = clipText(ctx, String(text).replace(/\s+/g, ' ').trim(), W * (tall ? 0.8 : 0.5)), tw = ctx.measureText(line).width, bw = tw + pad * 2, bh = size * 1.25 + pad * 0.9;
+  const bottom = !!low || c[0] === 't', x = bottom ? (W - bw) / 2 : c[1] === 'l' ? W - 3 * u - bw : 3 * u, y = bottom ? H * (low || (tall ? 0.86 : 0.9)) - bh : 9.5 * u;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  if (card) { ctx.fillStyle = dark ? 'rgba(255,255,255,.74)' : 'rgba(8,12,10,.62)'; box(ctx, x, y, bw, bh, size * 0.4); ctx.fill(); }
+  else { ctx.shadowColor = dark ? 'rgba(255,255,255,.85)' : 'rgba(0,0,0,.8)'; ctx.shadowBlur = size * 0.35; ctx.shadowOffsetY = dark ? 0 : size * 0.06; }
+  ctx.fillStyle = dark ? '#101512' : '#FFFFFF';
+  ctx.fillText(line, x + pad, y + bh / 2 + size * 0.04);
+  if (!card) ctx.fillText(line, x + pad, y + bh / 2 + size * 0.04); // twice, so the soft edge is strong enough to read over grass
   ctx.restore();
 }

@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 74; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 75; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -644,7 +644,7 @@ function lookScreen() {
   const k = r.look;
   return `${tpl ? head(r.tplId ? 'Edit Layout' : 'New Layout', 'layouts', 'Layouts') : head('Video Layout', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
-  <div class="seg">${[['intro', 'Opening'], ...(k.meet ? [['meet', 'Players']] : []), ...(k.holeCards ? [['hole', 'Tee']] : []), ['play', 'Play'], ['recap', k.meet || k.holeCards ? 'Hole' : 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:${k.meet && k.holeCards ? 12 : k.meet || k.holeCards ? 13 : 14}px;padding:0 2px;white-space:nowrap" data-preview="${id}" aria-pressed="${ui.preview === id || (id === 'play' && ['pop', 'status', 'replay'].includes(ui.preview)) || (id === 'final' && ui.preview === 'stats')}">${n}</button>`).join('')}</div></div>
+  <div class="seg">${[['intro', 'Opening'], ...(k.meet ? [['meet', 'Players']] : []), ...(k.holeCards ? [['hole', 'Tee']] : []), ['play', 'Play'], ['recap', k.meet || k.holeCards ? 'Hole' : 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:${k.meet && k.holeCards ? 12 : k.meet || k.holeCards ? 13 : 14}px;padding:0 2px;white-space:nowrap" data-preview="${id}" aria-pressed="${ui.preview === id || (id === 'play' && ['pop', 'status', 'replay', 'caption'].includes(ui.preview)) || (id === 'final' && ui.preview === 'stats')}">${n}</button>`).join('')}</div></div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
     : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
   <h2 class="sect">Video</h2>
@@ -680,6 +680,8 @@ function lookScreen() {
     ${tgl('tracer', 'Shot tracer', k.tracer, 'A line that follows the ball. You add one to each shot in the Studio')}
     ${k.tracer ? `${tgl('traceApex', 'Mark the top of the flight', k.traceApex, 'A small APEX label where the ball is highest')}${tgl('traceStay', 'Keep the line after the ball lands', k.traceStay, 'When off, the line fades out a moment after landing')}` : ''}
     ${tgl('captions', 'Captions', k.captions, 'What is said shows as words on the video. They are written in the studio')}</div></div>
+  ${k.captions ? `<div class="col"><h2>Caption Text</h2><div class="seg"><button data-capcolor="white" aria-pressed="${k.capColor !== 'black'}">White</button><button data-capcolor="black" aria-pressed="${k.capColor === 'black'}">Black</button></div></div>
+  <div class="col"><h2>Caption Style</h2><div class="seg"><button data-capcard="1" aria-pressed="${k.capCard !== false}">On a Card</button><button data-capcard="0" aria-pressed="${k.capCard === false}">Text Only</button></div></div>` : ''}
   ${k.meet ? `<div class="col"><h2>Intro Card Side</h2><div class="seg"><button data-meetside="left" aria-pressed="${k.meetSide !== 'right'}">Left</button><button data-meetside="right" aria-pressed="${k.meetSide === 'right'}">Right</button></div></div>` : ''}
   ${k.recap ? `<div class="col"><h2>Behind the Scorecard</h2>
       <div class="seg"><button data-between="replay" aria-pressed="${k.between !== 'photo'}">Replay Last Shot</button><button data-between="photo" aria-pressed="${k.between === 'photo'}">Your Photos</button></div>
@@ -990,6 +992,8 @@ function studio() {
     ${drop('mus', `Music<br><span class="muted">${musicOf(k).on ? 'On' : 'Off'}</span>`, musicPanel(r, k).replace(/<p class="muted">[^<]*<\/p>/g, ''), musicOf(k).on || ui.musOpen)}
     <div class="card pad col"><h2>Captions</h2>
       <div class="card"><button class="toggle" data-act="cap-on" aria-pressed="${!!k.captions}"><span>Show captions on the video</span><span class="track"><i></i></span></button></div>
+      ${k.captions ? `<div class="col"><h2>Caption Text</h2><div class="seg"><button data-capcolor="white" aria-pressed="${k.capColor !== 'black'}">White</button><button data-capcolor="black" aria-pressed="${k.capColor === 'black'}">Black</button></div></div>
+      <div class="col"><h2>Caption Style</h2><div class="seg"><button data-capcard="1" aria-pressed="${k.capCard !== false}">On a Card</button><button data-capcard="0" aria-pressed="${k.capCard === false}">Text Only</button></div></div>` : ''}
       ${k.captions ? (ui.cap ? `<p class="note" id="capmsg">${esc(ui.cap.label)}</p>` : `${(() => { const done = r.clips.filter((c) => c.cap).length, all = r.clips.length; return `<button class="btn ${done < all ? 'primary' : ''}" data-act="cap-write" ${all ? '' : 'disabled'}>${done && done >= all ? 'Write Them Again' : done ? 'Write Captions for the Other ' + (all - done) : 'Write Captions'}</button>
         <p class="muted">${done ? done + ' of ' + all + (all === 1 ? ' clip' : ' clips') + ' written.' : 'The first time downloads about 45 MB. Use Wi-Fi.'}</p>`; })()}`) : ''}
       ${k.captions && clip && !ui.cap ? `<label class="col" style="gap:4px">Captions for this clip<textarea data-cap rows="${Math.max(2, Math.min(6, (clip.cap || []).length + 1))}" placeholder="${clip.cap ? 'No words were heard in this clip. Type some here if you like.' : 'Not written yet. Tap the button above, or type here.'}">${esc((clip.cap || []).map((x) => x.t).join('\n'))}</textarea></label>` : ''}</div>
@@ -1065,7 +1069,8 @@ function paint(animate) {
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, s.sampleLast, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, s.sampleLast), k, ph, 1, null); } }
     else { scene(); if (k.tracer) drawTrace(ctx, W, H, SAMPLE_TRACE, Infinity, traceMap(W, H, W, H, false), k); drawBoard(ctx, W, H, boardModel(s, s.hole, k, 2, (s.players[1] || s.players[0]).id, { yd: 152, club: '7i' }), k, ph); }
     if (ui.preview === 'replay') drawReplayTag(ctx, W, H, k);
-    if (['play', 'pop', 'status', 'replay'].includes(ui.preview)) drawMark(ctx, W, H, k, logoOf(k));
+    if (ui.preview === 'caption') drawCaption(ctx, W, H, 'right at the flag', k);
+    if (['play', 'pop', 'status', 'replay', 'caption'].includes(ui.preview)) drawMark(ctx, W, H, k, logoOf(k));
   } else if (v === 'film') {
     if (ui.side || ui.outro || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
     else if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
@@ -1358,8 +1363,29 @@ async function makeThumb() {
   const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + '-thumbnail.jpg';
   ui.thumb = { url: URL.createObjectURL(blob), name, file: new File([blob], name, { type: 'image/jpeg' }) };
 }
+/** Listens to the clips and writes their captions. Nothing but each clip's own recorded sound is heard: music is only added when the video is built. */
+async function writeCaptions(missingOnly) {
+    const r = round(), again = !missingOnly && r.clips.length && r.clips.every((c) => c.cap), todo = r.clips.filter((c) => again || !c.cap);
+    if (!todo.length || ui.cap) return; // nothing to do, or already listening
+    const tell = (label) => { ui.cap = { label }; const el = document.getElementById('capmsg'); if (el) el.textContent = label; else redraw(); };
+    tell('Getting the speech model ready…');
+    try {
+      const C = await import('./captions.js');
+      await C.loadSpeech((f) => tell('Downloading the speech model, ' + Math.round(f * 100) + '%. This only happens once.'));
+      let n = 0, heard = 0;
+      for (const c of todo) {
+        tell('Listening to clip ' + ++n + ' of ' + todo.length + '…');
+        const blob = await getClip(c.id).catch(() => null), pcm = blob && (await C.speechOf(blob, 0, c.dur));
+        c.cap = pcm && !C.quiet(pcm) ? await C.hear(pcm, 0) : [];
+        if (c.cap.length) heard++; save();
+      }
+      ui.msg = heard ? 'Captions are written for ' + heard + (heard === 1 ? ' clip.' : ' clips.') + ' Tap a clip to read or fix them.' : 'No words were heard in ' + (todo.length === 1 ? 'that clip.' : 'those clips.');
+    } catch (e) { ui.msg = navigator.onLine === false ? 'There is no signal. The speech model has to be downloaded once before captions can be written.' : 'Captions could not be written: ' + (e && e.message ? e.message : e); }
+    ui.cap = null; change();
+}
 async function runExport(hl) {
   const r = round(), k = lookOf(r);
+  if (k.captions && r.clips.some((c) => !c.cap) && !ui.cap) await writeCaptions(true); // a clip filmed since they were written gets its words before the build
   if (ui.exp && ui.exp.url) URL.revokeObjectURL(ui.exp.url);
   ui.exp = { running: true, p: 0, label: 'Starting', t0: Date.now() }; redraw();
   let lock = null;
@@ -1440,25 +1466,8 @@ const ACT = {
   stroke(d) { const r = round(), w = who(r); r.sOver = { h: r.hole, key: shotKey(r, w), n: Math.max(1, nextShot(r, r.hole, w) + +d.d) }; change(); },
   cstroke(d) { const r = round(), it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c) c.s = Math.max(1, it.shot + +d.d); change(); },
   'hcp-on'() { const r = S.draft; r.hcp = { mode: 'start', ...(r.hcp || {}), on: !(r.hcp && r.hcp.on) }; change(); },
-  'cap-on'() { const k = round().look; k.captions = !k.captions; change(); },
-  async 'cap-write'() {
-    const r = round(), again = r.clips.length && r.clips.every((c) => c.cap), todo = r.clips.filter((c) => again || !c.cap);
-    const tell = (label) => { ui.cap = { label }; const el = document.getElementById('capmsg'); if (el) el.textContent = label; else redraw(); };
-    tell('Getting the speech model ready…');
-    try {
-      const C = await import('./captions.js');
-      await C.loadSpeech((f) => tell('Downloading the speech model, ' + Math.round(f * 100) + '%. This only happens once.'));
-      let n = 0, heard = 0;
-      for (const c of todo) {
-        tell('Listening to clip ' + ++n + ' of ' + todo.length + '…');
-        const blob = await getClip(c.id).catch(() => null), pcm = blob && (await C.speechOf(blob, 0, c.dur));
-        c.cap = pcm && !C.quiet(pcm) ? await C.hear(pcm, 0) : [];
-        if (c.cap.length) heard++; save();
-      }
-      ui.msg = heard ? 'Captions are written for ' + heard + (heard === 1 ? ' clip.' : ' clips.') + ' Tap a clip to read or fix them.' : 'No words were heard in ' + (todo.length === 1 ? 'that clip.' : 'those clips.');
-    } catch (e) { ui.msg = navigator.onLine === false ? 'There is no signal. The speech model has to be downloaded once before captions can be written.' : 'Captions could not be written: ' + (e && e.message ? e.message : e); }
-    ui.cap = null; change();
-  },
+  async 'cap-on'() { const r = round(), k = r.look; k.captions = !k.captions; change(); if (k.captions && r.clips.some((c) => !c.cap) && !ui.cap) await writeCaptions(true); }, // switching them on writes them, so there is no second button to find
+  async 'cap-write'() { await writeCaptions(false); },
   'trace-edit'() { const c = selClip(); if (!c || c.x || c.au) return; ui.trx = { id: c.id, s: {} }; render(); },
   'trace-next'() { const r = round(), T = timeline(r, lookOf(r)), i = T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.x && !(r.clips[x.i] || {}).tr); if (i < 0) return; ui.sel = i; ui.trx = { id: T[i].id, s: {} }; render(); },
   'trace-del'() { const c = selClip(); if (!c || !c.tr) return; ask('Remove this tracer?', 'The line on this shot is deleted. The clip itself is not touched.', async () => { delete c.tr; save(); }, 'Remove'); },
@@ -1678,8 +1687,10 @@ app.addEventListener('click', (ev) => {
   if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
   if (d.fit) { k.fit = d.fit; return change(); }
   if (d.glass) { k.glass = d.glass === '1'; return change(); }
+  if (d.capcolor) { k.capColor = d.capcolor; if (view() !== 'studio') ui.preview = 'caption'; return change(); }
+  if (d.capcard) { k.capCard = d.capcard === '1'; if (view() !== 'studio') ui.preview = 'caption'; return change(); }
   if (d.meetside) { k.meetSide = d.meetside; ui.preview = 'meet'; return change(); }
-  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'stats') ui.preview = k.stats ? 'stats' : 'final'; if (d.lookToggle === 'replay') ui.preview = k.replay ? 'replay' : 'play'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
+  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'stats') ui.preview = k.stats ? 'stats' : 'final'; if (d.lookToggle === 'replay') ui.preview = k.replay ? 'replay' : 'play'; if (d.lookToggle === 'captions') ui.preview = k.captions ? 'caption' : 'play'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
     if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'Keep the Camera Steady', text: 'Put the phone on a tripod or prop it against your bag, behind the golfer and looking down the target line. The line stays where you draw it, so a still phone keeps it on the ball.', more: 'You add each tracer in the Studio in five steps: impact, landing, apex, flight and speed.' };
     return change(); }
   for (const key of ['shape', 'style', 'card', 'corner', 'theme', 'accent', 'font', 'icon']) {

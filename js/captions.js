@@ -93,8 +93,27 @@ export async function hear(pcm, offset = 0) {
   return fitCaptions(chunks.length || !res.text || (res.chunks || []).length ? chunks : [{ a: offset, b: offset + len, t: res.text }]);
 }
 
-/** The caption showing `time` seconds into a clip, or ''. */
-export const captionAt = (clip, time) => { const c = clip && clip.cap && clip.cap.find((x) => time >= x.a && time < x.b + 0.25); return c ? c.t : ''; };
+/** The whole caption line that covers `time` seconds into a clip, or ''. This is what is typed and edited. */
+export const captionLine = (clip, time) => { const c = clip && clip.cap && clip.cap.find((x) => time >= x.a && time < x.b + 0.25); return c ? c.t : ''; };
+/**
+ * The few words being said at `time`: what goes on the video. A caption line is a whole sentence with one start and
+ * one end, so its words are given their share of that time by length, and gathered into short runs of at most
+ * `maxWords` words. Only the run for this moment is returned, so the screen never fills with a paragraph.
+ */
+export function captionAt(clip, time, maxWords = 4, maxChars = 26) {
+  const c = clip && clip.cap && clip.cap.find((x) => time >= x.a && time < x.b + 0.25);
+  if (!c) return '';
+  const words = String(c.t || '').split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords && words.join(' ').length <= maxChars) return words.join(' ');
+  const runs = []; let cur = [];
+  for (const w of words) { if (cur.length && (cur.length >= maxWords || (cur.join(' ') + ' ' + w).length > maxChars)) { runs.push(cur); cur = []; } cur.push(w); }
+  if (cur.length) runs.push(cur);
+  if (runs.length > 1 && runs[runs.length - 1].length === 1 && runs[runs.length - 2].length < maxWords + 1 && (runs[runs.length - 2].join(' ') + ' ' + runs[runs.length - 1][0]).length <= maxChars + 6) runs[runs.length - 2].push(runs.pop()[0]); // no word left on its own at the end
+  const weight = (r) => r.reduce((n, w) => n + w.length + 1, 0), total = runs.reduce((n, r) => n + weight(r), 0), span = c.b - c.a;
+  let at = c.a;
+  for (const r of runs) { const end = at + span * (weight(r) / total); if (time < end) return r.join(' '); at = end; }
+  return runs[runs.length - 1].join(' ');
+}
 /** One caption per line of typed text. Timings are kept when the number of lines is unchanged, otherwise the lines share the clip evenly. */
 export function retime(clip, text) {
   const lines = text.split('\n').map((s) => s.trim()).filter(Boolean), old = clip.cap || [];

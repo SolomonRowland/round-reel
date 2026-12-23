@@ -364,7 +364,12 @@ test('captions: long speech is cut to fit, noise is dropped, and typed lines kee
   assert.deepEqual(caps.map((c) => c.t), ['Alright, welcome to Sunday skins. We are on the first tee, it is', 'a par four, and I am going with driver.', 'Nice shot!']);
   assert.ok(caps.every((c) => c.t.length <= 64)); assert.equal(caps[0].a, 0); assert.equal(caps[1].b, 6); assert.ok(caps[0].b > 3 && caps[0].b < 4.5);
   const clip = { a: 0, b: 11, cap: caps };
-  assert.equal(C.captionAt(clip, 1), caps[0].t); assert.equal(C.captionAt(clip, 5.9), caps[1].t); assert.equal(C.captionAt(clip, 8), ''); assert.equal(C.captionAt(clip, 10.5), 'Nice shot!');
+  assert.equal(C.captionLine(clip, 1), caps[0].t); assert.equal(C.captionLine(clip, 5.9), caps[1].t); assert.equal(C.captionLine(clip, 8), ''); assert.equal(C.captionAt(clip, 10.5), 'Nice shot!');
+  // on the video only the few words being said show, never the whole line
+  const seen = []; for (let t = 0; t < 6; t += 0.05) { const w = C.captionAt(clip, t); if (w && seen[seen.length - 1] !== w) seen.push(w); }
+  assert.ok(seen.every((w) => w.split(' ').length <= 5 && w.length <= 34), seen.join(' | '));
+  assert.equal(seen.join(' '), caps[0].t + ' ' + caps[1].t, 'every word is shown once, in order');
+  assert.equal(seen[0], 'Alright, welcome to Sunday'); assert.equal(C.captionAt(clip, 8), '');
   assert.equal(C.captionAt({}, 1), '');
   // fixing a word keeps the timing; adding a line shares the clip out again
   const fixed = C.retime(clip, caps.map((c) => c.t).join('\n').replace('skins', 'Skins'));
