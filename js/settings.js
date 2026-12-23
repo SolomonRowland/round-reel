@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [55, 'December 22, 2026', ['Shot Tracer: the line now holds steady. The camera lock follows where the phone is going, such as a pan or a slow drift, and ignores hand shake, so the line no longer trembles. A phone that only trembled leaves the line fixed in place.', 'Studio: after the ball lands and the line fades, it stays gone at the end of the clip instead of showing again.', 'Reel: the camera view closes once your shot is filmed, so Create Your Tracer is right there. There is also a close button on the camera view, and Film It Again opens it back up.']],
   [54, 'December 22, 2026', ['Shot Tracer: a cleaner, darker editing screen so the picture stands out, with shorter instructions, a yellow Watch It button and round color swatches.', 'Shot Tracer: the line is now crisp with a soft shadow instead of a glow, and the dots, name tags, apex marker and distance tag are smaller and neater. Neon still glows if you want that look.']],
   [53, 'December 22, 2026', ['The yellow play button for a Reel is a touch smaller.']],
   [52, 'December 22, 2026', ['The Reel icon is now a plain yellow play button with no circle around it.']],

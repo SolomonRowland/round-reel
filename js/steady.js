@@ -161,16 +161,47 @@ export function follower(w, h) {
         for (const [x, y] of [[0, 0], [0.7, 0.4], [-0.7, -0.4]]) far = Math.max(far, Math.hypot(m[0] * x - m[1] * y + m[2] - x, m[0] * y + m[1] * x + m[3] - y));
         p.push(Math.round((m[0] - 1) * 1e5), Math.round(m[1] * 1e5), Math.round(m[2] * 1e5), Math.round(m[3] * 1e5));
       }
-      return far < STILL ? null : { t: Math.round(t0 * 1000) / 1000, hz: HZ, p };
+      if (far < STILL) return null;
+      const raw = { t: Math.round(t0 * 1000) / 1000, hz: HZ, p }, e = ease(raw);
+      if (e.calm) return null; // a camera that only trembled is a still camera
+      return { t: raw.t, hz: HZ, s: 1, p: Array.from(e.q, (v) => Math.round(v * 1e5)) }; // saved smoothed, so a cut-down copy places the line the same
     },
   };
 }
 
-/** The camera's movement at `time`, from a saved path. Before and after the part that was watched, it is held. */
-function at(cam, time) {
-  const n = cam.p.length / 4, f = Math.max(0, Math.min(n - 1, (time - cam.t) * cam.hz)), i = Math.min(n - 2, Math.floor(f)), k = f - i, g = (j) => [1 + cam.p[j * 4] / 1e5, cam.p[j * 4 + 1] / 1e5, cam.p[j * 4 + 2] / 1e5, cam.p[j * 4 + 3] / 1e5];
-  return n < 2 ? ID : mix(g(i), g(i + 1), k);
+// A hand never holds a phone perfectly still, and no reading of a picture is perfect either. A line that copied every
+// tremble would shiver on the screen. So the saved path is smoothed before it is used: the line follows where the camera
+// is going (a pan, a drift, a zoom) and ignores the shake on top. A camera that only trembled leaves the line fixed.
+const SMOOTH = 0.25, CALM = 0.012; // seconds of smoothing; and the share of the picture's height under which smoothed movement counts as none
+const eased = new WeakMap();
+function ease(cam) {
+  let e = eased.get(cam); if (e) return e;
+  const n = cam.p.length / 4, q = new Float64Array(n * 4);
+  for (let c = 0; c < 4; c++) {
+    const raw = new Float64Array(n), med = new Float64Array(n);
+    for (let i = 0; i < n; i++) raw[i] = cam.p[i * 4 + c] / 1e5;
+    if (cam.s) { for (let i = 0; i < n; i++) q[i * 4 + c] = raw[i]; continue; } // saved already smoothed
+    for (let i = 0; i < n; i++) { const a = raw[Math.max(0, i - 1)], b = raw[i], d = raw[Math.min(n - 1, i + 1)]; med[i] = Math.max(Math.min(a, b), Math.min(Math.max(a, b), d)); } // one wild reading is dropped
+    // past either end the path is carried on as it was going, so a steady pan is not held back there
+    const sig = SMOOTH * cam.hz * (c < 2 ? 2 : 1), r = Math.ceil(sig * 3); // zoom and roll change slowly, and are read less surely
+    for (let i = 0; i < n; i++) { let sum = 0, wt = 0; for (let j = i - r; j <= i + r; j++) { const w = Math.exp(-((j - i) ** 2) / (2 * sig * sig)), v = j < 0 ? 2 * med[0] - med[Math.min(n - 1, -j)] : j >= n ? 2 * med[n - 1] - med[Math.max(0, 2 * (n - 1) - j)] : med[j]; sum += v * w; wt += w; } q[i * 4 + c] = sum / wt; }
+  }
+  let far = 0;
+  for (let i = 0; i < n; i++) { const m = [1 + q[i * 4] - q[0], q[i * 4 + 1] - q[1], q[i * 4 + 2] - q[2], q[i * 4 + 3] - q[3]]; for (const [x, y] of [[0, 0], [0.7, 0.4], [-0.7, -0.4]]) far = Math.max(far, Math.hypot(m[0] * x - m[1] * y + m[2] - x, m[0] * y + m[1] * x + m[3] - y)); }
+  eased.set(cam, (e = { q, calm: far < CALM }));
+  return e;
 }
+/** The camera's movement at `time`, from a saved path, smoothed. Before and after the part that was watched, it is held. */
+function at(cam, time) {
+  const n = cam.p.length / 4; if (n < 2) return ID;
+  const { q, calm } = ease(cam); if (calm) return ID;
+  const f = Math.max(0, Math.min(n - 1, (time - cam.t) * cam.hz)), i = Math.min(n - 2, Math.floor(f)), k = f - i, g = (j) => { j = Math.max(0, Math.min(n - 1, j)); return [1 + q[j * 4], q[j * 4 + 1], q[j * 4 + 2], q[j * 4 + 3]]; };
+  // a curve through the readings rather than straight pieces, so the line never changes pace with a jerk
+  const a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2), k2 = k * k, k3 = k2 * k;
+  return b.map((v, x) => 0.5 * (2 * v + (c[x] - a[x]) * k + (2 * a[x] - 5 * v + 4 * c[x] - d[x]) * k2 + (3 * v - a[x] - 3 * c[x] + d[x]) * k3));
+}
+/** True when the saved path, once smoothed, moves the line at all. */
+export const moves = (cam) => !!cam && !!cam.p && cam.p.length >= 8 && !ease(cam).calm;
 /**
  * How a spot on the course moves in the picture between the hit (`t0`) and `time`, for a clip `asp` times as wide as
  * it is high: { to([x, y]) -> [x, y], from([x, y]) -> [x, y] } in the clip's own picture, or null when nothing moves.
@@ -187,7 +218,8 @@ export function trimCam(cam, t0, dur) {
   if (!cam || !cam.p || cam.p.length < 8) return null;
   const n = cam.p.length / 4, i0 = Math.max(0, Math.floor((t0 - 0.4 - cam.t) * cam.hz)), i1 = Math.min(n, Math.ceil((t0 + dur + 2.6 - cam.t) * cam.hz) + 1);
   if (i1 - i0 < 2) return null;
-  return { t: Math.round((cam.t + i0 / cam.hz) * 1000) / 1000, hz: cam.hz, p: cam.p.slice(i0 * 4, i1 * 4) };
+  const c = cam.s ? cam : { t: cam.t, hz: cam.hz, p: Array.from(ease(cam).q, (v) => Math.round(v * 1e5)) }; // a path saved before smoothing is smoothed whole, then cut
+  return { t: Math.round((cam.t + i0 / cam.hz) * 1000) / 1000, hz: cam.hz, s: 1, p: c.p.slice(i0 * 4, i1 * 4) };
 }
 /** Whether a saved path covers a hit at `t0`. */
 export const covers = (cam, t0) => !!cam && t0 >= cam.t - 0.05 && t0 <= cam.t + (cam.p.length / 4 - 1) / cam.hz;
