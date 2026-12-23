@@ -217,8 +217,9 @@ export const moves = (cam) => !!cam && !!cam.p && cam.p.length >= 8 && !ease(cam
  * How a spot on the course moves in the picture between the hit (`t0`) and `time`, for a clip `asp` times as wide as
  * it is high: { to([x, y]) -> [x, y], from([x, y]) -> [x, y] } in the clip's own picture, or null when nothing moves.
  */
-export function mover(cam, t0, time, asp) {
-  if (!globalThis.RR_FOLLOW) return null; // following the camera is switched off: a mark stays where it was put in the picture
+// The app does not use this. A tracer line is fixed in the picture and never moves once it is set. The sums are kept, with their
+// tests, for a later version that might follow the camera on purpose.
+export function moverFor(cam, t0, time, asp) {
   if (!cam || !cam.p || cam.p.length < 8 || !(asp > 0) || !Number.isFinite(time)) return null;
   const m = then(undo(at(cam, t0)), at(cam, time)), back = undo(m);
   if (Math.abs(m[0] - 1) + Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[3]) < 2e-4) return null;

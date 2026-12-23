@@ -3,7 +3,6 @@
 
 import { COLORS } from './engine.js';
 import { shapeOf, traceAt, carried, pointAt } from './tracer.js';
-import { mover } from './steady.js';
 
 export const FONTS = {
   Broadcast: "'Barlow Condensed','Arial Narrow',sans-serif",
@@ -690,7 +689,7 @@ function ribbon(ctx, pts, k) {
  * Draws the tracer `tr` as it is `time` seconds into its clip: nothing before the hit, the line growing
  * behind the ball while it flies, and the whole line once it is down. `map` is the clip's traceMap for
  * this frame. The color, style and width come from the look, so every tracer in a video matches.
- * When the camera moved during the clip (tr.cam), the line is moved with the scenery: `frameAt` is the moment of the
+ * The line is fixed in the picture and never moves. (Older versions moved it with the scenery when the camera moved; `frameAt` is the moment of the
  * picture it is being drawn on, which is `time` unless the whole line is being shown on some other picture.
  * Returns where the ball is, or null when nothing was drawn.
  */
@@ -698,7 +697,7 @@ export const TRACE_HOLD = 1.4, TRACE_FADE = 0.6; // after the ball lands the lin
 export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.upright), frameAt = time) {
   const at = traceAt(tr, sh, time);
   if (!(at.t > 0)) return null;
-  const mv = tr.cam ? mover(tr.cam, tr.t0, Number.isFinite(frameAt) ? frameAt : tr.t0, map.asp) : null;
+  const mv = null; // a line never moves: it is drawn exactly where it was set, on every frame
   const P = (t) => { const q = pointAt(sh, t), r = mv ? mv.to(q) : q; return map.to(r[0], r[1]); };
   const color = TRACE_COLORS[look.traceColor] || TRACE_COLORS[TRACE_DEFAULT], dark = color === TRACE_COLORS.Black, glow = dark ? 'rgba(255,255,255,.6)' : color;
   const style = look.traceStyle || 'line', base = W * 0.0055 * (look.traceWidth || 1), landed = at.since >= 0;
