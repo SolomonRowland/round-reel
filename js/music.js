@@ -637,32 +637,6 @@ export function ducker(rate = 48000) {
   };
 }
 
-/**
- * The sound that goes with a birdie or better: three soft bell notes rising, a little over a second long.
- * One channel of samples, quiet enough to sit under a voice and over the music.
- */
-export function chime(rate = 48000) {
-  const notes = [[1046.5, 0], [1318.5, 0.09], [1568, 0.18]], secs = 1.3, out = new Float32Array(Math.round(secs * rate));
-  for (const [f, at] of notes) {
-    const from = Math.round(at * rate);
-    for (let i = from; i < out.length; i++) {
-      const t = (i - from) / rate, env = Math.min(1, t / 0.004) * Math.exp(-t / 0.28);
-      out[i] += 0.075 * env * (Math.sin(2 * Math.PI * f * t) + 0.3 * Math.sin(4 * Math.PI * f * t));
-    }
-  }
-  const tail = Math.round(0.05 * rate); for (let i = 0; i < tail; i++) out[out.length - 1 - i] *= i / tail; // ends on silence, with no click
-  return out;
-}
-/** Play the pop-up sound through the speaker, so it can be heard before a video is built. */
-export function playChime() {
-  const Ctx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext); if (!Ctx) return;
-  try {
-    const ctx = (preview.ctx = preview.ctx || new Ctx()); if (ctx.state === 'suspended') ctx.resume();
-    const data = chime(SR), buf = ctx.createBuffer(1, data.length, SR); buf.copyToChannel(data, 0);
-    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start();
-  } catch (e) { /* no sound on this device right now */ }
-}
-
 let player = null;
 /** Play a short sample through the speaker. Calling it again, or with nothing, stops it. */
 export function preview(track, vol = 0.6, seconds = 12, from = 0) {

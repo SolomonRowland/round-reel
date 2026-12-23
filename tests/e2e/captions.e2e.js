@@ -27,7 +27,7 @@ try {
   browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-audio-capture=' + speech], ...(proxy ? { proxy: { server: proxy, bypass: 'localhost' } } : {}) });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'], serviceWorkers: 'block', ignoreHTTPSErrors: !!proxy });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const shot = (n) => page.screenshot({ path: path.join(out, n + '.png') });
   const clips = () => page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).rounds[0].clips);
@@ -45,6 +45,7 @@ try {
   assert.ok(cap && cap.length, 'no words were heard: ' + (await page.locator('.warn').allTextContents()).join(' / '));
   const said = cap.map((c) => c.t).join(' ').toLowerCase();
   console.log('heard:', JSON.stringify(cap));
+  assert.ok(cap.every((c) => Array.isArray(c.w) && c.w.length === c.t.split(/\s+/).length && c.w.every((x, i) => x >= c.a - 0.01 && x <= c.b + 0.01 && (!i || x >= c.w[i - 1]))), 'every word has its own time, in order, inside its line');
   // a robot voice and a small model: most words land, not all
   for (const w of ['welcome', 'first', 'driver']) assert.ok(said.includes(w), 'expected to hear "' + w + '" in: ' + said);
   // white or black, on a card or text only, set here in the Studio

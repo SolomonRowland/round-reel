@@ -24,7 +24,7 @@ try {
   browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: +process.env.SHOT_SCALE || 1, hasTouch: true, permissions: ['camera', 'microphone'], serviceWorkers: 'block' }); // SHOT_SCALE=2 for sharper pictures in tests/e2e/out
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (name) => page.screenshot({ path: path.join(out, `tracer-${name}.png`) });
   const saved = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')), r = s.rounds[0]; return { clip: r.clips.find((c) => !c.x) || r.clips[0], look: r.look }; });
@@ -134,7 +134,7 @@ try {
 
   // undo the matching, switch to feet, and cancel: nothing is saved without Done
   await openEditor(); await page.click('[data-tx=next]'); assert.match(await panel(), /Speed matched to the ball at one moment/);
-  await page.click('[data-tx=unsync]'); assert.doesNotMatch(await panel(), /Speed matched/); await page.click('[data-txunit=ft]');
+  await page.click('[data-tx=unsync]'); assert.doesNotMatch(await panel(), /Speed matched/); assert.equal(await page.locator('[data-txunit]').count(), 0, 'yards only: there is no feet choice');
   await page.click('[data-tx=cancel]'); await page.waitForSelector('.modal'); assert.match(await page.textContent('.modal'), /Leave without saving\?/);
   await page.click('[data-act=ask-no]'); await wait(200); assert.equal(await page.locator('#trxcv').count(), 1, 'staying keeps the editor open, as it was'); assert.doesNotMatch(await panel(), /Speed matched/);
   await page.click('[data-tx=cancel]'); await page.waitForSelector('.modal'); await page.click('[data-act=ask-yes]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(300);

@@ -18,7 +18,7 @@ try {
   browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const shot = (n) => page.screenshot({ path: path.join(out, `moments-${n}.png`) });
   const state = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); return s.draft || s.rounds.find((x) => x.id === s.current) || s.rounds[0]; });
@@ -28,14 +28,14 @@ try {
   let r = await state(); assert.ok(!r.look.holeCards && !r.look.status, 'cards and the bar start off'); assert.equal(await page.getAttribute('[data-look-toggle=pops]', 'aria-pressed') ?? await page.getAttribute('[data-look-toggle=pops]', 'aria-checked'), 'true', 'pop-ups start on');
   // the standings bar previews over the Play picture
   await page.click('[data-look-toggle=status]'); await wait(300); assert.equal((await state()).look.status, true); assert.equal(await page.getAttribute('[data-preview=play]', 'aria-pressed'), 'true'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('1-status');
-  await page.click('[data-look-toggle=pops]'); await wait(200); assert.equal((await state()).look.pops, false); await page.click('[data-look-toggle=pops]'); await wait(300); assert.equal((await state()).look.pops, true); await page.click('[data-look-toggle=popSound]'); await wait(200); assert.equal((await state()).look.popSound, true, 'the chime switch is saved'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('2-pop');
+  await page.click('[data-look-toggle=pops]'); await wait(200); assert.equal((await state()).look.pops, false); await page.click('[data-look-toggle=pops]'); await wait(300); assert.equal((await state()).look.pops, true); await page.evaluate(() => window.scrollTo(0, 0)); await shot('2-pop');
   // hole cards get a preview tab of their own, and take the place of the bar
   assert.equal(await page.locator('[data-preview=hole]').count(), 0);
   await page.click('[data-look-toggle=holeCards]'); await wait(300);
   assert.equal(await page.getAttribute('[data-preview=hole]', 'aria-pressed'), 'true'); assert.equal(await page.locator('[data-look-toggle=status]').count(), 0, 'the card carries the standings'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3-hole-card');
   await page.click('[data-look-toggle=replay]'); await wait(200); assert.equal((await state()).look.replay, true); assert.equal(await page.getAttribute('[data-preview=play]', 'aria-pressed'), 'true');
   // no channel name box any more, only a logo; the stats card and the fade are switches
-  assert.equal(await page.locator('[data-look-mark]').count(), 0, 'there is no channel name box'); assert.ok(await page.locator('h2:has-text("Your Logo")').count(), 'the logo section is there');
+  assert.equal(await page.locator('[data-look-mark]').count(), 0, 'there is no channel name box'); assert.ok(await page.locator('summary:has-text("Your Logo")').count(), 'the logo section is there');
   await page.click('[data-look-toggle=stats]'); await wait(300); assert.equal((await state()).look.stats, true); assert.equal(await page.getAttribute('[data-preview=final]', 'aria-pressed'), 'true'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3c-stats');
   await page.click('[data-look-toggle=fade]'); await wait(200); assert.equal((await state()).look.fade, true);
   // film one shot: the Studio has the card ahead of it, and the video is longer by it
@@ -84,22 +84,6 @@ try {
   const total = (await page.textContent('.bar .step')).match(/(\d+):(\d+)/); const want = +total[1] * 60 + +total[2];
   assert.ok(Math.abs(rs - want) < 2.5 && rs > secs + 8, 'as long as the Studio says, replay included: ' + rs + ' against ' + want);
   console.log('replay: video ' + rs.toFixed(1) + ' seconds, Studio says ' + want);
-  // a birdie with the chime switched on: the built video carries the bell notes, and without the switch it does not
-  const bell = async (on) => {
-    await page.evaluate((on) => { const s = JSON.parse(localStorage.getItem('round-reel-v1')), r = s.rounds.find((x) => x.id === s.current) || s.rounds[0]; r.scores[0] = {}; r.players.forEach((u) => { r.scores[0][u.id] = 3; }); (r.teams || []).forEach((u) => { r.scores[0][u.id] = 3; }); r.pars = r.pars || []; r.stage = 'recap'; r.look.pops = true; r.look.popSound = on; r.look.replay = false; localStorage.setItem('round-reel-v1', JSON.stringify(s)); }, on);
-    await page.reload(); await wait(800); await page.evaluate(() => { location.hash = 'studio'; }); await page.waitForSelector('[data-act=export]');
-    await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForFunction(() => !document.querySelector('#result'), null, { timeout: 5000 }).catch(() => {}); await page.waitForSelector('#result, .insp .warn', { timeout: 240000 });
-    assert.ok(await page.$('#result'), 'built: ' + (await page.textContent('.insp')).slice(-300));
-    return page.$eval('#result', async (v) => {
-      const buf = await (await fetch(v.currentSrc || v.src)).arrayBuffer(), ac = new AudioContext(), au = await ac.decodeAudioData(buf), x = au.getChannelData(0), sr = au.sampleRate, win = Math.round(sr * 0.2);
-      const tone = (f, from) => { const w = 2 * Math.cos(2 * Math.PI * f / sr); let a = 0, b = 0; for (let i = from; i < from + win; i++) { const c = x[i] + w * a - b; b = a; a = c; } return Math.sqrt(Math.max(0, a * a + b * b - w * a * b)) / win; };
-      let best = 0; for (let i = 0; i + win < x.length; i += win >> 1) best = Math.max(best, Math.min(tone(1046.5, i), tone(1318.5, i), tone(1568, i)));
-      return best;
-    });
-  };
-  const loud = await bell(true), quiet = await bell(false);
-  console.log('chime: bell notes ' + loud.toFixed(4) + ' with the switch on, ' + quiet.toFixed(4) + ' with it off');
-  assert.ok(loud > 0.004 && loud > quiet * 4, 'the chime is in the built video only when asked for: ' + loud + ' against ' + quiet);
   assert.deepEqual(errors, []);
   console.log('trim: ' + said);
   console.log('moments: all checks passed, video ' + secs.toFixed(1) + ' seconds');

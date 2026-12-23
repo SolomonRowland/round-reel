@@ -8,7 +8,7 @@ import {
 import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
 import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
-import { ducker, chime } from './music.js';
+import { ducker } from './music.js';
 import { captionAt } from './captions.js';
 
 const CARD_CAPTION = 0.7; // on the opening and winner cards the players sit along the bottom, so captions ride above them
@@ -131,14 +131,7 @@ export async function exportRound(r, look, opts) {
   // talking the music drops to a third, quickly, then comes back slowly once it has been quiet for a moment.
   let mpos = 0, mg = 0, mtarget = 0, fadeAt = Infinity, duck = 1;
   const follow = mus && mus.duck ? ducker() : null;
-  // Short sounds that belong to a moment of the picture, such as the chime with a birdie pop-up. Each has the time
-  // in the finished video where it starts, and is added on top of whatever is playing.
-  const sfx = [], ding = as && look.pops !== false && look.popSound ? chime(48000) : null;
   const mix = (data, n, at) => {
-    for (const e of sfx) {
-      const o = Math.round((at - e.at) * 48000); if (o + n <= 0 || o >= e.buf.length) continue;
-      for (let i = Math.max(0, -o), to = Math.min(n, e.buf.length - o); i < to; i++) { const v = e.buf[o + i]; data[2 * i] += v; data[2 * i + 1] += v; }
-    }
     if (!mus) return;
     const len = mus.L.length, a = 1 / (0.3 * 48000);
     for (let i = 0; i < n; i++) {
@@ -241,7 +234,6 @@ export async function exportRound(r, look, opts) {
       if (!it.au && (!vt || !(await vt.canDecode()))) { input.dispose(); continue; }
       if (it.au && !at) { input.dispose(); continue; }
       if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
-      if (ding && it.pop && !it.replay) sfx.push({ at: t + Math.max(0, it.len - POP_SECONDS), buf: ding });
       const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who, it);
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
       const meets = it.meet ? it.meet.map((x) => ({ at: x.at, m: meetModel(r, x.pid) })) : null;

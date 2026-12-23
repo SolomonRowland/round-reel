@@ -35,7 +35,7 @@ export function tracerEditor(root, o) {
   const fps = c.fps > 5 && c.fps < 130 ? c.fps : 30, frame = 1 / fps, guess = airTime(c.club), putt = c.club === 'putter';
   if (!s.step) { // first time in
     if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft, k: c.tr.k || 0, ap: c.tr.ap || 0, cam: null }; s.camRaw = s.d.cam; s.cam = 'done'; s.step = 'flight'; s.time = clamp(c.tr.t0, lo, hi); }
-    else { s.d = { t0: 0, dur: 0, sync: [], yd: 0, ft: putt }; s.step = 'hit'; s.time = lo; }
+    else { s.d = { t0: 0, dur: 0, sync: [], yd: 0, ft: false }; s.step = 'hit'; s.time = lo; }
     s.fold = {}; s.dirty = false; s.touched = false; s.slow = false;
   }
 
@@ -140,7 +140,7 @@ export function tracerEditor(root, o) {
         <div class="trx-opt"><span class="grow">After the ball lands</span><div class="seg"><button data-txstay="0" aria-pressed="${!look.traceStay}">Fade</button><button data-txstay="1" aria-pressed="${!!look.traceStay}">Stay</button></div></div>
         <p class="muted">Every tracer in this video shares this color and style.</p></div></details>
       <details class="card pad" data-txfold="dist" ${s.fold.dist || d.yd || d.ap ? 'open' : ''}><summary>Distance and Height</summary><div class="col" style="margin-top:12px">
-        <div class="row"><input type="number" inputmode="numeric" min="1" max="999" data-txyd value="${d.yd || ''}" placeholder="How far it went" aria-label="How far the shot went"><div class="seg" style="flex:none"><button data-txunit="yd" aria-pressed="${!d.ft}">Yards</button><button data-txunit="ft" aria-pressed="${!!d.ft}">Feet</button></div></div>
+        <div class="row"><input type="number" inputmode="numeric" min="1" max="999" data-txyd value="${d.yd || ''}" placeholder="How far it went, in yards" aria-label="How far the shot went"></div>
         <p class="muted">Optional. The number counts up beside the ball and stops on your distance when it lands.</p>
         ${putt ? '' : `<input type="number" inputmode="numeric" min="1" max="999" data-txap value="${d.ap || ''}" placeholder="How high it went, in feet" aria-label="How high the shot went, in feet"><p class="muted">Optional. Shown at the top of the flight when the top is marked.</p>`}</div></details>
       <button class="btn ghost" data-tx="prev">Back to the Flight</button>
@@ -392,7 +392,6 @@ export function tracerEditor(root, o) {
     else if (d.txwidth) { look.traceWidth = +d.txwidth; o.onLook({ traceWidth: +d.txwidth }); }
     else if (d.txapex) { look.traceApex = d.txapex === '1'; o.onLook({ traceApex: look.traceApex }); }
     else if (d.txstay) { look.traceStay = d.txstay === '1'; o.onLook({ traceStay: look.traceStay }); }
-    else if (d.txunit) { t.ft = d.txunit === 'ft'; s.dirty = true; }
     else return;
     s.fold.look = true; refresh(); paint();
   });
@@ -411,7 +410,7 @@ export function tracerEditor(root, o) {
   for (const n of ['pointerup', 'pointercancel', 'change']) scrub.addEventListener(n, () => { scrubbing = false; });
   scrub.addEventListener('input', () => { s.touched = true; if (!v.paused) v.pause(); seek(+scrub.value); });
   root.addEventListener('input', (ev) => { if ('txap' in ev.target.dataset) { const n = parseInt(ev.target.value, 10); s.d.ap = n > 0 ? Math.min(999, n) : 0; s.dirty = true; s.fold.dist = true; paint(); } });
-  root.addEventListener('input', (ev) => { if ('txyd' in ev.target.dataset) { const n = parseInt(ev.target.value, 10); s.d.yd = n > 0 ? Math.min(999, n) : 0; s.dirty = true; s.fold.dist = true; paint(); } });
+  root.addEventListener('input', (ev) => { if ('txyd' in ev.target.dataset) { const n = parseInt(ev.target.value, 10); s.d.yd = n > 0 ? Math.min(999, n) : 0; s.d.ft = false; s.dirty = true; s.fold.dist = true; paint(); } });
   root.addEventListener('toggle', (ev) => { const id = ev.target.dataset && ev.target.dataset.txfold; if (id) s.fold[id] = ev.target.open; }, true);
   const keys = (ev) => {
     if (dead || !root.isConnected || (ev.target.matches && ev.target.matches('input,textarea,select'))) return;

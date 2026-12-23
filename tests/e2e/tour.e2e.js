@@ -16,7 +16,7 @@ try {
   browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; });
   await page.goto(URL); await page.waitForSelector('.tour');
   const title = () => page.textContent('.toursheet h2'), tab = () => page.getAttribute('.tabs [aria-current=page]', 'data-go');
   assert.equal(await title(), 'Welcome to Round Reel'); assert.match(await page.textContent('.tourn'), /1 of 7/);
