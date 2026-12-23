@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 73; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 74; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -831,11 +831,13 @@ function shotFold(r, h) {
   const sum = [nx.yd ? nx.yd + (nx.ft ? ' feet' : ' yards') : '', clubName(nx.club)].filter(Boolean).join(' · ');
   // Always on show, in one row: the distance is typed in the moment before the shot. The club is not asked for
   // here; it can be added to any shot afterwards in the Studio.
-  return `<div class="row shotbar"><input class="grow" type="number" inputmode="numeric" min="1" max="700" data-nextyd value="${nx.yd || ''}" placeholder="${shot === 1 && r.yards[h] ? r.yards[h] + ' to the pin' : 'Distance to the pin'}" aria-label="Distance to the pin">
-      <div class="seg" style="flex:none"><button data-nextunit="yd" aria-pressed="${!nx.ft}">Yards</button><button data-nextunit="ft" aria-pressed="${!!nx.ft}">Feet</button></div></div>`;
+  return `<div class="row shotbar"><input class="grow" type="number" inputmode="numeric" min="1" max="700" data-nextyd value="${nx.yd || ''}" placeholder="${shot === 1 && r.yards[h] ? r.yards[h] + ' yards to the pin' : 'Yards to the pin'}" aria-label="Yards to the pin"></div>`;
 }
 
-function film() {
+/** The filming pages carry no instructions: those live in the Help Center. Lines that report a fact (marked keep) stay. */
+const bare = (html) => String(html).replace(/<p class="muted">(?:(?!<\/p>)[\s\S])*<\/p>/g, '');
+function film() { return bare(filmPage()); }
+function filmPage() {
   const r = round(); if (!r) return go('home'), '';
   if (r.reel && r.done) { if (r.clips.length) return go('studio'), ''; r.done = false; } // a Reel with its clip deleted is filmed again
   if (r.done && !ui.outro) return go('final'), '';
@@ -871,7 +873,7 @@ function film() {
     if (ui.camShut) return deck(`${savedCard(r)}
     ${c ? '<button class="btn primary big" data-act="reel-done">Create Your Tracer</button><p class="muted">Five short steps, then save the video to your phone.</p>' : '<p class="muted">The camera view is closed.</p>'}
     <button class="btn ${c ? '' : 'primary'} big" data-act="cam-open">${svg(CAMERA)} ${c ? 'Film It Again' : 'Open the Camera'}</button>
-    ${c ? `<p class="muted">Shot filmed, ${time(c.b - c.a)}. Filming again replaces this take.</p>` : ''}${one}`);
+    ${c ? `<p class="muted keep">Shot filmed, ${time(c.b - c.a)}. Filming again replaces this take.</p>` : ''}${one}`);
     return deck(`${recRow(c ? 'Shot filmed, ' + time(c.b - c.a) : 'Film your shot', c ? 'Recording again replaces this take' : '')}${savedCard(r)}
     ${c && !busy ? '<button class="btn primary big" data-act="reel-done">Create Your Tracer</button><p class="muted">Five short steps, then save the video to your phone. Not happy with the take? Tap Redo, or just record again.</p>'
     : busy ? '' : `<p class="muted">One shot, one recording, up to two minutes. ${k.shape === 'tall' ? 'Stand the phone upright and keep it still.' : 'Keep the phone still.'} Tap the yellow button, hit, then tap it again to stop.</p>`}
@@ -886,7 +888,7 @@ function film() {
     if (!ui.side) return deck(`<p class="muted">This opening card starts your video. Film an intro to play right after it, or go straight to the first tee.</p>
     <button class="btn primary big" data-act="tee">${ni ? 'Start Hole ' + first : 'Go to Hole ' + first}</button>
     <button class="btn big" data-act="side">${svg(CAMERA)} ${ni ? 'Film More Intro' : 'Film an Intro First'}</button>
-    ${ni ? `<p class="muted">${count(ni, 'intro clip', 'intro clips')} filmed.</p>` : ''}`);
+    ${ni ? `<p class="muted keep">${count(ni, 'intro clip', 'intro clips')} filmed.</p>` : ''}`);
     return deck(`${recRow(count(ni, 'intro clip', 'intro clips'))}${savedCard(r)}${voice}${camFold}
     <p class="muted">Intro clips play after the opening card, with no scoreboard on them. Film as many as you like. A voice only recording plays with the opening card on screen.</p>
     <button class="btn primary big" data-act="tee">Start Hole ${first}</button>
@@ -922,7 +924,7 @@ function film() {
   ${drop('hole', `Hole ${hn}<br><span class="muted">${esc(holeSum)}</span>`, `<div class="row"><div class="seg grow">${[3, 4, 5].map((p) => `<button data-par="${p}" aria-pressed="${parOf(r, h) === p}">Par ${p}</button>`).join('')}</div>
     <input type="number" inputmode="numeric" min="1" max="999" data-yards placeholder="Yards" aria-label="Yards" value="${r.yards[h] || ''}" style="width:96px"></div>
     ${hcpMode(r) === 'holes' ? `<label class="row"><span class="grow">Hole handicap on the scorecard<br><span class="muted">1 is the hardest hole</span></span><input type="number" inputmode="numeric" min="1" max="18" data-si placeholder="${h + 1}" aria-label="Hole handicap" value="${si || ''}" style="width:96px"></label>
-      <p class="muted">${(() => { const g = r.players.filter((p) => strokesOnHole(r, p.id, h)).map((p) => esc(p.name)); return g.length ? 'Getting a stroke on this hole: <b>' + g.join(', ') + '</b>.' : 'Nobody gets a stroke on this hole.'; })()}</p>` : ''}
+      <p class="muted keep">${(() => { const g = r.players.filter((p) => strokesOnHole(r, p.id, h)).map((p) => esc(p.name)); return g.length ? 'Getting a stroke on this hole: <b>' + g.join(', ') + '</b>.' : 'Nobody gets a stroke on this hole.'; })()}</p>` : ''}
     <p class="muted">${r.course ? 'Filled in from ' + esc(r.course.name) + '. Change anything that is wrong.' : 'These show on the scoreboard. Pick a course when you set up a round and they fill themselves in.'}</p>`, !r.course)}
   ${camFold}
   <button class="btn ghost" data-act="finish">End the Round Here</button>
@@ -978,8 +980,7 @@ function studio() {
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${r.reel ? 'Delete and Film Again' : 'Delete This Clip'}</button></div>` : ''}
     ${r.reel ? `<details class="card pad" data-fold="rtag" ${ui.folds.rtag ? 'open' : ''}><summary><b>Label</b></summary><div class="col" style="margin-top:10px">${reelFields(r.tag, false)}</div></details>` : ''}
     ${clip ? `<div class="card pad col"><h2>${clip.x ? 'Clip notes' : 'Shot details'}</h2>
-      ${clip.x ? '' : `<div class="row" style="align-items:flex-end"><label class="grow col" style="gap:4px">To the pin<input type="number" inputmode="numeric" min="1" max="700" data-cdyd value="${clip.yd || ''}" placeholder="Distance" aria-label="Distance to the pin"></label>
-        <div class="seg" style="flex:none"><button data-cdunit="yd" aria-pressed="${!clip.ft}">Yards</button><button data-cdunit="ft" aria-pressed="${!!clip.ft}">Feet</button></div></div>
+      ${clip.x ? '' : `<div class="row" style="align-items:flex-end"><label class="grow col" style="gap:4px">Yards to the pin<input type="number" inputmode="numeric" min="1" max="700" data-cdyd value="${clip.yd || ''}" placeholder="Yards" aria-label="Yards to the pin"></label></div>
       <label class="col" style="gap:4px">Club<select data-cdclub aria-label="Club"><option value="">Not noted</option>${CLUBS.map(([id, n]) => `<option value="${id}" ${clip.club === id ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       ${k.shotInfo === false ? '<p class="muted">Switched off in this layout.</p>' : ''}`}
       <div class="card"><button class="toggle" data-act="cd-star" aria-pressed="${!!clip.star}"><span>Highlight</span><span class="track"><i></i></span></button></div>
@@ -1761,12 +1762,12 @@ app.addEventListener('input', (ev) => {
   else if ('helpq' in d) { ui.helpQ = el.value; const list = document.getElementById('helplist'); if (list) list.innerHTML = helpList(); }
   else if ('zoom' in d) { ui.crop.zoom = +el.value; paintCrop(); }
   else if ('nextyd' in d) {
-    const n = parseInt(el.value, 10), nx = (r.next = r.next || {}); if (n > 0) nx.yd = Math.min(700, n); else delete nx.yd; save(); paint();
+    const n = parseInt(el.value, 10), nx = (r.next = r.next || {}); if (n > 0) nx.yd = Math.min(700, n); else delete nx.yd; delete nx.ft; save(); paint();
     const t = clubTip(r), line = document.getElementById('tipline'); // the suggested club follows the number as it is typed
     app.querySelectorAll('[data-nextclub]').forEach((b) => b.classList.toggle('tip', !!t && t.id === b.dataset.nextclub));
     if (line) { line.textContent = t ? t.text : ''; line.hidden = !t; }
   }
-  else if ('cdyd' in d) { const c = selClip(), n = parseInt(el.value, 10); if (c) { if (n > 0) c.yd = Math.min(700, n); else delete c.yd; save(); paint(); } }
+  else if ('cdyd' in d) { const c = selClip(), n = parseInt(el.value, 10); if (c) { if (n > 0) c.yd = Math.min(700, n); else delete c.yd; delete c.ft; save(); paint(); } } // distances are in yards now, so an old one in feet becomes yards when it is retyped
   else if ('cdnote' in d) { const c = selClip(); if (c) { c.note = el.value.slice(0, 80); if (!c.note) delete c.note; save(); } }
   else if ('clipnote' in d) { const c = lastClip(); if (c) { c.note = el.value.slice(0, 80); if (!c.note) delete c.note; save(); } }
   else if ('yards' in d) { const n = parseInt(el.value, 10); if (n > 0) r.yards[r.hole] = Math.min(999, n); else delete r.yards[r.hole]; save(); paint(); }

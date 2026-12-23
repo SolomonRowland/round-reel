@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [74, 'December 23, 2026', ['Filming pages: the instruction lines are gone. Everything they said is in the Help Center.', 'Distance is in yards only. The Feet option is removed.']],
   [73, 'December 23, 2026', ['Help Center: guides now show pictures of the real app with example players, and there is a new guide, Cards, Pop-Ups and Highlights. Filming a Round is rewritten for the new page and explains the four icons.', 'Slow-Motion Replay: switch it on in Video Layout and your starred shots and birdies play again at half speed with a REPLAY tag.', 'Tour: updated for the saved-clip icons, highlights and thumbnails.']],
   [72, 'December 23, 2026', ['Saved Clip: the shot number and name are on top, with four larger icons in a row underneath.']],
   [71, 'December 23, 2026', ['Saved Clip: more room for the player name beside the icons.']],
@@ -106,7 +107,7 @@ export const HELP = [
     id: 'film', title: 'Filming a Round', blurb: 'The filming page from top to bottom, and the four icons on a saved clip',
     steps: [
       ['Pick who is hitting', 'Under Who Is Hitting, tap the player before you record. The scoreboard on the video marks that player and counts the shot for them. Extra is for anything that is not a golf shot.', 'film'],
-      ['Type the distance, if you like', 'The box under the players takes the distance to the pin, in yards or feet. It shows on the scoreboard for that one shot, then clears. Leave it empty to skip it.'],
+      ['Type the distance, if you like', 'The box under the players takes the distance to the pin, in yards. It shows on the scoreboard for that one shot, then clears. Leave it empty to skip it.'],
       ['Record', 'Tap the yellow button to start and again to stop. The line beside it says which shot is next and for whom.'],
       ['Check the saved clip', 'A green row shows what was saved. Under it are four icons, left to right. The ring is Redo: it deletes the take so you can film it again. The person is Swap Player: it moves the clip to someone else. The star is Highlight: it turns yellow and puts the shot in your highlight reel. The notebook is Note: a few words kept with the clip, never shown on the video.', 'saved'],
       ['Score the hole', 'Each player starts on par. Set what they made with \u2212 and +, then tap Finish Hole. The scorecard plays, and you go on to the next hole.', 'scores'],
