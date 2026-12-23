@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [77, 'December 23, 2026', ['Chime With Each Pop-Up: a short bell sound plays with a birdie, eagle or better. Switch it on in Video Layout, under Cards and Moments. You hear it when you switch it on.']],
   [76, 'December 23, 2026', ['The channel name is gone from the video and from Video Layout. A logo can still be added.', 'Captions in the top corner sit a little higher and tidier.', 'Shot Tracer: the one-frame buttons are now plain < and > arrows beside Play. Tap to move one frame, hold to keep moving.']],
   [75, 'December 23, 2026', ['Captions: only the few words being said now show, small and on one line, across the picture from the scoreboard.', 'Captions: choose white or black text, on a card or text only, in Video Layout and in the Studio.', 'Captions: switching them on in the Studio writes them straight away, and building a video writes any that are missing.']],
   [74, 'December 23, 2026', ['Filming pages: the instruction lines are gone. Everything they said is in the Help Center.', 'Distance is in yards only. The Feet option is removed.']],
@@ -201,6 +202,7 @@ export const HELP = [
     ],
     tips: ['Slow-Motion Replay of Best Shots plays a starred shot, or one that made a birdie or better, again at half speed. With a tracer on the shot it replays the hit and the flight. Without one it replays the last three seconds, so trim the clip to end where you want the replay to end.', 'Standings at Each Tee is a small bar over the first shot of each hole. It gives way to hole cards when those are on, since the card already says who leads.', 'Player Intro Cards introduce each player before hole 1. Fill them in with the About button beside each player.'],
     qa: [
+      ['Can a pop-up make a sound?', ['Yes. In the video layout, under Cards and Moments, switch on Chime With Each Pop-Up. A short bell plays as the pop-up appears. You hear it once when you switch it on.']],
       ['When does a pop-up appear?', ['When a score beats par: birdie, eagle, albatross or hole in one. It shows over the end of the last shot that player hit on the hole, once the hole is scored.']],
       ['Which shots go into the highlight reel?', ['The ones you starred and the ones that made a birdie or better. If that is fewer than three, the last shot of every hole joins them.']],
       ['What is on the stats card?', ['For each player or team: birdies or better, pars, bogeys or worse, their best hole and total strokes. The best figure in each row is lit. When everyone has the same, none is.']],
