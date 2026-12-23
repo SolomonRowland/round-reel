@@ -234,8 +234,16 @@ try {
   await page.click('[data-size="720"]');
   await page.click('[data-act=export]');
   await page.waitForSelector('.modal.dark', { timeout: 5000 }); await shot('11b-building');
+  let sawLeft = false; const leftWatch = setInterval(async () => { try { if (/left|almost done/.test(await page.textContent('#proglabel', { timeout: 300 }))) sawLeft = true; } catch (e) { /* the build has finished */ } }, 250);
   await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
+  clearInterval(leftWatch);
   await shot('12-exported');
+  // the build said how long was left, and the raw clips can be backed up: one file per clip, named by where it belongs
+  assert.ok(sawLeft, 'the build showed how long was left');
+  { const got = []; const on = (d) => got.push(d.suggestedFilename()); page.on('download', on);
+    const n = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); return (s.rounds.find((x) => x.id === s.current) || s.rounds[0]).clips.length; });
+    await page.click('[data-act=backup]'); await page.waitForFunction(() => /backed up/.test(document.getElementById('app').textContent), null, { timeout: 30000 }); await wait(500); page.off('download', on);
+    assert.equal(got.length, n, 'every clip was handed over: ' + got.join(', ')); assert.ok(got.every((f) => /^round-reel-\d{4}-\d\d-\d\d-(intro|closing|hole\d+)-\d+\.(mp4|webm|m4a|mov)$/.test(f)), got.join(', ')); assert.equal(new Set(got).size, n, 'no two files share a name'); }
   const b64 = await page.evaluate(async () => {
     const v = document.getElementById('result'); if (!v) return null;
     const buf = new Uint8Array(await (await fetch(v.src)).arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192)); return btoa(s);

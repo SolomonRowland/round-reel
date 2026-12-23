@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 59; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 60; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -41,7 +41,7 @@ function named(r) { r.players.forEach((p, i) => { p.name = pName(p, i); }); r.te
 const TEAM_FORMATS = ['bestball', 'scramble', 'shamble', 'altshot'];
 const mb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB');
 const roundSize = (r) => r.clips.reduce((a, c) => a + (c.size || 0), 0);
-async function measureStorage() { try { const e = await navigator.storage.estimate(); const was = ui.store && ui.store.usage; ui.store = { usage: e.usage || 0, quota: e.quota || 0 }; if (was !== ui.store.usage && view() === 'home') redraw(); } catch (e) { /* not supported */ } }
+async function measureStorage() { try { const e = await navigator.storage.estimate(); const was = ui.store && ui.store.usage, kept = navigator.storage.persisted ? await navigator.storage.persisted() : null; ui.store = { usage: e.usage || 0, quota: e.quota || 0, kept }; if (was !== ui.store.usage && view() === 'home') redraw(); } catch (e) { /* not supported */ } }
 
 /* ---------- player photos ---------- */
 const imgCache = new Map();
@@ -183,7 +183,11 @@ const chips = (attr, list, cur) => list.map((x) => `<button class="chip" data-${
 const sideColor = (r, p, i) => (r.teams ? COLORS[(r.teamDefs[p.team] || r.teamDefs[0]).color] : COLORS[p.color] || COLORS[SOLO_COLORS[i % SOLO_COLORS.length]]);
 const swatches = (attr, cur) => `<div class="sws">${Object.entries(COLORS).map(([n, c]) => `<button class="sw" style="background:${c}" data-${attr}="${n}" aria-pressed="${n === cur}" aria-label="${n}" title="${n}"></button>`).join('')}</div>`;
 const frame = (look, inner = '') => `<div class="frame ${look.shape === 'tall' ? 'tall' : ''}" id="frame">${inner}<canvas id="cv" class="over" width="${size(look)[0]}" height="${size(look)[1]}"></canvas></div>`;
-const message = () => (ui.msg ? `<p class="warn" role="status">${esc(ui.msg)}</p>` : '');
+// Room left for clips. Under about 300 MB a few more shots can fill the phone, and a full phone drops the clip being recorded.
+const LOW_SPACE = 300 * 1048576;
+const spaceLeft = () => (ui.store && ui.store.quota ? Math.max(0, ui.store.quota - ui.store.usage) : Infinity);
+const spaceWarn = () => (spaceLeft() < LOW_SPACE && ['film', 'studio', 'final'].includes(view()) ? `<p class="warn" role="status">Storage is almost full: about ${mb(spaceLeft())} left. Build and save your video, or back up your clips, then delete an old round.</p>` : '');
+const message = () => (ui.msg ? `<p class="warn" role="status">${esc(ui.msg)}</p>` : '') + spaceWarn();
 
 /* ---------- screens ---------- */
 function home() {
@@ -258,7 +262,7 @@ function reelScreen() {
   <p class="muted">A Reel is one shot with a small label in the corner. Fill in what you want on the label. Anything left empty is left off.</p>
   <div class="reelpv">${frame(k)}</div>
   <div class="card pad col">${reelFields(t)}</div>
-  <div class="col" style="gap:6px"><span>Video shape</span><div class="seg"><button data-rshape="tall" aria-pressed="${t.shape === 'tall'}">Upright</button><button data-rshape="wide" aria-pressed="${t.shape !== 'tall'}">Wide</button></div>
+  <div class="col" style="gap:6px"><span>Video Shape</span><div class="seg"><button data-rshape="tall" aria-pressed="${t.shape === 'tall'}">Upright</button><button data-rshape="wide" aria-pressed="${t.shape !== 'tall'}">Wide</button></div>
     <p class="muted">${t.shape === 'tall' ? 'Upright fills a phone screen, and you film with the phone standing up.' : 'Wide is the television shape. Turn the phone sideways for the sharpest picture.'}</p></div>
   <button class="btn primary big" data-act="reel-start">${svg(CAMERA)} Start Filming</button>`;
 }
@@ -376,7 +380,8 @@ function settings() {
   if (page === 'storage') return `${head('Storage', 'settings')}${message()}
   <div class="card pad col">${ui.store ? `<div><b>${mb(ui.store.usage)} used</b><br><span class="muted">${ui.store.quota ? 'of about ' + mb(ui.store.quota) + ' this browser allows Round Reel' : 'on this phone'}</span></div>` : ''}
     <span>${S.rounds.length} ${S.rounds.length === 1 ? 'round' : 'rounds'} and ${S.templates.length} ${S.templates.length === 1 ? 'layout' : 'layouts'} are saved on this phone.</span>
-    <p class="muted">Clips are the big part. Save your finished video, then delete the round on the Rounds tab to get the space back. Nothing is uploaded, so a deleted round cannot be brought back.</p>
+    ${ui.store && ui.store.kept != null ? `<div><b>${ui.store.kept ? 'Clips are protected' : 'Clips are not protected yet'}</b><br><span class="muted">${ui.store.kept ? 'The phone will not clear them by itself when it runs low on space.' : 'The phone may clear them if it runs very low on space.'}</span></div>${ui.store.kept ? '' : '<button class="btn primary" data-act="protect">Protect My Clips</button>'}` : ''}
+    <p class="muted">Clips are the big part. Save your finished video, then delete the round on the Rounds tab to get the space back. Nothing is uploaded, so a deleted round cannot be brought back. To keep the raw clips, open the round in the Studio and tap Back Up Clips.</p>
     <button class="btn" data-go="home">Go to Rounds</button></div>`;
   if (page === 'help' && topicId) {
     const at = HELP.findIndex((t) => t.id === topicId), t = HELP[at];
@@ -785,7 +790,7 @@ function shotFold(r, h) {
   const list = mine && bagged ? CLUBS.filter((c) => c[0] === 'putter' || +bag[c[0]] > 0) : CLUBS;
   const shot = nextShot(r, h, w), tip = clubTip(r);
   const sum = [nx.yd ? nx.yd + (nx.ft ? ' feet' : ' yards') : '', clubName(nx.club)].filter(Boolean).join(' · ');
-  return drop('shot', `Shot details<br><span class="muted">${sum ? esc(sum) + ', for the next clip' : 'Distance and club, optional'}</span>`, `
+  return drop('shot', `Shot Details<br><span class="muted">${sum ? esc(sum) + ', for the next clip' : 'Distance and club, optional'}</span>`, `
     <div class="row" style="align-items:flex-end"><label class="grow col" style="gap:4px">To the pin<input type="number" inputmode="numeric" min="1" max="700" data-nextyd value="${nx.yd || ''}" placeholder="${shot === 1 && r.yards[h] ? r.yards[h] : 'Distance'}" aria-label="Distance to the pin"></label>
       <div class="seg" style="flex:none"><button data-nextunit="yd" aria-pressed="${!nx.ft}">Yards</button><button data-nextunit="ft" aria-pressed="${!!nx.ft}">Feet</button></div></div>
     <div class="col" style="gap:6px"><span>Club</span><div class="clubrow">${list.map(([id, n, sh]) => `<button class="chip${tip && tip.id === id ? ' tip' : ''}" data-nextclub="${id}" aria-pressed="${nx.club === id}" aria-label="${n}">${sh}</button>`).join('')}</div>
@@ -814,7 +819,7 @@ function film() {
   const recRow = (label, sub) => `<div class="recrow"><div class="grow col" style="gap:2px"><b class="next">${label}</b><span class="muted" id="caminfo">${ui.busy ? esc(ui.busy) : cam.recording() ? 'Recording. Tap the button to stop.' : counting() ? 'Get ready. Tap the button to cancel.' : micOn ? 'Microphone is on. No picture is recorded.' : camOn ? (sub || camLine()) + (r.delay ? ' · starts ' + delayWords(r.delay) + ' after you tap' : '') : cam.cameraSupported() ? 'Turn the camera on to film' : ''}${camOn && profile().micId && cam.micName() ? '<br>Sound from ' + esc(cam.micName()) : ''}</span></div>
     ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${busy}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? `<button class="btn primary" data-act="camera">${svg(CAMERA)} Turn On Camera</button>` : ''}</div>`;
   const voice = voiceOk && cam.cameraSupported() && !busy ? (micOn ? '<button class="btn" data-act="camera">Switch to Camera</button>' : `<button class="btn" data-act="mic">${svg(MIC)} ${camOn ? 'Switch to Voice Only' : 'Record Voice Only'}</button>`) : '';
-  const camFold = camOn ? drop('cam', `Camera settings<br><span class="muted">Start timer ${r.delay ? delayWords(r.delay) : 'off'}${micOn ? '' : ' · zoom <span id="zoomsum">' + (ui.zoom || 1).toFixed(1) + '×</span>'}</span>`, `
+  const camFold = camOn ? drop('cam', `Camera Settings<br><span class="muted">Start timer ${r.delay ? delayWords(r.delay) : 'off'}${micOn ? '' : ' · zoom <span id="zoomsum">' + (ui.zoom || 1).toFixed(1) + '×</span>'}</span>`, `
     ${micOn ? '' : `<label class="col" style="gap:0"><span class="row between"><span>Zoom</span><span class="muted" id="zoomval">${(ui.zoom || 1).toFixed(1)}×</span></span>
       <input type="range" min="1" max="${zoomTop()}" step="0.1" value="${ui.zoom || 1}" data-camzoom aria-label="Zoom"></label>
       <p class="muted">1.0× is the phone\u2019s standard lens, and the camera starts there every time. Zoom in with the buttons on the picture or with two fingers, before or while you record.</p>`}
@@ -827,11 +832,11 @@ function film() {
     const c = r.clips[0];
     const one = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload a Video Instead<input type="file" accept="video/*" data-import></label>`;
     if (ui.camShut) return deck(`${savedCard(r)}
-    ${c ? '<button class="btn primary big" data-act="reel-done">Create Your Tracer</button><p class="muted">Next you mark the ball and where it lands, watch the line, then save the video to your phone.</p>' : '<p class="muted">The camera view is closed.</p>'}
+    ${c ? '<button class="btn primary big" data-act="reel-done">Create Your Tracer</button><p class="muted">Five short steps, then save the video to your phone.</p>' : '<p class="muted">The camera view is closed.</p>'}
     <button class="btn ${c ? '' : 'primary'} big" data-act="cam-open">${svg(CAMERA)} ${c ? 'Film It Again' : 'Open the Camera'}</button>
     ${c ? `<p class="muted">Shot filmed, ${time(c.b - c.a)}. Filming again replaces this take.</p>` : ''}${one}`);
     return deck(`${recRow(c ? 'Shot filmed, ' + time(c.b - c.a) : 'Film your shot', c ? 'Recording again replaces this take' : '')}${savedCard(r)}
-    ${c && !busy ? '<button class="btn primary big" data-act="reel-done">Create Your Tracer</button><p class="muted">Next you mark the ball and where it lands, watch the line, then save the video to your phone. Not happy with the take? Tap Redo, or just record again.</p>'
+    ${c && !busy ? '<button class="btn primary big" data-act="reel-done">Create Your Tracer</button><p class="muted">Five short steps, then save the video to your phone. Not happy with the take? Tap Redo, or just record again.</p>'
     : busy ? '' : `<p class="muted">One shot, one recording, up to two minutes. ${k.shape === 'tall' ? 'Stand the phone upright and keep it still.' : 'Keep the phone still.'} Tap the yellow button, hit, then tap it again to stop.</p>`}
     ${camFold}${busy ? '' : one}`);
   }
@@ -953,13 +958,14 @@ function studio() {
       <div class="seg">${[[1080, 'Full HD'], [720, 'Smaller, Faster']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
       ${e && e.running ? `<p class="muted">Building your video.</p>`
     : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
-      ${e && e.error ? `<p class="warn">${esc(e.error)}</p>` : ''}
+      ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && ui.size !== 720 ? '<button class="btn" data-act="export-small">Try Smaller, Faster</button>' : ''}` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
         <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · built in ${Math.round(e.took)} seconds. ${esc(e.note)}</p>
         ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to This Phone</button>' : ''}
         <a class="btn" href="${e.url}" download="${e.name}">Download the File</a>
         ${e.mp4 ? '' : '<p class="muted">This browser made a WebM file. Safari on iPhone makes MP4.</p>'}` : ''}</div>
-    <p class="note">${r.clips.length} ${r.clips.length === 1 ? 'clip is' : 'clips are'} stored on this device.</p>
+    <p class="note">${r.clips.length} ${r.clips.length === 1 ? 'clip is' : 'clips are'} stored on this device${r.backed ? ', backed up ' + new Date(r.backed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}.</p>
+    ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}
   </div></div>`;
 }
 
@@ -1161,7 +1167,7 @@ async function openTracer() {
 async function addClip(blob, seconds, filmed) {
   const r = round(), { measure } = await import('./export.js');
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  await putClip(id, blob);
+  await putClip(id, blob); measureStorage();
   const m = await measure(blob);
   const dur = Math.round((m.dur > 0 ? m.dur : seconds || 0) * 100) / 100;
   if (!dur) { await deleteClip(id); throw new Error('That recording could not be read.'); }
@@ -1262,14 +1268,20 @@ async function toggleRecord() {
 function progress(p, label) {
   const bar = document.getElementById('progbar'), lab = document.getElementById('proglabel');
   if (bar) bar.style.width = Math.round((p || 0) * 100) + '%';
-  if (lab && label) lab.textContent = label + ' · ' + Math.round((p || 0) * 100) + '%';
+  if (lab && label) lab.textContent = label + ' · ' + Math.round((p || 0) * 100) + '%' + timeLeft(p);
+}
+// How long is left, from how long the part done so far took. Nothing is shown until enough is done for the sum to mean something.
+function timeLeft(p) {
+  const e = ui.exp; if (!e || !e.t0 || !(p > 0.06)) return '';
+  const left = ((Date.now() - e.t0) / 1000) * (1 - p) / p;
+  return left < 8 ? ' · almost done' : left < 90 ? ' · about ' + Math.round(left / 5) * 5 + ' seconds left' : ' · about ' + Math.round(left / 60) + ' minutes left';
 }
 let exportLock = null; // the phone drops the keep-awake when the page is hidden, so it is asked for again on return
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && exportLock) exportLock(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && exportLock) exportLock(); else if (ui.exp && ui.exp.running) ui.exp.hid = true; });
 async function runExport() {
   const r = round(), k = lookOf(r);
   if (ui.exp && ui.exp.url) URL.revokeObjectURL(ui.exp.url);
-  ui.exp = { running: true, p: 0, label: 'Starting' }; redraw();
+  ui.exp = { running: true, p: 0, label: 'Starting', t0: Date.now() }; redraw();
   let lock = null;
   const keepOn = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not supported */ } };
   await keepOn(); exportLock = keepOn;
@@ -1284,7 +1296,8 @@ async function runExport() {
     r.built = Date.now(); save();
   } catch (e) {
     console.error(e);
-    ui.exp = { error: 'The video could not be built: ' + (e.message || e) };
+    const hid = ui.exp && ui.exp.hid; // the phone stops the work when the page is hidden, which is the usual reason a build fails
+    ui.exp = { error: hid ? 'The build stopped because the screen went off or the app was left. Your clips are safe. Build it again and leave this page open.' : 'The video could not be built: ' + (e.message || e) + '. Your clips are safe.', retry: true };
   }
   if (lock) lock.release().catch(() => {});
   exportLock = null;
@@ -1495,6 +1508,25 @@ const ACT = {
   },
 
   export() { runExport(); },
+  'export-small'() { ui.size = 720; runExport(); },
+  async protect() { await keepStorage(); await measureStorage(); ui.msg = ui.store && ui.store.kept ? '' : 'The phone did not agree yet. On an iPhone, add Round Reel to the Home Screen and open it from there, then try again.'; change(); },
+  // Every raw clip of this round, handed to the phone's own share sheet so it can go to Files, Photos or a computer.
+  async backup() {
+    const r = round(); if (!r || ui.backing) return; ui.backing = true; ui.msg = ''; redraw();
+    try {
+      const files = [], n = {};
+      for (const c of r.clips) {
+        const b = await getClip(c.id); if (!b) continue;
+        const ext = /mp4/.test(b.type) ? (c.au ? 'm4a' : 'mp4') : /webm/.test(b.type) ? 'webm' : /quicktime/.test(b.type) ? 'mov' : 'mp4';
+        const part = c.end ? 'closing' : c.h < 0 ? 'intro' : 'hole' + holeNo(r, c.h); n[part] = (n[part] || 0) + 1;
+        files.push(new File([b], `round-reel-${new Date(r.created).toISOString().slice(0, 10)}-${part}-${n[part]}.${ext}`, { type: b.type || 'video/mp4' }));
+      }
+      if (!files.length) ui.msg = 'There are no clips to back up.';
+      else if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files }); r.backed = Date.now(); save(); }
+      else { for (const f of files) { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); await new Promise((ok) => setTimeout(ok, 350)); } r.backed = Date.now(); save(); }
+    } catch (e) { if (!e || e.name !== 'AbortError') ui.msg = 'The clips could not be shared from here. Try again, or build the video and save that.'; }
+    ui.backing = false; redraw();
+  },
   async share() { try { await navigator.share({ files: [ui.exp.file] }); } catch (e) { /* closed without saving */ } },
 };
 /** The clip picked in the Studio timeline. */
