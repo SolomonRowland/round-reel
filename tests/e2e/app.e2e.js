@@ -46,7 +46,7 @@ try {
   await page.click('[data-go="settings/look"]'); await page.click('[data-theme-pick=light]'); await page.click('[data-go=settings]');
   // the Help Center: guides by topic, a search box, and the Shot Tracer guide with its steps
   await page.click('[data-go="settings/help"]'); await page.waitForSelector('[data-helpq]');
-  const guides = await page.locator('#helplist .srow b').allTextContents(); assert.equal(guides.length, 11); assert.ok(guides.includes('Shot Tracer Guide'), 'the Shot Tracer guide is listed');
+  const guides = await page.locator('#helplist .srow b').allTextContents(); assert.equal(guides.length, 12); assert.ok(guides.includes('Cards, Pop-Ups and Highlights')); assert.ok(guides.includes('Shot Tracer Guide'), 'the Shot Tracer guide is listed');
   await shot('01c-help'); await noSideScroll('help center');
   await page.fill('[data-helpq]', 'zoom'); assert.match(await page.textContent('#helplist'), /How do I zoom\?/, 'search finds an answer'); assert.equal(await page.evaluate(() => document.activeElement.dataset.helpq != null), true, 'and the box keeps the keyboard');
   await page.fill('[data-helpq]', 'qqqq'); assert.match(await page.textContent('#helplist'), /Nothing matches/);

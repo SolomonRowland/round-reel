@@ -462,3 +462,6 @@ h2.sect{margin:10px 0 -4px;padding-top:14px;border-top:1px solid var(--line);fon
 .tourdots i.on{width:20px;background:var(--pine)}
 
 .prow .pabout{min-height:40px;padding:0 8px;font-size:14px;flex:none}
+
+.helppic{display:block;width:100%;max-width:300px;height:auto;margin:8px auto 2px;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+ol.steps li .helppic{grid-column:1 / -1}

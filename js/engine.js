@@ -64,7 +64,7 @@ export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 
 export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
   icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
-  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, holeCards: false, pops: true, status: false, stats: false, fade: false, mark: '', logo: '', tracer: false, traceApex: false, traceStay: false, captions: false, shotInfo: true,
+  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, holeCards: false, pops: true, status: false, stats: false, fade: false, replay: false, mark: '', logo: '', tracer: false, traceApex: false, traceStay: false, captions: false, shotInfo: true,
 };
 
 /**
@@ -98,6 +98,7 @@ export const INTRO_SECONDS = 4;
 export const HOLE_SECONDS = 2.6; // the card that opens each hole
 export const POP_SECONDS = 2.2; // a BIRDIE or EAGLE pop-up over the end of the shot that made it
 export const STATUS_SECONDS = 3.5; // the standings bar over the first shot of a hole
+export const REPLAY_RATE = 0.5, REPLAY_SOURCE = 3; // a replay shows up to three seconds of the shot at half speed
 export const STATS_SECONDS = 5; // the round stats card
 export const FADE_SECONDS = 0.3; // the dip to black between holes
 export const MEET_SECONDS = 4; // each player's introduction card
@@ -585,6 +586,16 @@ export function timeline(r, look) {
       if (!word) return;
       for (let i = out.length - 1; i >= first; i--) { const it = out[i]; if (it.k === 'clip' && !it.x && it.h === h && shotKey(r, it.who) === u.id && it.len >= 1) { it.pop = { word, name: u.name, color: u.color }; break; } }
     });
+    // A slow-motion replay follows every starred shot and every shot that made a birdie or better. With a tracer it is
+    // the moment of the hit and the flight; without one, where the hit is not known, it is the last seconds of the clip.
+    if (look.replay) for (let i = out.length - 1; i >= first; i--) {
+      const it = out[i], c = r.clips[it.i];
+      if (it.k !== 'clip' || it.x || it.au || !(it.star || it.pop) || it.len < 1.5) continue;
+      let a = Math.max(it.a, it.b - REPLAY_SOURCE), b = it.b;
+      if (c && c.tr) { a = Math.max(it.a, c.tr.t0 - 0.5); b = Math.min(it.b, a + REPLAY_SOURCE); }
+      if (b - a < 1) continue;
+      out.splice(i + 1, 0, { k: 'clip', replay: true, rate: REPLAY_RATE, label: 'Replay', group: it.group, h: it.h, i: it.i, id: it.id, shot: it.shot, who: it.who, z: it.z, a, b, len: (b - a) / REPLAY_RATE, club: it.club, yd: it.yd, ft: it.ft });
+    }
     if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + holeNo(r, h), h, label: 'Recap', len: RECAP_SECONDS });
     // extras filmed after the hole was finished play after its scorecard
     r.clips.forEach((c, i) => { if (c.h === h && c.after) extra(c, i, 'Hole ' + holeNo(r, h)); });
@@ -608,10 +619,10 @@ export function timeline(r, look) {
  */
 export function highlightReel(r, look) {
   if (!r.started || r.reel) return [];
-  const T = timeline(r, { ...look, pops: true, holeCards: false, status: false, fade: false, meet: false, stats: false, introBg: 'card', finalBg: 'color' });
-  const shots = T.filter((x) => x.k === 'clip' && !x.x && !x.au && x.len > 0), pick = new Set(shots.filter((x) => x.star || x.pop));
+  const T = timeline(r, { ...look, pops: true, holeCards: false, status: false, fade: false, meet: false, stats: false, introBg: 'card', finalBg: 'color' }).filter((x) => !x.replay || look.replay);
+  const all = T.filter((x) => x.k === 'clip' && !x.x && !x.au && x.len > 0), shots = all.filter((x) => !x.replay), pick = new Set(shots.filter((x) => x.star || x.pop));
   if (pick.size < 3) shots.forEach((x, i) => { const n = shots[i + 1]; if (!n || n.h !== x.h) pick.add(x); });
-  const mid = shots.filter((x) => pick.has(x));
+  const mid = all.filter((x, i) => pick.has(x) || (x.replay && pick.has(all[i - 1]))); // a replay goes wherever its shot goes
   if (!mid.length) return [];
   if (look.pops === false) mid.forEach((x) => delete x.pop);
   if (look.fade) mid.forEach((x, i) => { if (i) x.fadeIn = true; if (i < mid.length - 1) x.fadeOut = true; });

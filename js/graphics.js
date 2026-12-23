@@ -621,6 +621,16 @@ export function drawMark(ctx, W, H, look, logo) {
   if (txt) { ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = 0.8 * u; ctx.shadowOffsetY = 0.2 * u; ctx.fillStyle = '#FFFFFF'; ctx.fillText(txt, x + lw + gap, y + lh / 2 + 0.1 * u); }
   ctx.restore();
 }
+/** The small REPLAY tag that sits on a slow-motion replay, in the top corner away from the scoreboard. */
+export function drawReplayTag(ctx, W, H, look) {
+  const t = theme(look), u = unit(W, H), left = (look.corner || 'tr')[1] !== 'l', hh = 4 * u, y = 3 * u; // across from the scoreboard, which is also clear of the channel name
+  ctx.save(); pen(ctx, look, 700, 1.9 * u); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const w = ctx.measureText('REPLAY').width + 5.2 * u, x = left ? 3 * u : W - 3 * u - w;
+  ctx.fillStyle = t.ac; box(ctx, x, y, w, hh, hh / 2); ctx.fill();
+  ctx.fillStyle = t.acf; ctx.beginPath(); ctx.arc(x + 2 * u, y + hh / 2, 0.7 * u, 0, Math.PI * 2); ctx.fill();
+  ctx.fillText('REPLAY', x + 3.6 * u, y + hh / 2 + 0.1 * u);
+  ctx.restore();
+}
 /** How the game stands, on a bar that slides in from the side away from the scoreboard, holds, and slides out. */
 export function drawStatus(ctx, W, H, m, look, time = 1, len = 0) {
   const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
