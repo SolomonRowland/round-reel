@@ -5,8 +5,8 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
+import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS } from './engine.js';
+import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { captionAt } from './captions.js';
 
@@ -164,6 +164,10 @@ export async function exportRound(r, look, opts) {
     if (it.k === 'intro') {
       say(t / total, 'Opening card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, introModel(r, look), look, opts.photos));
+    } else if (it.k === 'meet') {
+      say(t / total, 'Player introductions');
+      const mm = meetModel(r, it.pid); drawMeetBack(bctx, W, H, look, formatName(r).toUpperCase());
+      await drawn(it.len, 30, (time) => { ctx.drawImage(back, 0, 0); drawMeet(ctx, W, H, mm, look, opts.photos, time, it.len); });
     } else if (it.k === 'winner') {
       say(t / total, 'Winner card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, finalModel(r), look, opts.photos));
@@ -211,6 +215,7 @@ export async function exportRound(r, look, opts) {
       if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
       const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who, it);
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
+      const meets = it.meet ? it.meet.map((x) => ({ at: x.at, m: meetModel(r, x.pid) })) : null;
       const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
       // the spoken words, when the layout has captions on and this clip has some
       const capClip = look.captions ? r.clips[it.i] : null, capBox = capClip && bm ? boardRect(W, H, bm, look) : null;
@@ -221,6 +226,7 @@ export async function exportRound(r, look, opts) {
         // the full scorecard first, then the winner card fades in for the last few seconds
         if (fm2 && ts < winAt + 0.5) drawFull(ctx, W, H, fm2, look, opts.photos, ts / RECAP_GROW_SECONDS, null);
         if (wm && ts >= winAt) drawCard(ctx, W, H, wm, look, opts.photos, Math.min(1, (ts - winAt) / 0.5));
+        if (meets) { const e = meets.find((x) => ts >= x.at && ts < x.at + MEET_SECONDS); if (e) drawMeet(ctx, W, H, e.m, look, opts.photos, ts - e.at, MEET_SECONDS); } // players introduced over the filmed intro
       };
       const vjob = (async () => {
         if (it.au) { // no picture was recorded, so the card is drawn over the board colour while the voice plays

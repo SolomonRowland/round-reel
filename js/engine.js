@@ -64,7 +64,7 @@ export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 
 export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
   icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
-  photoBoard: false, photoCards: true, tracer: false, traceApex: false, traceStay: false, captions: false, shotInfo: true,
+  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, tracer: false, traceApex: false, traceStay: false, captions: false, shotInfo: true,
 };
 
 /**
@@ -95,6 +95,7 @@ export function shotInfo(r, h, shot, d) {
 }
 
 export const INTRO_SECONDS = 4;
+export const MEET_SECONDS = 4; // each player's introduction card
 export const RECAP_SECONDS = 4.5;
 export const RECAP_GROW_SECONDS = 1;
 export const FINAL_SECONDS = 6; // the full closing scorecard
@@ -433,6 +434,24 @@ export function introModel(r, look) {
   };
 }
 
+/**
+ * One player's introduction card: who they are, what they play off, and a couple of lines about them.
+ * `known` is what they are known for and `fun` is a line of their own; both are optional and typed at setup.
+ */
+export function meetModel(r, pid) {
+  const i = r.players.findIndex((p) => p.id === pid), p = r.players[i];
+  if (!p) return null;
+  const side = sides(r).find((s) => s.members.includes(p)), name = (p.name || '').trim() || 'Player ' + (i + 1), parts = name.split(/\s+/);
+  const facts = [];
+  if (p.hcp != null && p.hcp !== '' && (r.hcp && r.hcp.on || +p.hcp > 0)) facts.push(['HANDICAP', String(+p.hcp || 0)]);
+  if (r.teams && side) facts.push(['TEAM', side.name.toUpperCase()]);
+  return {
+    id: p.id, n: i + 1, of: r.players.length, color: side ? side.color : COLORS.Blue, initial: name[0].toUpperCase(),
+    first: parts.length > 1 ? parts.slice(0, -1).join(' ').toUpperCase() : '', last: parts[parts.length - 1].toUpperCase(),
+    facts, known: (p.known || '').trim(), fun: (p.fun || '').trim(),
+  };
+}
+
 export function finalModel(r) {
   const { S } = calc(r, r.holes);
   const n = played(r);
@@ -494,6 +513,13 @@ export function timeline(r, look) {
   const firstIntro = r.clips.find((c) => c.h < 0), over = firstIntro && (look.introBg === 'clip' || firstIntro.au);
   if (!over) out.push({ k: 'intro', group: 'Open', label: 'Intro', len: INTRO_SECONDS });
   r.clips.forEach((c, i) => { if (c.h >= 0) return; extra(c, i, 'Open'); if ((over && c === firstIntro) || c.au) Object.assign(out[out.length - 1], { card: 'intro', label: c.au ? 'Voice' : 'Intro' }); });
+  // Player introductions: one card each, at the side of the picture. They play over the filmed intro for as long as it
+  // lasts, after the opening card has gone, and any players it has no room for get a few seconds of their own after it.
+  if (look.meet) {
+    const ids = r.players.map((p) => p.id), host = out.find((x) => x.k === 'clip' && x.h < 0 && !x.au);
+    if (host) { const from = host.card === 'intro' ? INTRO_SECONDS : 0.4; host.meet = []; while (ids.length && from + (host.meet.length + 1) * MEET_SECONDS <= host.len + 0.05) host.meet.push({ pid: ids.shift(), at: from + host.meet.length * MEET_SECONDS }); }
+    ids.forEach((pid) => { const p = r.players.find((x) => x.id === pid); out.push({ k: 'meet', group: 'Open', pid, label: ((p.name || '').trim().split(/\s+/)[0] || 'Player').slice(0, 8), len: MEET_SECONDS }); });
+  }
   const last = r.done ? r.holes : r.hole + 1;
   for (let h = 0; h < last; h++) {
     const count = {};

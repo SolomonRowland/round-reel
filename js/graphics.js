@@ -526,6 +526,82 @@ function wrap(ctx, text, max, maxLines) {
 }
 
 /** The opening and final cards: a label chip, a headline, one line under it, and the sides along the bottom. */
+/**
+ * A player's introduction card, at the left or right of the picture. `time` is how long it has been up, out of `len`:
+ * it slides in from its edge, holds, and slides back out. Drawn over whatever is in the frame.
+ */
+export function drawMeet(ctx, W, H, m, look, photos, time = 1, len = 0) {
+  if (!m) return;
+  const t = theme(look), u = unit(W, H), tall = H > W, right = look.meetSide === 'right';
+  const img = look.meetPhoto !== false && photos ? photos[m.id] : null, pic = img && img.width;
+  const w = (tall ? 27 : 23) * u, h = Math.min(H * (tall ? 0.5 : 0.84), (tall ? 50 : 46) * u) - (pic ? 0 : 4 * u), pad = 2 * u, gap = (tall ? 2.2 : 3.2) * u;
+  const ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3, show = len ? Math.min(ease(time / 0.45), ease((len - time) / 0.35)) : 1;
+  const x0 = right ? W - gap - w : gap, x = x0 + (right ? 1 : -1) * (1 - show) * (w + gap), y = tall ? H * 0.3 : (H - h) / 2 + 2 * u;
+  ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, show * 1.4));
+  // the panel, with an edge in the player's colour on one side and the accent on the other
+  const edge = ctx.createLinearGradient(x, 0, x + w, 0); edge.addColorStop(0, m.color); edge.addColorStop(1, t.ac);
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 3 * u; ctx.shadowOffsetY = u;
+  ctx.fillStyle = edge; box(ctx, x - 0.35 * u, y - 0.35 * u, w + 0.7 * u, h + 0.7 * u, 1.5 * u); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  const body = ctx.createLinearGradient(0, y, 0, y + h); body.addColorStop(0, '#1b2420'); body.addColorStop(1, '#070a09');
+  ctx.fillStyle = body; box(ctx, x, y, w, h, 1.2 * u); ctx.fill();
+  ctx.save(); box(ctx, x, y, w, h, 1.2 * u); ctx.clip();
+  // thin arcs in the player's colour, so the panel is not a flat slab
+  ctx.strokeStyle = m.color; ctx.globalAlpha *= 0.16; ctx.lineWidth = 0.12 * u;
+  for (let i = 1; i <= 9; i++) { ctx.beginPath(); ctx.arc(x + (right ? w : 0), y + h * 0.18, i * 3.4 * u, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.restore();
+  // the face: the photo across the top of the panel; without one, the initial sits in a ring
+  const fy = y + pad;
+  let ty;
+  if (pic) {
+    // the photo fills the top of the panel, inside its border, and fades into the panel below
+    const ph = h * 0.4, sc = Math.max(w / img.width, ph / img.height), sw = w / sc, sh = ph / sc;
+    ctx.save(); box(ctx, x, y, w, ph, [1.2 * u, 1.2 * u, 0, 0]); ctx.clip();
+    ctx.drawImage(img, (img.width - sw) / 2, Math.max(0, (img.height - sh) * 0.25), sw, sh, x, y, w, ph);
+    const fade = ctx.createLinearGradient(0, y + ph * 0.5, 0, y + ph); fade.addColorStop(0, 'rgba(13,18,16,0)'); fade.addColorStop(1, '#0f1513');
+    ctx.fillStyle = fade; ctx.fillRect(x, y + ph * 0.5, w, ph * 0.5 + 1);
+    ctx.restore(); ty = y + ph - 1.2 * u;
+  } else {
+    const d = 9 * u, cx = x + pad + d / 2, cy = fy + d / 2 + 0.6 * u;
+    ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.fillStyle = m.color; ctx.fill();
+    ctx.lineWidth = 0.35 * u; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 ' + d * 0.52 + 'px ' + FONTS.Broadcast; ctx.fillText(m.initial, cx, cy + d * 0.03);
+    pen(ctx, look, 600, 1.5 * u); ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillText('PLAYER ' + m.n + ' OF ' + m.of, x + w - pad, fy + 1.4 * u);
+    ty = fy + d + 3.2 * u;
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; const tw = w - 2 * pad, tx = x + pad;
+  if (m.first) { ctx.fillStyle = '#FFFFFF'; ctx.fillText(fitText(ctx, look, 500, 2.5 * u, m.first, tw), tx, ty + 1.9 * u); ty += 2.5 * u; }
+  ctx.fillStyle = '#FFFFFF'; ctx.fillText(fitText(ctx, look, 700, 5 * u, m.last, tw), tx, ty + 4 * u); ty += 5 * u;
+  ctx.fillStyle = edge; ctx.fillRect(tx, ty, 6 * u, 0.4 * u); ty += 1.6 * u;
+  const bottom = y + h - pad;
+  for (const [k, v] of m.facts) {
+    if (ty + 2.4 * u > bottom) break;
+    pen(ctx, look, 600, 1.45 * u); ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.fillText(k, tx, ty + 1.5 * u); const kw = ctx.measureText(k + '  ').width;
+    ctx.fillStyle = t.ac; ctx.fillText(fitText(ctx, look, 700, 2 * u, v, tw - kw), tx + kw, ty + 1.6 * u); ty += 2.9 * u;
+  }
+  if (m.known && ty + 4 * u <= bottom) {
+    ty += 0.5 * u; pen(ctx, look, 600, 1.35 * u); ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.fillText('KNOWN FOR', tx, ty + 1.3 * u); ty += 2 * u;
+    pen(ctx, look, 700, 1.9 * u); ctx.fillStyle = '#FFFFFF';
+    for (const l of wrap(ctx, m.known.toUpperCase(), tw, 3)) { if (ty + 2.2 * u > bottom) break; ctx.fillText(l, tx, ty + 1.7 * u); ty += 2.3 * u; }
+  }
+  if (m.fun && ty + 3 * u <= bottom) {
+    ty += 0.9 * u; pen(ctx, look, 500, 1.7 * u); ctx.fillStyle = 'rgba(255,255,255,.86)';
+    for (const l of wrap(ctx, m.fun.toUpperCase(), tw, 3)) { if (ty + 2 * u > bottom) break; ctx.fillText(l, tx, ty + 1.5 * u); ty += 2.1 * u; }
+  }
+  ctx.restore();
+}
+/** What an introduction plays over when there is no filmed intro: the board colour, with the game's name large and faint on the far side. */
+export function drawMeetBack(ctx, W, H, look, words) {
+  const t = theme(look), u = unit(W, H), right = look.meetSide === 'right', tall = H > W;
+  ctx.save(); ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(right ? W * 0.25 : W * 0.75, H * 0.5, 0, right ? W * 0.25 : W * 0.75, H * 0.5, W * 0.6); g.addColorStop(0, t.sh); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'middle'; ctx.textAlign = tall ? 'center' : right ? 'left' : 'right';
+  const x = tall ? W / 2 : right ? 5 * u : W - 5 * u, y = tall ? H * 0.16 : H / 2, max = tall ? W - 10 * u : W - 38 * u;
+  pen(ctx, look, 700, 1.9 * u); ctx.fillStyle = t.ac; ctx.fillText('MEET THE PLAYERS', x, y - 4.4 * u);
+  ctx.fillStyle = t.fg; ctx.fillText(fitText(ctx, look, 700, 6 * u, words, max), x, y + 0.6 * u);
+  ctx.restore();
+}
+
 /** Fill the frame with the look's board colour: the plain background for the opening card and the closing scorecard. */
 export function drawPlain(ctx, W, H, look) { ctx.save(); ctx.fillStyle = theme(look).bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
 
