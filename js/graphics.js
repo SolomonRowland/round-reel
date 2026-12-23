@@ -534,12 +534,15 @@ export function drawMeet(ctx, W, H, m, look, photos, time = 1, len = 0) {
   if (!m) return;
   const t = theme(look), u = unit(W, H), tall = H > W, right = look.meetSide === 'right';
   const img = look.meetPhoto !== false && photos ? photos[m.id] : null, pic = img && img.width;
-  const w = (tall ? 27 : 23) * u, h = Math.min(H * (tall ? 0.5 : 0.84), (tall ? 50 : 46) * u) - (pic ? 0 : 4 * u), pad = 2 * u, gap = (tall ? 2.2 : 3.2) * u;
+  const w = (tall ? 27 : 23) * u, h = Math.min(H * (tall ? 0.5 : 0.84), (tall ? 50 : 46) * u) - (pic || (m.known && m.fun) ? 0 : 5 * u), pad = 2 * u, gap = (tall ? 2.2 : 3.2) * u;
   const ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3, show = len ? Math.min(ease(time / 0.45), ease((len - time) / 0.35)) : 1;
   const x0 = right ? W - gap - w : gap, x = x0 + (right ? 1 : -1) * (1 - show) * (w + gap), y = tall ? H * 0.3 : (H - h) / 2 + 2 * u;
   ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, show * 1.4));
-  // the panel, with an edge in the player's colour on one side and the accent on the other
-  const edge = ctx.createLinearGradient(x, 0, x + w, 0); edge.addColorStop(0, m.color); edge.addColorStop(1, t.ac);
+  // the panel, with an edge in the player's colour
+  // every colour on the card is the player's own, or their team's. A very dark one is lifted for the lettering so it can be read on the dark panel.
+  const n = parseInt(m.color.slice(1), 16), lift = lum(m.color) < 0.3 ? 0.55 : lum(m.color) < 0.5 ? 0.3 : 0, mix = (c) => Math.round(c + (255 - c) * lift);
+  const tint = `rgb(${mix(n >> 16)},${mix((n >> 8) & 255)},${mix(n & 255)})`;
+  const edge = ctx.createLinearGradient(x, y, x + w, y + h); edge.addColorStop(0, tint); edge.addColorStop(0.5, m.color); edge.addColorStop(1, tint);
   ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 3 * u; ctx.shadowOffsetY = u;
   ctx.fillStyle = edge; box(ctx, x - 0.35 * u, y - 0.35 * u, w + 0.7 * u, h + 0.7 * u, 1.5 * u); ctx.fill();
   ctx.shadowColor = 'transparent';
@@ -555,7 +558,7 @@ export function drawMeet(ctx, W, H, m, look, photos, time = 1, len = 0) {
   let ty;
   if (pic) {
     // the photo fills the top of the panel, inside its border, and fades into the panel below
-    const ph = h * 0.4, sc = Math.max(w / img.width, ph / img.height), sw = w / sc, sh = ph / sc;
+    const ph = h * (m.nick && m.facts.length > 1 ? 0.3 : 0.36), sc = Math.max(w / img.width, ph / img.height), sw = w / sc, sh = ph / sc;
     ctx.save(); box(ctx, x, y, w, ph, [1.2 * u, 1.2 * u, 0, 0]); ctx.clip();
     ctx.drawImage(img, (img.width - sw) / 2, Math.max(0, (img.height - sh) * 0.25), sw, sh, x, y, w, ph);
     const fade = ctx.createLinearGradient(0, y + ph * 0.5, 0, y + ph); fade.addColorStop(0, 'rgba(13,18,16,0)'); fade.addColorStop(1, '#0f1513');
@@ -572,21 +575,22 @@ export function drawMeet(ctx, W, H, m, look, photos, time = 1, len = 0) {
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; const tw = w - 2 * pad, tx = x + pad;
   if (m.first) { ctx.fillStyle = '#FFFFFF'; ctx.fillText(fitText(ctx, look, 500, 2.5 * u, m.first, tw), tx, ty + 1.9 * u); ty += 2.5 * u; }
   ctx.fillStyle = '#FFFFFF'; ctx.fillText(fitText(ctx, look, 700, 5 * u, m.last, tw), tx, ty + 4 * u); ty += 5 * u;
+  if (m.nick) { ctx.fillStyle = tint; ctx.fillText(fitText(ctx, look, 700, 1.9 * u, '\u201c' + m.nick.toUpperCase() + '\u201d', tw), tx, ty + 1.5 * u); ty += 2.6 * u; }
   ctx.fillStyle = edge; ctx.fillRect(tx, ty, 6 * u, 0.4 * u); ty += 1.6 * u;
   const bottom = y + h - pad;
   for (const [k, v] of m.facts) {
     if (ty + 2.4 * u > bottom) break;
     pen(ctx, look, 600, 1.45 * u); ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.fillText(k, tx, ty + 1.5 * u); const kw = ctx.measureText(k + '  ').width;
-    ctx.fillStyle = t.ac; ctx.fillText(fitText(ctx, look, 700, 2 * u, v, tw - kw), tx + kw, ty + 1.6 * u); ty += 2.9 * u;
+    ctx.fillStyle = k === 'HANDICAP' ? tint : '#FFFFFF'; ctx.fillText(fitText(ctx, look, 700, k === 'HANDICAP' ? 2 * u : 1.7 * u, v, tw - kw), tx + kw, ty + 1.6 * u); ty += 2.7 * u;
   }
   if (m.known && ty + 4 * u <= bottom) {
     ty += 0.5 * u; pen(ctx, look, 600, 1.35 * u); ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.fillText('KNOWN FOR', tx, ty + 1.3 * u); ty += 2 * u;
     pen(ctx, look, 700, 1.9 * u); ctx.fillStyle = '#FFFFFF';
-    for (const l of wrap(ctx, m.known.toUpperCase(), tw, 3)) { if (ty + 2.2 * u > bottom) break; ctx.fillText(l, tx, ty + 1.7 * u); ty += 2.3 * u; }
+    for (const l of wrap(ctx, m.known.toUpperCase(), tw, 2)) { if (ty + 2.2 * u > bottom) break; ctx.fillText(l, tx, ty + 1.7 * u); ty += 2.3 * u; }
   }
   if (m.fun && ty + 3 * u <= bottom) {
     ty += 0.9 * u; pen(ctx, look, 500, 1.7 * u); ctx.fillStyle = 'rgba(255,255,255,.86)';
-    for (const l of wrap(ctx, m.fun.toUpperCase(), tw, 3)) { if (ty + 2 * u > bottom) break; ctx.fillText(l, tx, ty + 1.5 * u); ty += 2.1 * u; }
+    for (const l of wrap(ctx, m.fun.toUpperCase(), tw, 2)) { if (ty + 2 * u > bottom) break; ctx.fillText(l, tx, ty + 1.5 * u); ty += 2.1 * u; }
   }
   ctx.restore();
 }
