@@ -51,7 +51,7 @@ try {
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   // deleting the clip clears its pieces too
   await page.click('[data-act=del-clip]'); await page.waitForSelector('[data-act=ask-yes]'); await page.click('[data-act=ask-yes]'); await wait(1500);
-  assert.equal((await stored()).length, 0, 'nothing is left in storage after the clip is deleted');
+  assert.deepEqual((await stored()).map((x) => x.key.replace(/-.*/, '')), ['built'], 'only the built video is left in storage after the clip is deleted');
   assert.deepEqual(errors, [], 'no page errors: ' + errors.join(' | '));
   console.log('long: all checks passed, ' + c.dur.toFixed(0) + ' second take in ' + parts.length + ' pieces');
 } finally {
