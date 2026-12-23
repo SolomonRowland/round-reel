@@ -774,6 +774,16 @@ function ribbon(ctx, pts, k) {
  * Returns where the ball is, or null when nothing was drawn.
  */
 export const TRACE_HOLD = 1.4, TRACE_FADE = 0.6; // after the ball lands the line stays this long, then takes this long to fade
+const START_FADE = 0.2; // how much of the flight, from the hit, has its line faded away
+let layerCv = null;
+/** A spare canvas the size of the frame, kept between frames. None where canvases cannot be made, and the line is then drawn straight on. */
+function traceLayer(W, H) {
+  try {
+    if (!layerCv) layerCv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (layerCv && (layerCv.width !== W || layerCv.height !== H)) { layerCv.width = W; layerCv.height = H; }
+  } catch (e) { layerCv = null; }
+  return layerCv;
+}
 export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.upright), frameAt = time) {
   const at = traceAt(tr, sh, time);
   if (!(at.t > 0)) return null;
@@ -791,25 +801,35 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
   let show = still || !landed ? 1 : look.traceStay ? 1 : Math.max(0, 1 - Math.max(0, at.since - TRACE_HOLD) / TRACE_FADE);
   if (show <= 0 && style !== 'comet') return { head, t: at.t, flying: false };
   ctx.save();
+  // The line is drawn on a layer of its own so that its first stretch can be faded out. Where it leaves the ball it is
+  // gone within a moment, so the start does not have to sit exactly on the ball to look right.
+  const layer = traceLayer(W, H), c = layer ? layer.getContext('2d') : ctx;
+  if (layer) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.shadowBlur = 0; c.shadowOffsetY = 0; c.clearRect(0, 0, W, H); c.save(); }
   if (style === 'comet') {
     // on a still picture of the whole shot the tail is shown along all of the line, since there is no moment to fade from
     show = still ? 1 : landed ? Math.max(0, 1 - at.since / 1.2) : 1;
     // the tail is the same line drawn several times, each a little shorter, so it builds up towards the ball
-    ctx.fillStyle = color;
-    for (let j = 0; j < 9 && show > 0; j++) { ctx.globalAlpha = 0.24 * show; ribbon(ctx, run(still ? 0.6 * (j / 9) : Math.max(0, at.t - 0.55 * (1 - j / 9)), at.t), 1.15); ctx.fill(); }
+    c.fillStyle = color;
+    for (let j = 0; j < 9 && show > 0; j++) { c.globalAlpha = 0.24 * show; ribbon(c, run(still ? 0.6 * (j / 9) : Math.max(0, at.t - 0.55 * (1 - j / 9)), at.t), 1.15); c.fill(); }
   } else {
     const pts = run(0, at.t);
-    ctx.fillStyle = color; ctx.shadowColor = glow;
+    c.fillStyle = color; c.shadowColor = glow;
     if (style === 'neon') {
-      ctx.globalAlpha = 0.9 * show; ctx.shadowBlur = base * 3.2; ribbon(ctx, pts, 1.5); ctx.fill(); ribbon(ctx, pts, 1.1); ctx.fill();
-      ctx.globalAlpha = show; ctx.shadowBlur = 0; ctx.fillStyle = dark ? '#2B2B2B' : '#FFFFFF'; ribbon(ctx, pts, 0.55); ctx.fill();
+      c.globalAlpha = 0.9 * show; c.shadowBlur = base * 3.2; ribbon(c, pts, 1.5); c.fill(); ribbon(c, pts, 1.1); c.fill();
+      c.globalAlpha = show; c.shadowBlur = 0; c.fillStyle = dark ? '#2B2B2B' : '#FFFFFF'; ribbon(c, pts, 0.55); c.fill();
     } else {
       // a crisp line with a soft shadow under it, so it reads on sky and on trees without a halo
-      ctx.globalAlpha = show; ctx.shadowColor = dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.5)'; ctx.shadowBlur = base * (dark ? 0.9 : 1.3); ctx.shadowOffsetY = dark ? 0 : base * 0.22;
-      ribbon(ctx, pts, 1); ctx.fill();
+      c.globalAlpha = show; c.shadowColor = dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.5)'; c.shadowBlur = base * (dark ? 0.9 : 1.3); c.shadowOffsetY = dark ? 0 : base * 0.22;
+      ribbon(c, pts, 1); c.fill();
       // a fine bright thread down the middle of a coloured line gives it a lit, rounded look
-      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.shadowColor = glow; if (!dark) { ctx.globalAlpha = 0.6 * show; ctx.fillStyle = '#FFFFFF'; ribbon(ctx, pts, 0.26); ctx.fill(); ctx.globalAlpha = show; }
+      c.shadowBlur = 0; c.shadowOffsetY = 0; c.shadowColor = glow; if (!dark) { c.globalAlpha = 0.6 * show; c.fillStyle = '#FFFFFF'; ribbon(c, pts, 0.26); c.fill(); c.globalAlpha = show; }
     }
+  }
+  if (layer) {
+    c.restore();
+    const A = P(0), f = still ? START_FADE : Math.min(START_FADE, at.t * 0.7), E = P(f), R = Math.min(H * 0.26, Math.hypot(E[0] - A[0], E[1] - A[1]));
+    if (R > 1) { const g = c.createRadialGradient(A[0], A[1], 0, A[0], A[1], R); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.45, 'rgba(0,0,0,.92)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalCompositeOperation = 'destination-out'; c.fillStyle = g; c.beginPath(); c.arc(A[0], A[1], R, 0, 7); c.fill(); c.globalCompositeOperation = 'source-over'; }
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.drawImage(layer, 0, 0);
   }
   ctx.shadowColor = dark ? 'rgba(255,255,255,.7)' : color;
   if (!landed) { // the ball
