@@ -143,7 +143,7 @@ export const parOf = (r, h) => (r.pars && r.pars[h]) || 4;
  */
 export function holeNo(r, i) {
   const s = Math.max(0, Math.min(17, r.start || 0));
-  if (r.holes >= 18) return ((s + i) % 18) + 1;
+  if (r.holes > 9) return ((s + i) % 18) + 1; // more than nine holes runs on through the eighteen
   const base = s >= 9 ? 9 : 0;
   return base + ((s - base + i) % 9) + 1;
 }
@@ -205,14 +205,14 @@ export function hcpMode(r) {
 export function strokesGiven(r, id) {
   const p = r.players.find((x) => x.id === id); if (!p) return 0;
   const d = (+p.hcp || 0) - Math.min(...r.players.map((x) => +x.hcp || 0));
-  return Math.round(r.holes === 9 ? d / 2 : d);
+  return Math.round(r.holes >= 18 ? d : (d * r.holes) / 18); // fewer holes get their share of the strokes: half for nine, a sixth for three
 }
 /** The hole's handicap from the scorecard, 1 for the hardest. Until one is entered the holes are taken in order. */
 export function strokeIndex(r, h) {
   const raw = (i) => (r.si && r.si[i]) || i + 1;
-  if (r.holes !== 9) return raw(h);
-  // nine holes of an 18 hole card carry numbers like 1, 3, 5, so they are ranked 1 to 9 among themselves
-  let rank = 1; for (let i = 0; i < 9; i++) if (raw(i) < raw(h) || (raw(i) === raw(h) && i < h)) rank++;
+  if (r.holes >= 18) return raw(h);
+  // fewer holes of an 18 hole card carry numbers like 1, 3, 5, so they are ranked 1 to however many among themselves
+  let rank = 1; for (let i = 0; i < r.holes; i++) if (raw(i) < raw(h) || (raw(i) === raw(h) && i < h)) rank++;
   return rank;
 }
 export function strokesOnHole(r, id, h) {

@@ -436,3 +436,22 @@ test('a label such as Dictated: in front of the words is never shown', async () 
   assert.equal(C.captionAt({ cap: [{ a: 0, b: 2, t: 'Dictated: nice shot' }] }, 1), 'nice shot', 'captions written before this are cleaned when they are drawn');
   assert.deepEqual(C.fitCaptions([{ a: 0, b: 2, t: 'Dictation: nice shot' }]).map((l) => l.t), ['nice shot']);
 });
+
+test('a round can be any number of holes from 1 to 18: a three hole match scores, closes and gives strokes in proportion', async () => {
+  const E = await import('../js/engine.js');
+  const r = E.newRound({ holes: 3 }); r.started = true; r.players[0].hcp = 0; r.players[1].hcp = 12; r.hcp = { on: true, mode: 'holes' };
+  assert.equal(E.strokesGiven(r, r.players[1].id), 2, 'twelve strokes over eighteen is two over three');
+  assert.equal([0, 1, 2].reduce((a, h) => a + E.strokesOnHole(r, r.players[1].id, h), 0), 2);
+  for (let h = 0; h < 3; h++) r.scores[h] = { [r.players[0].id]: 4, [r.players[1].id]: 5 };
+  r.hole = 2; r.done = true;
+  const f = E.finalCardModel(r); assert.equal(f.cols.length, 3); assert.equal(E.fullModel(r, 2).cols.length, 3);
+  assert.match(f.lead, /3 HOLES/); assert.equal(E.introModel(r, E.DEFAULT_LOOK).eye.includes('3 HOLES'), true);
+  const T = E.timeline(r, { ...E.DEFAULT_LOOK, turn: true }); assert.ok(!T.some((x) => x.kind === 'turn'), 'no turn card in a short round'); assert.equal(T[T.length - 1].k, 'winner');
+  const nine = E.newRound({ holes: 9 }); nine.players[0].hcp = 0; nine.players[1].hcp = 12; assert.equal(E.strokesGiven(nine, nine.players[1].id), 6, 'nine holes still gets half');
+});
+
+test('hole numbers run on past nine in a round of ten to seventeen holes', async () => {
+  const E = await import('../js/engine.js');
+  const r = E.newRound({ holes: 13 }); assert.deepEqual([0, 8, 9, 12].map((i) => E.holeNo(r, i)), [1, 9, 10, 13]);
+  const s = E.newRound({ holes: 3 }); s.start = 7; assert.deepEqual([0, 1, 2].map((i) => E.holeNo(s, i)), [8, 9, 1], 'a short round still stays on its nine');
+});
