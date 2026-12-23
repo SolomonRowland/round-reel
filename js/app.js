@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 68; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 69; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -1156,6 +1156,7 @@ function render() {
     if (!camLoop) paintCamera();
   }
   if (v === 'studio') { if (ui.trx) openTracer(); else loadClipPreview(); }
+  { const on = document.querySelector('.clubrow [aria-pressed=true]') || document.querySelector('.clubrow .tip'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - (on.parentNode.clientWidth - on.offsetWidth) / 2; } // the chosen club stays in view when the page redraws
   paint(); paintMinis();
   if (ui.exp && ui.exp.running) progress(ui.exp.p, ui.exp.label);
   window.scrollTo(0, ui.keepScroll ? y : 0); ui.keepScroll = false;
