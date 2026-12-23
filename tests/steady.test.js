@@ -43,9 +43,19 @@ test('a camera on a tripod is called still, even with a golfer swinging in the p
   const r = run(() => [1, 0, 0, 0], 2, { golfer: (t) => Math.sin(t * 5) * 30 });
   assert.equal(r.cam, null);
 });
-test('handheld shake is followed to within half a percent of the picture', () => {
-  const r = run((t) => turn(1 + 0.004 * Math.sin(t * 3), 0.8 * Math.sin(t * 4.1), 0.02 * Math.sin(t * 6.3), 0.015 * Math.cos(t * 5.2) - 0.015), 3, { golfer: (t) => Math.sin(t * 5) * 30 });
-  assert.ok(r.cam, 'movement was found'); assert.ok(r.worst < 0.005, 'worst error ' + r.worst);
+test('handheld shake does not shake the line: it follows the drift and leaves out the tremble', () => {
+  // a slow drift to the right, with a hand's tremble and sway on top
+  const drift = (t) => 0.05 * t, truth = (t) => turn(1, 0.3 * Math.sin(t * 9), drift(t) + 0.006 * Math.sin(t * 31) + 0.004 * Math.sin(t * 17), 0.005 * Math.cos(t * 26) + 0.004 * Math.sin(t * 13));
+  const r = run(truth, 3, { golfer: (t) => Math.sin(t * 5) * 30 });
+  assert.ok(r.cam, 'movement was found'); assert.ok(r.worst < 0.02, 'the line stays near the course: worst error ' + r.worst);
+  // how hard the line and the scenery each jerk about, sixty times a second, through the middle of the clip
+  const p = [0.5, 0.5], jerk = (at) => { let sum = 0, n = 0; for (let i = 30; i < 150; i++) { const a = at((i - 1) / 60), b = at(i / 60), c = at((i + 1) / 60); sum += (((a[0] + c[0] - 2 * b[0]) * ASP) ** 2) + (a[1] + c[1] - 2 * b[1]) ** 2; n++; } return Math.sqrt(sum / n); };
+  const line = jerk((t) => { const mv = mover(r.cam, 1, 1 + t, ASP); return mv ? mv.to(p) : p; }), scene = jerk((t) => apply(truth(t), p));
+  assert.ok(line < scene * 0.12, 'the line is far steadier than the shaking picture: ' + line + ' against ' + scene);
+});
+test('a camera that only trembles leaves the line fixed', () => {
+  const r = run((t) => turn(1, 0, 0.004 * Math.sin(t * 29) + 0.003 * Math.sin(t * 11), 0.004 * Math.cos(t * 23)), 3);
+  assert.equal(r.cam, null);
 });
 test('a long pan and tilt after the ball, well past the first picture, stays within one and a half percent', () => {
   const r = run((t) => turn(1, 0, -0.22 * t, 0.12 * t), 4);

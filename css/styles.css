@@ -412,3 +412,4 @@ ol.steps li span{grid-column:2;font-size:15px;color:var(--ink)}
 .pick .pk.reel i{width:0;height:0;border-style:solid;border-width:24px 0 24px 41px;border-color:transparent transparent transparent #FDC82F;margin-left:8px}
 .reelpv{max-width:230px;margin:0 auto;width:100%}
 .reelpv .frame:not(.tall){max-width:none}
+.frame .camx{position:absolute;left:8px;top:8px;width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.5);background:rgba(14,21,18,.6);color:#fff;font-size:26px;line-height:1;padding:0;z-index:2}

@@ -18,7 +18,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 54; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 55; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -789,6 +789,7 @@ function film() {
   const plain = ui.side || ui.outro || (r.stage === 'play' && r.extra); // nothing is drawn over the picture
   const fr = `<div class="sticky">${frame(k, `<canvas id="camcv" width="${size(k)[0]}" height="${size(k)[1]}"></canvas>${micOn && voiceOk ? `<div class="msg">${svg(MIC, 'width="40" height="40"')}<br>Voice only. ${ui.outro ? 'The final scorecard' : 'The opening card'} shows while you talk.</div>` : ''}${camOn || (r.stage !== 'play' && !ui.side && !ui.outro) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Use Upload Video instead.'}</div>`}
     ${camOn && !micOn && (r.stage === 'play' || ui.side || ui.outro) ? zoomChips() : ''}
+    ${r.reel && !busy && !ui.busy ? '<button class="camx" data-act="cam-shut" aria-label="Close the camera view">\u00d7</button>' : ''}
     ${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
   // The record row, shared by golf shots, the filmed intro, extras and the closing video.
   const recRow = (label, sub) => `<div class="recrow"><div class="grow col" style="gap:2px"><b class="next">${label}</b><span class="muted" id="caminfo">${ui.busy ? esc(ui.busy) : cam.recording() ? 'Recording. Tap the button to stop.' : counting() ? 'Get ready. Tap the button to cancel.' : micOn ? 'Microphone is on. No picture is recorded.' : camOn ? (sub || camLine()) + (r.delay ? ' · starts ' + delayWords(r.delay) + ' after you tap' : '') : cam.cameraSupported() ? 'Turn the camera on to film' : ''}${camOn && profile().micId && cam.micName() ? '<br>Sound from ' + esc(cam.micName()) : ''}</span></div>
@@ -802,10 +803,14 @@ function film() {
     <p class="muted">${r.delay ? 'Tap record, then you have ' + delayWords(r.delay) + ' to get set. You hear beep, beep, ding, and recording starts right after the ding.' : 'Recording starts as soon as you tap record. Set a timer when you are filming yourself.'}</p></div>`) : '';
   const closing = r.clips.find((c) => c.end);
   const addFiles = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload Video<input type="file" accept="video/*" multiple data-import></label><p class="muted">For a video you already filmed with your phone's own camera. You can pick several at once.</p>`;
-  const deck = (inner) => `${top}${fr}<div class="deck col">${message()}${inner}</div>`;
+  const deck = (inner) => `${top}${r.reel && ui.camShut ? '' : fr}<div class="deck col">${message()}${inner}</div>`;
   if (r.reel) {
     const c = r.clips[0];
     const one = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload A Video Instead<input type="file" accept="video/*" data-import></label>`;
+    if (ui.camShut) return deck(`${savedCard(r)}
+    ${c ? '<button class="btn primary big" data-act="reel-done">Create Your Tracer</button><p class="muted">Next you mark the ball and where it lands, watch the line, then save the video to your phone.</p>' : '<p class="muted">The camera view is closed.</p>'}
+    <button class="btn ${c ? '' : 'primary'} big" data-act="cam-open">${svg(CAMERA)} ${c ? 'Film It Again' : 'Open The Camera'}</button>
+    ${c ? `<p class="muted">Shot filmed, ${time(c.b - c.a)}. Filming again replaces this take.</p>` : ''}${one}`);
     return deck(`${recRow(c ? 'Shot filmed, ' + time(c.b - c.a) : 'Film your shot', c ? 'Recording again replaces this take' : '')}${savedCard(r)}
     ${c && !busy ? '<button class="btn primary big" data-act="reel-done">Create Your Tracer</button><p class="muted">Next you mark the ball and where it lands, watch the line, then save the video to your phone. Not happy with the take? Tap Redo, or just record again.</p>'
     : busy ? '' : `<p class="muted">One shot, one recording, up to two minutes. ${k.shape === 'tall' ? 'Stand the phone upright and keep it still.' : 'Keep the phone still.'} Tap the yellow button, hit, then tap it again to stop.</p>`}
@@ -999,8 +1004,8 @@ function paint(animate) {
     else if (it.card === 'final') { if (it.au) backdrop(r, k); drawFull(ctx, W, H, finalCardModel(r), k, ph, 1, null); }
     else if (!it.x) {
       const c = r.clips[it.i], vid = document.getElementById('clipv');
-      if (c && c.tr && k.tracer) { // flying while the clip plays or is stopped mid flight; otherwise the whole line, so it can be seen at a glance
-        const at = vid ? vid.currentTime : 0, mid = vid && (!vid.paused || (at > c.tr.t0 && at < c.tr.t0 + (c.tr.dur || 3)));
+      if (c && c.tr && k.tracer) { // before the hit the whole line shows, so it can be seen at a glance
+        const at = vid ? vid.currentTime : 0, mid = vid && (!vid.paused || at > c.tr.t0); // once the hit has gone by, the picture is as the video has it: the line fades after landing and stays gone at the end
         drawTrace(ctx, W, H, c.tr, mid ? at : Infinity, traceMap(c.w, c.vh, W, H, whole(c, k)), k, undefined, at);
       }
       drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who, it), k, ph);
@@ -1140,7 +1145,8 @@ async function addClip(blob, seconds, filmed) {
   else if (r.extra) clip.x = true;
   if (r.reel) { // a Reel is one recording, so a new take replaces the old one
     for (const old of r.clips) await deleteClip(old.id).catch(() => {});
-    r.clips = []; delete clip.x; if (r.tag && r.tag.club) clip.club = r.tag.club; if (clip.au) { await deleteClip(id); throw new Error('A Reel needs a video, and that file has no picture.'); }
+    r.clips = []; delete clip.x; if (r.tag && r.tag.club) clip.club = r.tag.club;
+    ui.camShut = true; cam.closeCamera(); stayAwake(false); // the take is in: the camera view closes so the next step is on screen if (clip.au) { await deleteClip(id); throw new Error('A Reel needs a video, and that file has no picture.'); }
   }
   if (filmed && !ui.hwZoom) { // zoomed by cropping, so the crop is applied wherever the clip is shown
     const k = ui.zk || [], first = k.length ? k[0][1] : ui.zoom || 1;
@@ -1268,8 +1274,10 @@ const ACT = {
     const r = newRound({ holes: 1, players: [{ id: 'p1', name: name || 'Player', team: 0 }], pars: [+t.par || 4] });
     Object.assign(r, { reel: true, tag: { name, course: (t.course || '').trim(), hole: t.hole || '', par: +t.par || 0, yards: t.yards || '', club: t.club || '' }, started: true, stage: 'play', me: 'p1', delay: S.lastDelay || 0, photos: {},
       look: { ...lastLook(), shape: t.shape === 'tall' ? 'tall' : 'wide', corner: 'tr', tracer: true, recap: false } });
-    S.rounds.push(r); S.current = r.id; S.rdraft = null; ui.msg = ''; ui.side = false; ui.outro = false; ui.lastClip = null; save(); keepStorage(); go('film');
+    S.rounds.push(r); S.current = r.id; S.rdraft = null; ui.msg = ''; ui.side = false; ui.outro = false; ui.lastClip = null; ui.camShut = false; save(); keepStorage(); go('film');
   },
+  'cam-shut'() { if (cam.recording()) return; stopCount(); cam.closeCamera(); stayAwake(false); ui.camShut = true; redraw(); },
+  'cam-open'() { ui.camShut = false; ACT.camera(); },
   'reel-done'() {
     const r = round(), c = r && r.clips[0]; if (!c || cam.recording()) return;
     stopCount(); stayAwake(false); r.done = true; cam.closeCamera(); ui.sel = 0; ui.exp = null; ui.back = '';
@@ -1283,7 +1291,7 @@ const ACT = {
   'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
   'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); save(); go('players'); },
   'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = 'studios'; save(); go('studio'); },
-  open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = ''; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
+  open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
   'del-round'(d) {
     const r = S.rounds.find((x) => x.id === d.id), n = r.clips.length;
     ask('Delete this round?', `This permanently deletes the round, its scores and ${n === 1 ? 'its 1 clip' : 'all ' + n + ' of its clips'} from this phone. It cannot be undone. A video you already saved to your phone is not affected.`, async () => {
