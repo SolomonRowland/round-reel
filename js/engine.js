@@ -64,7 +64,7 @@ export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 
 export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
   icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
-  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, holeCards: false, pops: true, status: false, tracer: false, traceApex: false, traceStay: false, captions: false, shotInfo: true,
+  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, holeCards: false, pops: true, status: false, stats: false, fade: false, mark: '', logo: '', tracer: false, traceApex: false, traceStay: false, captions: false, shotInfo: true,
 };
 
 /**
@@ -98,6 +98,8 @@ export const INTRO_SECONDS = 4;
 export const HOLE_SECONDS = 2.6; // the card that opens each hole
 export const POP_SECONDS = 2.2; // a BIRDIE or EAGLE pop-up over the end of the shot that made it
 export const STATUS_SECONDS = 3.5; // the standings bar over the first shot of a hole
+export const STATS_SECONDS = 5; // the round stats card
+export const FADE_SECONDS = 0.3; // the dip to black between holes
 export const MEET_SECONDS = 4; // each player's introduction card
 export const RECAP_SECONDS = 4.5;
 export const RECAP_GROW_SECONDS = 1;
@@ -472,6 +474,24 @@ export function popWord(strokes, par) {
   return strokes === 1 && par > 2 ? 'HOLE IN ONE' : d <= -3 ? 'ALBATROSS' : d === -2 ? 'EAGLE' : d === -1 ? 'BIRDIE' : '';
 }
 
+/** The round in numbers, side by side: the best figure in each row is marked, unless everyone has the same. */
+export function statsModel(r) {
+  const st = stats(r).slice().sort((a, b) => a.st - b.st).slice(0, 4), n = played(r);
+  const best = (u) => { let m = null; Object.keys(r.scores).forEach((h) => { const d = got(r, +h, u.id) - parOf(r, +h); if (m == null || d < m.d) m = { d, h: +h }; }); return m; };
+  const word = (m) => (!m ? '\u2013' : (m.d <= -3 ? 'ALBATROSS' : m.d === -2 ? 'EAGLE' : m.d === -1 ? 'BIRDIE' : m.d === 0 ? 'PAR' : m.d === 1 ? 'BOGEY' : '+' + m.d));
+  const row = (label, f, dir) => { const v = st.map(f), t = dir > 0 ? Math.max(...v) : Math.min(...v), same = v.every((x) => x === v[0]); return { label, vals: v.map(String), best: v.map((x) => !same && x === t) }; };
+  const bh = st.map(best), bd = bh.map((m) => (m ? m.d : 99)), bt = Math.min(...bd), bsame = bd.every((x) => x === bd[0]);
+  return {
+    eye: n + (n === 1 ? ' HOLE' : ' HOLES') + ' \u00b7 ' + formatName(r).toUpperCase(), title: 'ROUND STATS',
+    cols: st.map((u) => ({ name: u.name.toUpperCase(), color: u.color })),
+    rows: [
+      row('BIRDIES OR BETTER', (x) => x.b, 1), row('PARS', (x) => x.p, 1), row('BOGEYS OR WORSE', (x) => x.bo, -1),
+      { label: 'BEST HOLE', vals: bh.map(word), best: bd.map((x) => !bsame && x === bt) },
+      row('STROKES', (x) => x.st, -1),
+    ],
+  };
+}
+
 export function finalModel(r) {
   const { S } = calc(r, r.holes);
   const n = played(r);
@@ -571,8 +591,11 @@ export function timeline(r, look) {
     // The closing scorecard plays over a plain colour, or over the closing video when one was filmed and the look asks for it.
     const i = r.clips.findIndex((c) => c.end), c = r.clips[i];
     if (c && (look.finalBg === 'clip' || c.au)) out.push({ k: 'clip', x: true, au: !!c.au, card: 'final', group: 'Close', h: c.h, i, id: c.id, shot: 0, who: '', label: 'Final', z: c.z || 1, a: c.a, b: c.b, len: Math.max(FINAL_SECONDS + WINNER_SECONDS, c.b - c.a) });
-    else out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS }, { k: 'winner', group: 'Close', label: 'Winner', len: WINNER_SECONDS });
+    else out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS }, ...(look.stats ? [{ k: 'stats', group: 'Close', label: 'Stats', len: STATS_SECONDS }] : []), { k: 'winner', group: 'Close', label: 'Winner', len: WINNER_SECONDS });
+    if (look.stats && out[out.length - 1].k === 'clip') out.push({ k: 'stats', group: 'Close', label: 'Stats', len: STATS_SECONDS });
   }
+  // a quick dip to black where one hole ends and the next begins
+  if (look.fade) for (let i = 1; i < out.length; i++) { const a = out[i - 1], b = out[i]; if (a.group !== b.group && /^Hole /.test(a.group) && /^Hole /.test(b.group)) { a.fadeOut = true; b.fadeIn = true; } }
   return out;
 }
 

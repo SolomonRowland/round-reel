@@ -33,6 +33,10 @@ try {
   assert.equal(await page.locator('[data-preview=hole]').count(), 0);
   await page.click('[data-look-toggle=holeCards]'); await wait(300);
   assert.equal(await page.getAttribute('[data-preview=hole]', 'aria-pressed'), 'true'); assert.equal(await page.locator('[data-look-toggle=status]').count(), 0, 'the card carries the standings'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3-hole-card');
+  // a channel name sits in the corner of the Play picture; the stats card and the fade are switches
+  await page.fill('[data-look-mark]', '@roundreelgolf'); await page.locator('[data-look-mark]').blur(); await wait(200); assert.equal((await state()).look.mark, '@roundreelgolf'); assert.equal(await page.getAttribute('[data-preview=play]', 'aria-pressed'), 'true'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3b-mark');
+  await page.click('[data-look-toggle=stats]'); await wait(300); assert.equal((await state()).look.stats, true); assert.equal(await page.getAttribute('[data-preview=final]', 'aria-pressed'), 'true'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3c-stats');
+  await page.click('[data-look-toggle=fade]'); await wait(200); assert.equal((await state()).look.fade, true);
   // film one shot: the Studio has the card ahead of it, and the video is longer by it
   await page.click('[data-act=start]'); await page.waitForSelector('[data-act=tee]'); await page.click('[data-act=tee]'); await page.waitForSelector('[data-act=camera]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
   await page.click('#rec'); await wait(1500); if (await page.$('#count')) { await page.click('#rec'); await page.click('[data-delay="0"]'); await page.click('#rec'); await wait(1500); } await page.click('#rec');

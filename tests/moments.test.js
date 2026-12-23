@@ -48,3 +48,26 @@ test('the standings bar rides the first shot of each hole after the first, and g
   assert.deepEqual(T.map((x) => (x.status ? x.status.label + ': ' + x.status.text : '')), ['', '', '', 'THRU 1: ANN LEADS BY 1', '', 'THRU 2: BO LEADS BY 1']);
   assert.ok(!timeline(r, { ...DEFAULT_LOOK, status: true, holeCards: true }).some((x) => x.status));
 });
+
+test('the stats card sits before the winner card, counts each side, and marks the best figure in a row', async () => {
+  const { statsModel, STATS_SECONDS } = await import('../js/engine.js');
+  const r = Object.assign(round(), { done: true });
+  assert.ok(!timeline(r, { ...DEFAULT_LOOK }).some((x) => x.k === 'stats'));
+  const T = timeline(r, { ...DEFAULT_LOOK, stats: true }).map((x) => x.k);
+  assert.deepEqual(T.slice(-3), ['final', 'stats', 'winner']);
+  assert.equal(timeline(r, { ...DEFAULT_LOOK, stats: true }).find((x) => x.k === 'stats').len, STATS_SECONDS);
+  const m = statsModel(r); // Bo: 4 and 1 on pars 4 and 3. Ann: 3 and 3.
+  assert.deepEqual(m.cols.map((c) => c.name), ['BO', 'ANN']); assert.equal(m.eye, '2 HOLES \u00b7 STROKE PLAY');
+  const row = (l) => m.rows.find((x) => x.label === l);
+  assert.deepEqual(row('BIRDIES OR BETTER'), { label: 'BIRDIES OR BETTER', vals: ['1', '1'], best: [false, false] }, 'a tie lights nobody');
+  assert.deepEqual(row('PARS').vals, ['1', '1']); assert.deepEqual(row('BEST HOLE'), { label: 'BEST HOLE', vals: ['EAGLE', 'BIRDIE'], best: [true, false] });
+  assert.deepEqual(row('STROKES'), { label: 'STROKES', vals: ['5', '6'], best: [true, false] });
+});
+
+test('fade between holes marks the last item of one hole and the first of the next, and nothing else', () => {
+  const r = round();
+  assert.ok(!timeline(r, { ...DEFAULT_LOOK }).some((x) => x.fadeIn || x.fadeOut));
+  const T = timeline(r, { ...DEFAULT_LOOK, fade: true });
+  T.forEach((x, i) => { const n = T[i + 1], edge = !!n && /^Hole /.test(x.group) && /^Hole /.test(n.group) && x.group !== n.group; assert.equal(!!x.fadeOut, edge, 'out ' + i); if (n) assert.equal(!!n.fadeIn, edge, 'in ' + (i + 1)); });
+  assert.equal(T.filter((x) => x.fadeIn).length, 2, 'into hole 2 and into hole 3');
+});
