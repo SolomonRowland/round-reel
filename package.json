@@ -18,6 +18,7 @@
     "test:meet": "node tests/e2e/meet.e2e.js",
     "test:moments": "node tests/e2e/moments.e2e.js",
     "test:pintro": "node tests/e2e/pintro.e2e.js",
+    "test:cards": "node tests/e2e/cards.e2e.js",
     "help:shots": "node tests/e2e/helpshots.mjs",
     "test:reel": "node tests/e2e/reel.e2e.js",
     "test:captions": "node tests/e2e/captions.e2e.js"

@@ -528,20 +528,24 @@ function wrap(ctx, text, max, maxLines) {
 
 /** The opening and final cards: a label chip, a headline, one line under it, and the sides along the bottom. */
 /** The card that opens a hole. `time` of `len` seconds in: the number rises in, and the facts and standings follow it. */
-export function drawHoleCard(ctx, W, H, m, look, time = 1, len = 0) {
+export function drawHoleCard(ctx, W, H, m, look, time = 1, len = 0, pic = null) {
   const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
   const a = len ? ease(time / 0.4) : 1, b = len ? ease((time - 0.18) / 0.45) : 1, c = len ? ease((time - 0.4) / 0.45) : 1, out = len ? Math.min(1, Math.max(0, (len - time) / 0.3)) : 1;
   ctx.save(); ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H);
+  // a flyover card sits over a photo of the course when the round has one, darkened so the words stay easy to read
+  if (pic && (pic.width || pic.naturalWidth)) { drawCover(ctx, pic, W, H); ctx.globalAlpha = 0.62; ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   const g = ctx.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.6); g.addColorStop(0, t.sh); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const cx = W / 2, cy = H * (tall ? 0.42 : 0.44);
+  const note = look.flyover && m.note ? m.note : '';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const cx = W / 2, cy = H * (tall ? 0.42 : 0.44) - (note ? 2 * u : 0);
   // the number, very large and faint, behind everything
   ctx.globalAlpha = 0.07 * a * out; ctx.fillStyle = t.fg; pen(ctx, look, 700, (tall ? 46 : 40) * u); ctx.fillText(String(m.no), cx, cy + u);
   ctx.globalAlpha = a * out; pen(ctx, look, 700, 2 * u); ctx.fillStyle = t.ac; ctx.fillText('HOLE ' + m.n + ' OF ' + m.of, cx, cy - 9.5 * u - (1 - a) * 2 * u);
   ctx.fillStyle = t.fg; pen(ctx, look, 700, 13 * u); ctx.fillText('HOLE ' + m.no, cx, cy - (1 - a) * 3 * u);
   ctx.globalAlpha = b * out; ctx.fillStyle = t.ac; ctx.fillRect(cx - 5 * u * b, cy + 8.2 * u, 10 * u * b, 0.45 * u);
   ctx.fillStyle = t.fg; ctx.fillText(fitText(ctx, look, 600, 3.1 * u, m.facts.join(tall ? '  \u00b7  ' : '   \u00b7   '), W - 6 * u), cx, cy + 12.4 * u);
+  if (note) { ctx.globalAlpha = c * out; ctx.fillStyle = t.sub; ctx.fillText(fitText(ctx, look, 600, 2.3 * u, note, W - 8 * u), cx, cy + 16.6 * u); }
   if (m.status) {
-    pen(ctx, look, 700, 2.1 * u); const txt = clipText(ctx, m.status, W - 14 * u), w = ctx.measureText(txt).width + 4 * u, hh = 4.2 * u, y = cy + 17.2 * u + (1 - c) * 1.5 * u;
+    pen(ctx, look, 700, 2.1 * u); const txt = clipText(ctx, m.status, W - 14 * u), w = ctx.measureText(txt).width + 4 * u, hh = 4.2 * u, y = cy + (note ? 19.6 : 17.2) * u + (1 - c) * 1.5 * u;
     ctx.globalAlpha = c * out; ctx.fillStyle = t.ac; box(ctx, cx - w / 2, y, w, hh, hh / 2); ctx.fill(); ctx.fillStyle = t.acf; ctx.fillText(txt, cx, y + hh / 2 + 0.1 * u);
   }
   ctx.restore();
@@ -607,6 +611,112 @@ export function drawStats(ctx, W, H, m, look, time = 9, len = 0) {
       ctx.fillText(txt, cx, cy + 0.15 * u);
     });
   });
+  ctx.restore();
+}
+
+/**
+ * One of the extra cards: stakes, head to head, the bag, a shot challenge, the turn, player of the round, the outro.
+ * They all share this layout, which draws whichever parts the card has, centred as one block. `time` of `len` seconds
+ * in: the heading rises in, the rows follow one after another, and it all fades at the end.
+ */
+export function drawInfo(ctx, W, H, m, look, photos, time = 9, len = 0, logo = null) {
+  if (!m) return;
+  const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
+  const a = len ? ease(time / 0.4) : 1, out = len ? Math.min(1, Math.max(0, (len - time) / 0.3)) : 1, cx = W / 2;
+  const people = m.people || [], duo = people.length === 2, solo = people.length === 1 ? people[0] : null, rows = m.rows || [], grid = m.grid || [];
+  const cw = Math.min(W - 8 * u, 76 * u), x0 = (W - cw) / 2, mark = m.logo && logo && (logo.naturalWidth || logo.width) ? logo : null;
+  pen(ctx, look, 500, 2.4 * u); const subs = m.sub ? wrap(ctx, m.sub, cw, 2) : [];
+  pen(ctx, look, 700, 6.2 * u); const titles = wrap(ctx, m.title || '', (W - 8 * u) / 0.74, tall ? 2 : duo || rows.length > 3 || grid.length ? 1 : 2), th = 6.6 * u;
+  const gcols = grid.length ? (tall ? (grid.length > 8 ? 2 : 1) : grid.length > 10 ? 3 : 2) : 0, grows = gcols ? Math.ceil(grid.length / gcols) : 0, gh = (tall ? 4.6 : 3.7) * u;
+  const rh = (tall ? 6.4 : 5.6) * u, lines = duo ? Math.max(...people.map((p) => p.lines.length)) : 0, big = duo && people.some((p) => p.big);
+  const faceD = (solo ? (rows.length > 3 || grid.length ? 8 : 11) : 10) * u, showFace = look.photoCards !== false;
+  const hSolo = solo && showFace ? faceD + 2 * u : 0, hMark = mark ? 11 * u : 0, hHead = 3.4 * u + titles.length * th + (subs.length ? 1 * u + subs.length * 3.2 * u : 0);
+  const hDuo = duo ? 3 * u + (showFace ? faceD + 1.6 * u : 0) + 3.6 * u + lines * 2.7 * u + (big ? 6.4 * u : 0) : 0;
+  const hRows = rows.length ? 2.6 * u + rows.length * rh : 0, hGrid = grows ? 2.6 * u + grows * gh : 0;
+  let y = Math.max(3 * u, (H - (hSolo + hMark + hHead + hDuo + hRows + hGrid)) / 2);
+  ctx.save(); ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(cx, H * 0.45, 0, cx, H * 0.45, Math.max(W, H) * 0.6); g.addColorStop(0, t.sh); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = a * out;
+  const rise = (1 - a) * 2 * u;
+  if (mark) { const lh = 8.5 * u, lw = Math.min(lh * 3.4, (mark.naturalWidth || mark.width) / (mark.naturalHeight || mark.height) * lh); ctx.drawImage(mark, cx - lw / 2, y - rise, lw, lh); y += hMark; }
+  if (hSolo) { drawFaces(ctx, look, [solo.face], photos, cx - faceD / 2, y + faceD / 2 - rise, faceD); y += hSolo; }
+  pen(ctx, look, 700, 1.9 * u); ctx.fillStyle = t.ac; ctx.fillText(clipText(ctx, m.eye || '', cw), cx, y + 1.2 * u - rise); y += 3.4 * u;
+  ctx.fillStyle = t.fg;
+  titles.forEach((l) => { pen(ctx, look, 700, 6.2 * u); const k = Math.max(0.5, Math.min(1, ((W - 8 * u) / ctx.measureText(l).width) * 0.985)); pen(ctx, look, 700, 6.2 * u * k); ctx.fillText(clipText(ctx, l, W - 8 * u), cx, y + th / 2 - rise * 0.6); y += th; });
+  if (subs.length) { y += 1 * u; pen(ctx, look, 500, 2.4 * u); ctx.fillStyle = t.sub; subs.forEach((l) => { ctx.fillText(l, cx, y + 1.5 * u); y += 3.2 * u; }); }
+  if (duo) {
+    y += 3 * u; const b = len ? ease((time - 0.25) / 0.45) : 1, colw = cw / 2 - 3 * u;
+    people.forEach((p, i) => {
+      const px = cx + (i ? 1 : -1) * (cw / 4 + 1.5 * u), slide = (i ? 1 : -1) * (1 - b) * 3 * u; let py = y;
+      ctx.globalAlpha = b * out;
+      if (showFace) { drawFaces(ctx, look, [p.face], photos, px - faceD / 2 + slide, py + faceD / 2, faceD); py += faceD + 1.6 * u; }
+      ctx.fillStyle = t.fg; ctx.textAlign = 'center'; ctx.fillText(fitText(ctx, look, 700, 3 * u, p.name, colw), px + slide, py + 1.5 * u);
+      ctx.fillStyle = p.color; box(ctx, px + slide - 4 * u, py + 3.2 * u, 8 * u, 0.45 * u, 0.2 * u); ctx.fill(); py += 3.6 * u;
+      p.lines.forEach((l) => { ctx.fillStyle = t.sub; ctx.fillText(fitText(ctx, look, 600, 1.8 * u, l, colw), px + slide, py + 1.9 * u); py += 2.7 * u; });
+      if (big && p.big) { py = y + (showFace ? faceD + 1.6 * u : 0) + 3.6 * u + lines * 2.7 * u; ctx.fillStyle = t.ac; pen(ctx, look, 700, 5.4 * u); ctx.fillText(p.big, px + slide, py + 3.4 * u); }
+    });
+    if (m.vs) { ctx.globalAlpha = b * out; pen(ctx, look, 700, 2.6 * u); ctx.fillStyle = t.ac; ctx.fillText('VS', cx, y + (showFace ? faceD / 2 : 1.5 * u)); }
+    y += hDuo - 3 * u;
+  }
+  if (rows.length) {
+    y += 2.6 * u;
+    rows.forEach((row, ri) => {
+      const k = len ? ease((time - 0.35 - ri * 0.12) / 0.4) : 1, yy = y + ri * rh + (1 - k) * 1.2 * u, mid = yy + rh / 2; ctx.globalAlpha = k * out;
+      ctx.fillStyle = t.ln; ctx.fillRect(x0, yy, cw, Math.max(1, 0.1 * u));
+      let lx = x0 + 0.6 * u;
+      if (row.color) { ctx.fillStyle = row.color; box(ctx, lx, yy + 1.1 * u, 0.7 * u, rh - 2.2 * u, 0.35 * u); ctx.fill(); lx += 1.8 * u; }
+      if (row.face && showFace) lx += drawFaces(ctx, look, [row.face], photos, lx, mid, rh - 1.8 * u) + 1.2 * u;
+      pen(ctx, look, 700, 2.8 * u); const val = clipText(ctx, row.val, cw * 0.55), vw = ctx.measureText(val).width; ctx.textAlign = 'right';
+      if (row.best) { const bw = vw + 2.6 * u, bh = rh - 1.8 * u; ctx.fillStyle = t.ac; box(ctx, x0 + cw - bw, mid - bh / 2, bw, bh, 0.9 * u); ctx.fill(); ctx.fillStyle = t.acf; ctx.fillText(val, x0 + cw - 1.3 * u, mid + 0.15 * u); }
+      else { ctx.fillStyle = t.fg; ctx.fillText(val, x0 + cw - 0.6 * u, mid + 0.15 * u); }
+      ctx.textAlign = 'left'; ctx.fillStyle = row.color ? t.fg : t.sub;
+      ctx.fillText(fitText(ctx, look, row.color ? 700 : 600, (row.color ? 2.6 : 2.1) * u, row.label, x0 + cw - vw - 4.5 * u - lx), lx, mid + 0.15 * u);
+    });
+    ctx.textAlign = 'center'; y += rows.length * rh;
+  }
+  if (grows) {
+    y += 2.6 * u; const gap = 3 * u, colw = (cw - gap * (gcols - 1)) / gcols;
+    grid.forEach(([label, val], i) => {
+      const col = Math.floor(i / grows), row = i % grows, k = len ? ease((time - 0.35 - row * 0.07) / 0.4) : 1, gx = x0 + col * (colw + gap), mid = y + row * gh + gh / 2; ctx.globalAlpha = k * out;
+      ctx.fillStyle = t.ln; ctx.fillRect(gx, y + row * gh, colw, Math.max(1, 0.1 * u));
+      pen(ctx, look, 700, 2.1 * u); ctx.textAlign = 'right'; ctx.fillStyle = t.fg; ctx.fillText(val, gx + colw - 0.4 * u, mid + 0.1 * u); const vw = ctx.measureText(val).width;
+      ctx.textAlign = 'left'; ctx.fillStyle = t.sub; ctx.fillText(fitText(ctx, look, 600, 1.9 * u, label, colw - vw - 2 * u), gx + 0.4 * u, mid + 0.1 * u);
+    });
+  }
+  ctx.restore();
+}
+
+/** Where the standings bar and a name tag sit: on the side away from the scoreboard, at the other end of the picture from it. */
+const awaySlot = (W, H, look, u) => ({ top: (look.corner || 'tr')[0] !== 't', right: (look.corner || 'tr')[1] === 'l', y: (look.corner || 'tr')[0] !== 't' ? 3 * u : H * (H > W ? 0.76 : 0.8) });
+/** A player's name tag over their first shot: the name on a dark bar with their colour at the edge, and one line about them under it. */
+export function drawLower(ctx, W, H, m, look, time = 1, len = 0) {
+  if (!m) return;
+  const t = theme(look), u = unit(W, H), ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3, k = len ? ease(time / 0.4) * ease((len - time) / 0.4) : 1, s = awaySlot(W, H, look, u);
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  pen(ctx, look, 700, 2.9 * u); const name = clipText(ctx, m.name, W * 0.5), nw = ctx.measureText(name).width;
+  pen(ctx, look, 700, 1.6 * u); const sub = m.sub ? clipText(ctx, m.sub, W * 0.5) : '', sw = sub ? ctx.measureText(sub).width : 0;
+  const w = Math.max(nw, sw) + 5.2 * u, nh = 5 * u, sh = sub ? 3 * u : 0, x = s.right ? W - 3 * u - w : 3 * u, y = s.top ? s.y : s.y + 5 * u - nh - sh;
+  ctx.globalAlpha = k; ctx.translate((s.right ? 1 : -1) * (1 - k) * (w + 3 * u), 0);
+  ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2.4 * u; ctx.shadowOffsetY = 0.6 * u;
+  ctx.fillStyle = t.bg; box(ctx, x, y, w, nh + sh, 1.1 * u); ctx.fill(); ctx.shadowColor = 'transparent';
+  if (sub) { ctx.fillStyle = t.ac; box(ctx, x, y + nh, w, sh, [0, 0, 1.1 * u, 1.1 * u]); ctx.fill(); ctx.fillStyle = t.acf; pen(ctx, look, 700, 1.6 * u); ctx.fillText(sub, x + 3.2 * u, y + nh + sh / 2 + 0.1 * u); }
+  ctx.fillStyle = m.color; box(ctx, x, y, 1.2 * u, nh + sh, [1.1 * u, 0, 0, 1.1 * u]); ctx.fill();
+  ctx.fillStyle = t.fg; pen(ctx, look, 700, 2.9 * u); ctx.fillText(name, x + 3.2 * u, y + nh / 2 + 0.15 * u);
+  ctx.restore();
+}
+/** The running tally for whoever is hitting, small, under or over the scoreboard's own corner at the other end of the picture. */
+export function drawCount(ctx, W, H, m, look, time = 1, len = 0) {
+  if (!m) return;
+  const t = theme(look), u = unit(W, H), tall = H > W, k = len ? Math.min(1, time / 0.3) * Math.min(1, Math.max(0, (len - time) / 0.3)) : 1, c = look.corner || 'tr', hh = 3.8 * u;
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.globalAlpha = k;
+  pen(ctx, look, 700, 1.6 * u); const label = m.label, lw = ctx.measureText(label).width + 2.4 * u;
+  pen(ctx, look, 700, 2 * u); const vw = ctx.measureText(m.val).width + 2.6 * u, w = lw + vw;
+  const x = c[1] === 'l' ? 3 * u : W - 3 * u - w, y = c[0] === 't' ? H * (tall ? 0.845 : 0.84) : 3 * u;
+  ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2 * u; ctx.shadowOffsetY = 0.5 * u;
+  ctx.fillStyle = t.bg; box(ctx, x, y, w, hh, 0.9 * u); ctx.fill(); ctx.shadowColor = 'transparent';
+  ctx.fillStyle = m.color; box(ctx, x, y, 0.8 * u, hh, [0.9 * u, 0, 0, 0.9 * u]); ctx.fill();
+  ctx.fillStyle = t.sub; pen(ctx, look, 700, 1.6 * u); ctx.fillText(label, x + 1.6 * u, y + hh / 2 + 0.1 * u);
+  ctx.fillStyle = t.fg; pen(ctx, look, 700, 2 * u); ctx.fillText(m.val, x + lw + 1 * u, y + hh / 2 + 0.1 * u);
   ctx.restore();
 }
 /** The channel's name, and its logo when there is one, small in the corner under or over the scoreboard. */
@@ -698,14 +808,23 @@ export function drawMeet(ctx, W, H, m, look, photos, time = 1, len = 0) {
   // the face: the photo across the top of the panel; without one, the initial sits in a ring
   const fy = y + pad;
   let ty;
-  if (pic) {
-    // the photo fills the top of the panel, inside its border, and fades into the panel below
-    const ph = h * (m.nick && m.facts.length > 1 ? 0.3 : 0.36), sc = Math.max(w / img.width, ph / img.height), sw = w / sc, sh = ph / sc;
+  if (pic && look.meetShape !== 'wide') {
+    // the photo in a round frame, the same shape it was cropped to when it was added, ringed in the player's colour
+    const d = Math.min(w - 2 * pad - 2 * u, h * (m.known && m.fun ? 0.27 : 0.34)), cx = x + w / 2, cy = y + pad + 0.6 * u + d / 2, m0 = Math.min(img.width, img.height);
+    ctx.beginPath(); ctx.arc(cx, cy, d / 2 + 0.45 * u, 0, Math.PI * 2); ctx.fillStyle = edge; ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(img, (img.width - m0) / 2, (img.height - m0) / 2, m0, m0, cx - d / 2, cy - d / 2, d, d);
+    ctx.restore();
+    ty = cy + d / 2 + 1.6 * u;
+  } else if (pic) {
+    // the photo fills the top of the panel, inside its border, close to square so a face is not cropped away.
+    // It ends on a hard line in the player's colour, and the lettering starts clear below it.
+    const ph = Math.min(w * 0.8, h * (m.known && m.fun ? 0.36 : 0.4)), sc = Math.max(w / img.width, ph / img.height), sw = w / sc, sh = ph / sc;
     ctx.save(); box(ctx, x, y, w, ph, [1.2 * u, 1.2 * u, 0, 0]); ctx.clip();
-    ctx.drawImage(img, (img.width - sw) / 2, Math.max(0, (img.height - sh) * 0.25), sw, sh, x, y, w, ph);
-    const fade = ctx.createLinearGradient(0, y + ph * 0.5, 0, y + ph); fade.addColorStop(0, 'rgba(13,18,16,0)'); fade.addColorStop(1, '#0f1513');
-    ctx.fillStyle = fade; ctx.fillRect(x, y + ph * 0.5, w, ph * 0.5 + 1);
-    ctx.restore(); ty = y + ph - 1.2 * u;
+    ctx.drawImage(img, (img.width - sw) / 2, Math.max(0, (img.height - sh) * 0.2), sw, sh, x, y, w, ph);
+    ctx.restore();
+    ctx.fillStyle = edge; ctx.fillRect(x, y + ph, w, 0.45 * u);
+    ty = y + ph + 1.5 * u;
   } else {
     const d = 9 * u, cx = x + pad + d / 2, cy = fy + d / 2 + 0.6 * u;
     ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.fillStyle = m.color; ctx.fill();
@@ -725,7 +844,7 @@ export function drawMeet(ctx, W, H, m, look, photos, time = 1, len = 0) {
     pen(ctx, look, 600, 1.45 * u); ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.fillText(k, tx, ty + 1.5 * u); const kw = ctx.measureText(k + '  ').width;
     ctx.fillStyle = k === 'HANDICAP' ? tint : '#FFFFFF'; ctx.fillText(fitText(ctx, look, 700, k === 'HANDICAP' ? 2 * u : 1.7 * u, v, tw - kw), tx + kw, ty + 1.6 * u); ty += 2.7 * u;
   }
-  if (m.known && ty + 4 * u <= bottom) {
+  if (m.known && ty + 4.8 * u <= bottom) {
     ty += 0.5 * u; pen(ctx, look, 600, 1.35 * u); ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.fillText('KNOWN FOR', tx, ty + 1.3 * u); ty += 2 * u;
     pen(ctx, look, 700, 1.9 * u); ctx.fillStyle = '#FFFFFF';
     for (const l of wrap(ctx, m.known.toUpperCase(), tw, 2)) { if (ty + 2.2 * u > bottom) break; ctx.fillText(l, tx, ty + 1.7 * u); ty += 2.3 * u; }

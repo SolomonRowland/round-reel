@@ -64,8 +64,17 @@ export const SOLO_COLORS = ['Blue', 'Red', 'Orange', 'Purple', 'Teal', 'Black', 
 export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
   icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
-  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, holeCards: false, pops: true, status: false, stats: false, fade: false, replay: false, mark: '', logo: '', tracer: false, traceApex: false, traceStay: false, captions: false, capColor: 'white', capCard: true, shotInfo: true,
+  photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, meetShape: 'round', holeCards: false, pops: true, status: false, stats: false, fade: false, replay: false, mark: '', logo: '', tracer: false, traceApex: false, traceStay: false, captions: false, capColor: 'white', capCard: true, shotInfo: true,
+  // the extra cards. All off until switched on, in every layout including Pro Layout.
+  stakes: false, flyover: false, contest: false, turn: false, lower: false, potr: false, bag: false, h2h: false, counter: '', outro: false, outroText: '',
 };
+
+/** The extra cards, all switched off. */
+export const EXTRA_OFF = { stakes: false, flyover: false, contest: false, turn: false, lower: false, potr: false, bag: false, h2h: false, counter: '', outro: false };
+/** The extra cards that fill the picture, with the name each has in the app. The name tag and the counter sit over a shot instead. */
+export const EXTRA_CARDS = [['h2h', 'Head to Head'], ['bag', "What's in the Bag"], ['stakes', 'Match Stakes'], ['contest', 'Shot Challenge'], ['turn', 'Turn'], ['potr', 'Player of the Round'], ['outro', 'Outro']];
+export const COUNTERS = [['', 'Off'], ['pars', 'Pars or Better'], ['birdies', 'Birdies'], ['putts', 'Putts']];
+export const CONTESTS = [['ctp', 'Closest to the Pin', 'FT'], ['ld', 'Longest Drive', 'YDS']];
 
 /**
  * Pro Layout: the layout every phone starts with. Everything the app can do is switched on, in black: the broadcast
@@ -78,6 +87,7 @@ export const PRO_LOOK = {
   tracer: true, traceApex: true, traceColor: 'Black', traceStyle: 'line', traceWidth: 1,
   captions: true, capColor: 'white', capCard: true,
   music: { on: true, track: 'fairway', vol: 0.4, lift: true, duck: true },
+  ...EXTRA_OFF, // the extra cards stay off in Pro Layout until they have been tried on real rounds
 };
 
 /**
@@ -119,6 +129,9 @@ export const RECAP_SECONDS = 4.5;
 export const RECAP_GROW_SECONDS = 1;
 export const FINAL_SECONDS = 6; // the full closing scorecard
 export const WINNER_SECONDS = 4; // then the winner card that ends the video
+export const INFO_SECONDS = 4.5; // each extra card: stakes, head to head, the bag, a shot challenge, the turn, player of the round, the outro
+export const LOWER_SECONDS = 3.5; // a player's name tag over their first shot
+export const COUNT_SECONDS = 4; // the running tally over the start of a shot
 
 export const fmtPar = (n) => (n === 0 ? 'E' : n > 0 ? '+' + n : '\u2212' + Math.abs(n));
 export const formatName = (r) => rules(r).name + (hcpMode(r) ? ' (Net)' : '');
@@ -482,8 +495,129 @@ export function holeCardModel(r, h) {
   if (si) facts.push('HANDICAP ' + si);
   let status = '';
   if (h > 0 && Object.keys(r.scores).some((k) => +k < h)) status = standing(r, calc(r, h).S);
-  return { no: holeNo(r, h), n: h + 1, of: r.holes, facts, status: status.toUpperCase() };
+  return { no: holeNo(r, h), n: h + 1, of: r.holes, facts, status: status.toUpperCase(), note: ((r.hnotes || {})[h] || '').trim().toUpperCase() };
 }
+/* ---------- the extra cards ---------- */
+const upper = (x) => String(x || '').trim().toUpperCase();
+const handicapOf = (r, p) => { const v = p.hcpx != null && p.hcpx !== '' ? +p.hcpx : p.hcp; return v != null && v !== '' && (r.hcp && r.hcp.on || +v > 0) ? String(Math.round((+v || 0) * 10) / 10) : ''; };
+const faceOf = (r, p) => { const s = sides(r).find((x) => x.members.includes(p)); return { id: p.id, initial: ((p.name || '?').trim()[0] || '?').toUpperCase(), color: s ? s.color : COLORS.Blue }; };
+/** The hole a shot challenge is played on, or -1 when none is set up. */
+export const contestHole = (r) => (r.contest && r.contest.h >= 0 && r.contest.h < r.holes ? r.contest.h : -1);
+/**
+ * Each player's distance in the shot challenge, best first. A typed figure wins; for Longest Drive a player with
+ * nothing typed gets the yards noted on their tee shot at that hole.
+ */
+export function contestRows(r) {
+  const h = contestHole(r); if (h < 0) return [];
+  const ld = r.contest.type === 'ld', v = r.contest.v || {};
+  const rows = r.players.map((p) => {
+    let n = +v[p.id] || 0;
+    if (!n && ld) { const c = r.clips.find((x) => x.h === h && !x.x && !x.after && x.who === p.id); n = c && !c.ft ? +c.yd || 0 : 0; if (n && n === r.yards[h]) n = 0; } // the hole's own yardage is not a drive
+    return { p, n };
+  }).filter((x) => x.n > 0);
+  return rows.sort((a, b) => (ld ? b.n - a.n : a.n - b.n));
+}
+/** Wins for each side in earlier finished rounds between the same two names, as [first, second, ties]. */
+export function recordOf(r, past) {
+  const S = sides(r); if (S.length !== 2) return null;
+  const key = (x) => upper(x.name), a = key(S[0]), b = key(S[1]), rec = [0, 0, 0];
+  (past || []).forEach((q) => {
+    if (!q || q === r || q.id === r.id || !q.done || q.reel) return;
+    const Q = sides(q); if (Q.length !== 2) return;
+    const names = Q.map(key); if (!(names.includes(a) && names.includes(b)) || a === b) return;
+    const { S: C } = calc(q, q.holes), lead = leaderTest(q, C), w = C.filter((x) => lead(x));
+    if (w.length !== 1) rec[2]++; else rec[key(w[0]) === a ? 0 : 1]++;
+  });
+  return rec;
+}
+/** What a running counter says for one side going into a shot: `clipIndex` is the shot's place in the round's clips. */
+export function countFor(r, look, h, who, clipIndex) {
+  const key = shotKey(r, who), u = units(r).find((x) => x.id === key); if (!u || !look.counter) return null;
+  const done = Object.keys(r.scores).map(Number).filter((x) => x < h);
+  if (look.counter === 'putts') {
+    const n = r.clips.filter((c, i) => i < clipIndex && !c.x && c.h >= 0 && c.club === 'putter' && shotKey(r, c.who) === key).length;
+    return { label: 'PUTTS', val: String(n), name: upper(u.name), color: u.color };
+  }
+  if (!done.length) return null;
+  const hit = done.filter((x) => { const d = got(r, x, u.id) - parOf(r, x); return look.counter === 'birdies' ? d < 0 : d <= 0; }).length;
+  return look.counter === 'birdies' ? { label: 'BIRDIES', val: String(hit), name: upper(u.name), color: u.color } : { label: 'PARS OR BETTER', val: hit + ' OF ' + done.length, name: upper(u.name), color: u.color };
+}
+/** The name tag for a player's first shot of the round. */
+export function lowerModel(r, pid) {
+  const p = r.players.find((x) => x.id === pid); if (!p) return null;
+  const side = sides(r).find((s) => s.members.includes(p)), hc = handicapOf(r, p);
+  const sub = [(p.nick || '').trim(), hc ? 'Handicap ' + hc : '', r.teams && side ? side.name : ''].filter(Boolean).slice(0, 2).join('  \u00b7  ');
+  return { name: upper(p.name) || 'PLAYER', sub: upper(sub), color: side ? side.color : COLORS.Blue };
+}
+/** The player an award card is about: the lowest scorer, or the first of them when two share it. */
+function bestUnit(r) { const st = stats(r); return st.length && played(r) ? st.slice().sort((a, b) => a.st - b.st)[0] : null; }
+/**
+ * What one of the extra cards says. Every one has the same parts, and the drawing code lays out whichever are there:
+ * `eye` a small label, `title` the headline, `sub` a line under it, `people` one or two faces with lines of their own,
+ * `rows` of label and value, `grid` a list of short pairs in columns, and `logo` when the layout's logo belongs on it.
+ * Returns null when the card has nothing to say, and then it is left out of the video.
+ */
+export function infoModel(r, look, kind) {
+  const S = sides(r);
+  if (kind === 'stakes') {
+    const text = (r.stakes || '').trim(); if (!text) return null;
+    return { eye: 'THE STAKES', title: upper(text), sub: formatName(r) + ' \u00b7 ' + r.holes + ' holes', people: S.length === 2 ? S.map((s) => ({ face: faces(s)[0], name: upper(s.name), color: s.color, lines: [] })) : null, vs: S.length === 2 };
+  }
+  if (kind === 'h2h') {
+    if (S.length !== 2) return null;
+    const rec = r.rec || [0, 0, 0], games = rec[0] + rec[1] + rec[2];
+    return {
+      eye: upper(formatName(r)) + ' \u00b7 ' + r.holes + ' HOLES', title: 'HEAD TO HEAD', sub: games ? 'Record in Round Reel: ' + rec[0] + ' \u2013 ' + rec[1] + (rec[2] ? ', ' + rec[2] + (rec[2] === 1 ? ' tie' : ' ties') : '') : 'First meeting in Round Reel', vs: true,
+      people: S.map((s, i) => {
+        const p = s.members[0], hc = !r.teams && p ? handicapOf(r, p) : '';
+        const lines = r.teams ? [membersLine(s, ' & ')] : [hc ? 'HANDICAP ' + hc : '', upper(p.from), upper(p.known)].filter(Boolean);
+        return { face: faces(s)[0], name: upper(s.name), color: s.color, lines: lines.map(upper).slice(0, 3), big: games ? String(rec[i]) : '' };
+      }),
+    };
+  }
+  if (kind === 'bag') {
+    const p = r.players.find((x) => x.id === r.me), bag = r.bag || {}; if (!p) return null;
+    const grid = CLUBS.filter((c) => +bag[c[0]] > 0).map((c) => [upper(c[1]), bag[c[0]] + ' YDS']); if (grid.length < 3) return null;
+    return { eye: "WHAT'S IN THE BAG", title: upper(p.name), sub: grid.length + ' clubs', people: [{ face: faceOf(r, p), name: '', color: faceOf(r, p).color, lines: [] }], grid };
+  }
+  if (kind === 'contest') {
+    const h = contestHole(r), rows = contestRows(r); if (h < 0 || !rows.length) return null;
+    const ld = r.contest.type === 'ld', unitWord = ld ? ' YDS' : ' FT';
+    return {
+      eye: 'HOLE ' + holeNo(r, h) + ' \u00b7 PAR ' + parOf(r, h), title: ld ? 'LONGEST DRIVE' : 'CLOSEST TO THE PIN', sub: '',
+      rows: rows.slice(0, 6).map((x, i) => ({ label: upper(x.p.name), val: x.n + unitWord, color: faceOf(r, x.p).color, face: faceOf(r, x.p), best: i === 0 && (rows.length === 1 || rows[1].n !== x.n) })),
+    };
+  }
+  if (kind === 'turn') {
+    if (r.holes <= 9) return null;
+    const { S: C } = calc(r, 9), front = (s) => { let st = 0, par = 0; for (let h = 0; h < 9; h++) if (r.scores[h]) { st += sideHole(r, s, h); par += sidePar(r, s, h); } return { st, par }; };
+    const R = ranked(r, C), lead = leaderTest(r, C);
+    return {
+      eye: 'AT THE TURN \u00b7 ' + upper(formatName(r)), title: upper(standing(r, C) || leadLine(r, C, false)), sub: 'Front nine',
+      rows: R.slice(0, 6).map((s) => { const f = front(s); return { label: upper(s.name), val: rules(r).score === 'par' ? f.st + '  (' + fmtPar(f.st - f.par) + ')' : (display(r, C, s) || '\u2013') + '   \u00b7   ' + f.st, color: s.color, face: faces(s)[0], best: lead(s) }; }),
+    };
+  }
+  if (kind === 'potr') {
+    const u = bestUnit(r); if (!u) return null;
+    let bestH = null; Object.keys(r.scores).forEach((h) => { const d = got(r, +h, u.id) - parOf(r, +h); if (!bestH || d < bestH.d) bestH = { d, h: +h }; });
+    const far = Math.max(0, ...r.clips.filter((c) => !c.x && c.h >= 0 && !c.ft && shotKey(r, c.who) === u.id).map((c) => +c.yd || 0));
+    const word = (d) => (d <= -3 ? 'ALBATROSS' : d === -2 ? 'EAGLE' : d === -1 ? 'BIRDIE' : d === 0 ? 'PAR' : d === 1 ? 'BOGEY' : '+' + d);
+    const p = r.players.find((x) => x.id === u.id), face = p ? faceOf(r, p) : { id: u.id, initial: (u.name || '?')[0].toUpperCase(), color: u.color };
+    return {
+      eye: 'PLAYER OF THE ROUND', title: upper(u.name), sub: '', people: [{ face, name: '', color: u.color, lines: [] }],
+      rows: [
+        { label: 'SCORE', val: u.st + '  (' + fmtPar(u.toPar) + ')' },
+        u.b ? { label: 'BIRDIES OR BETTER', val: String(u.b) } : null,
+        { label: 'PARS', val: String(u.p) },
+        bestH ? { label: 'BEST HOLE', val: word(bestH.d) + ' ON ' + holeNo(r, bestH.h) } : null,
+        far ? { label: 'LONGEST SHOT NOTED', val: far + ' YDS' } : null,
+      ].filter(Boolean),
+    };
+  }
+  if (kind === 'outro') return { eye: upper(look.label) || upper(formatName(r)), title: 'THANKS FOR WATCHING', sub: (look.outroText || '').trim(), logo: true, center: true };
+  return null;
+}
+
 /** The name golf gives a score that beats par, or '' for anything else. */
 export function popWord(strokes, par) {
   const d = strokes - par;
@@ -584,19 +718,26 @@ export function timeline(r, look) {
     if (host) { const from = host.card === 'intro' ? INTRO_SECONDS : 0.4; host.meet = []; while (ids.length && from + (host.meet.length + 1) * MEET_SECONDS <= host.len + 0.05) host.meet.push({ pid: ids.shift(), at: from + host.meet.length * MEET_SECONDS }); }
     ids.forEach((pid) => { const p = r.players.find((x) => x.id === pid); out.push({ k: 'meet', group: 'Open', pid, label: ((p.name || '').trim().split(/\s+/)[0] || 'Player').slice(0, 8), len: MEET_SECONDS }); });
   }
-  const last = r.done ? r.holes : r.hole + 1;
+  // The extra cards that set the round up, after everyone is introduced: head to head, the bag, then what is at stake.
+  const info = (kind, group, label, extra) => { if (look[kind] && infoModel(r, look, kind)) out.push({ k: 'info', kind, group, label, len: INFO_SECONDS, ...extra }); };
+  info('h2h', 'Open', 'Versus'); info('bag', 'Open', 'Bag'); info('stakes', 'Open', 'Stakes');
+  const last = r.done ? r.holes : r.hole + 1, tagged = new Set();
   for (let h = 0; h < last; h++) {
     const count = {}, first = out.length;
     // a card to open the hole, when the look asks for one and something was filmed on it
-    if (look.holeCards && r.clips.some((c) => c.h === h && !c.after && !c.end)) out.push({ k: 'hole', group: 'Hole ' + holeNo(r, h), h, label: 'Card', len: HOLE_SECONDS });
+    if ((look.holeCards || look.flyover) && r.clips.some((c) => c.h === h && !c.after && !c.end)) out.push({ k: 'hole', group: 'Hole ' + holeNo(r, h), h, label: look.flyover ? 'Flyover' : 'Card', len: HOLE_SECONDS + (look.flyover ? 1.4 : 0), fly: !!look.flyover });
     r.clips.forEach((c, i) => {
       if (c.h !== h || c.after) return;
       if (c.x) return extra(c, i, 'Hole ' + holeNo(r, h));
       const key = shotKey(r, c.who), shot = (count[key] = (sharedStrokes(r) && c.s) || (count[key] || 0) + 1);
       out.push({ k: 'clip', group: 'Hole ' + holeNo(r, h), h, i, id: c.id, shot, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a), star: !!c.star, club: c.club || '', yd: c.yd || 0, ft: !!c.ft });
+      const it = out[out.length - 1];
+      // a name tag the first time each player hits, and the running tally for whoever is hitting
+      if (look.lower && c.who && !tagged.has(c.who) && it.len >= 2) { tagged.add(c.who); const lm = lowerModel(r, c.who); if (lm) it.lower = lm; }
+      if (look.counter && it.len >= 2) { const cm = countFor(r, look, h, c.who, i); if (cm) it.count = cm; }
     });
     // How the game stands, over the first shot of the hole. The hole card already says it, so one or the other.
-    if (look.status && !look.holeCards && h > 0) {
+    if (look.status && !look.holeCards && !look.flyover && h > 0) {
       const m = holeCardModel(r, h), it = out.slice(first).find((x) => x.k === 'clip' && x.len >= 1.5);
       if (it && m.status) it.status = { text: m.status, label: 'THRU ' + h };
     }
@@ -617,16 +758,20 @@ export function timeline(r, look) {
       if (b - a < 1) continue;
       out.splice(i + 1, 0, { k: 'clip', replay: true, rate: REPLAY_RATE, label: 'Replay', group: it.group, h: it.h, i: it.i, id: it.id, shot: it.shot, who: it.who, z: it.z, a, b, len: (b - a) / REPLAY_RATE, club: it.club, yd: it.yd, ft: it.ft });
     }
+    if (finished && contestHole(r) === h) info('contest', 'Hole ' + holeNo(r, h), 'Challenge', { h });
     if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + holeNo(r, h), h, label: 'Recap', len: RECAP_SECONDS });
     // extras filmed after the hole was finished play after its scorecard
     r.clips.forEach((c, i) => { if (c.h === h && c.after) extra(c, i, 'Hole ' + holeNo(r, h)); });
+    if (h === 8 && finished && (r.done || r.hole > 8)) info('turn', 'Turn', 'Turn');
   }
   if (r.done) {
     // The closing scorecard plays over a plain colour, or over the closing video when one was filmed and the look asks for it.
     const i = r.clips.findIndex((c) => c.end), c = r.clips[i];
+    const potr = look.potr && infoModel(r, look, 'potr') ? [{ k: 'info', kind: 'potr', group: 'Close', label: 'Best', len: INFO_SECONDS }] : [];
     if (c && (look.finalBg === 'clip' || c.au)) out.push({ k: 'clip', x: true, au: !!c.au, card: 'final', group: 'Close', h: c.h, i, id: c.id, shot: 0, who: '', label: 'Final', z: c.z || 1, a: c.a, b: c.b, len: Math.max(FINAL_SECONDS + WINNER_SECONDS, c.b - c.a) });
-    else out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS }, ...(look.stats ? [{ k: 'stats', group: 'Close', label: 'Stats', len: STATS_SECONDS }] : []), { k: 'winner', group: 'Close', label: 'Winner', len: WINNER_SECONDS });
-    if (look.stats && out[out.length - 1].k === 'clip') out.push({ k: 'stats', group: 'Close', label: 'Stats', len: STATS_SECONDS });
+    else out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS }, ...(look.stats ? [{ k: 'stats', group: 'Close', label: 'Stats', len: STATS_SECONDS }] : []), ...potr, { k: 'winner', group: 'Close', label: 'Winner', len: WINNER_SECONDS });
+    if (out[out.length - 1].k === 'clip') { if (look.stats) out.push({ k: 'stats', group: 'Close', label: 'Stats', len: STATS_SECONDS }); out.push(...potr); }
+    info('outro', 'Close', 'Outro');
   }
   // a quick dip to black where one hole ends and the next begins
   if (look.fade) for (let i = 1; i < out.length; i++) { const a = out[i - 1], b = out[i]; if (a.group !== b.group && /^Hole /.test(a.group) && /^Hole /.test(b.group)) { a.fadeOut = true; b.fadeIn = true; } }
@@ -640,7 +785,7 @@ export function timeline(r, look) {
  */
 export function highlightReel(r, look) {
   if (!r.started || r.reel) return [];
-  const T = timeline(r, { ...look, pops: true, holeCards: false, status: false, fade: false, meet: false, stats: false, introBg: 'card', finalBg: 'color' }).filter((x) => !x.replay || look.replay);
+  const T = timeline(r, { ...look, pops: true, holeCards: false, status: false, fade: false, meet: false, stats: false, introBg: 'card', finalBg: 'color', ...EXTRA_OFF }).filter((x) => !x.replay || look.replay);
   const all = T.filter((x) => x.k === 'clip' && !x.x && !x.au && x.len > 0), shots = all.filter((x) => !x.replay), pick = new Set(shots.filter((x) => x.star || x.pop));
   if (pick.size < 3) shots.forEach((x, i) => { const n = shots[i + 1]; if (!n || n.h !== x.h) pick.add(x); });
   const mid = all.filter((x, i) => pick.has(x) || (x.replay && pick.has(all[i - 1]))); // a replay goes wherever its shot goes
