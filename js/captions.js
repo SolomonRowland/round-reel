@@ -83,11 +83,40 @@ export function fitCaptions(chunks, max = 64) {
   }
   return out;
 }
+/**
+ * Words with their own times become caption lines. A line ends at the end of a sentence, at a pause, or when it is
+ * long enough, and remembers when each of its words starts (`w`), so the video can show each word as it is said.
+ * `words` are { a, b, t } in seconds.
+ */
+export function linesFromWords(words, max = 64) {
+  const out = []; let cur = null;
+  const shut = () => { if (cur) { out.push({ a: cur.a, b: Math.max(cur.b, cur.a + 0.2), t: cur.t.join(' '), w: cur.w }); cur = null; } };
+  for (const x of words) {
+    const t = String(x.t || '').trim(); if (!t || !(x.b >= x.a)) continue;
+    if (cur && (x.a - cur.b > 0.7 || (cur.t.join(' ') + ' ' + t).length > max)) shut();
+    if (!cur) cur = { a: x.a, b: x.b, t: [], w: [] };
+    cur.t.push(t); cur.w.push(Math.round(x.a * 100) / 100); cur.b = Math.max(cur.b, x.b);
+    if (/[.!?]["')\]]?$/.test(t)) shut();
+  }
+  shut();
+  return out;
+}
 /** The words in `pcm`, as captions timed from `offset` seconds into the clip. */
 export async function hear(pcm, offset = 0) {
   const p = await loadSpeech();
+  const len = pcm.length / RATE, r2 = (n) => Math.round(n * 100) / 100;
+  // First with a time for every word. If this phone or this copy of the model cannot give those, sentences with one
+  // time each are used instead, and the words inside them are spaced by their length.
+  try {
+    const res = await p(pcm, { return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5 });
+    const words = (res.chunks || []).map((c) => ({ a: c.timestamp[0] || 0, b: c.timestamp[1] == null ? len : c.timestamp[1], t: c.text }));
+    if (words.length) {
+      const lines = spokenOnly(linesFromWords(words).filter((c) => !NOISE.test(c.t.trim())), pcm);
+      return lines.map((c) => ({ a: r2(c.a + offset), b: r2(c.b + offset), t: c.t, w: c.w.map((x) => r2(x + offset)) }));
+    }
+    if (!String(res.text || '').trim()) return [];
+  } catch (e) { /* no word times here: fall through to sentences */ }
   const res = await p(pcm, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });
-  const len = pcm.length / RATE;
   const heard = spokenOnly((res.chunks || []).map((c) => ({ a: c.timestamp[0] || 0, b: c.timestamp[1] == null ? len : c.timestamp[1], t: c.text })).filter((c) => !NOISE.test(String(c.t || '').trim())), pcm);
   const chunks = heard.map((c) => ({ a: c.a + offset, b: c.b + offset, t: c.t }));
   return fitCaptions(chunks.length || !res.text || (res.chunks || []).length ? chunks : [{ a: offset, b: offset + len, t: res.text }]);
@@ -96,19 +125,25 @@ export async function hear(pcm, offset = 0) {
 /** The whole caption line that covers `time` seconds into a clip, or ''. This is what is typed and edited. */
 export const captionLine = (clip, time) => { const c = clip && clip.cap && clip.cap.find((x) => time >= x.a && time < x.b + 0.25); return c ? c.t : ''; };
 /**
- * The few words being said at `time`: what goes on the video. A caption line is a whole sentence with one start and
- * one end, so its words are given their share of that time by length, and gathered into short runs of at most
- * `maxWords` words. Only the run for this moment is returned, so the screen never fills with a paragraph.
+ * The few words being said at `time`: what goes on the video. The words of a caption line are gathered into short
+ * runs of at most `maxWords` words. With a time for every word (`w`), each run comes on as its first word is said.
+ * Without, the words are given their share of the line's time by length. Only the run for this moment is returned, so the screen never fills with a paragraph.
  */
 export function captionAt(clip, time, maxWords = 4, maxChars = 26) {
   const c = clip && clip.cap && clip.cap.find((x) => time >= x.a && time < x.b + 0.25);
   if (!c) return '';
   const words = String(c.t || '').split(/\s+/).filter(Boolean);
-  if (words.length <= maxWords && words.join(' ').length <= maxChars) return words.join(' ');
+  const timed = Array.isArray(c.w) && c.w.length === words.length; // each word has its own time, unless the line was retyped with more or fewer words
+  if (words.length <= maxWords && words.join(' ').length <= maxChars) return timed && time < c.w[0] - 0.15 ? '' : words.join(' ');
   const runs = []; let cur = [];
   for (const w of words) { if (cur.length && (cur.length >= maxWords || (cur.join(' ') + ' ' + w).length > maxChars)) { runs.push(cur); cur = []; } cur.push(w); }
   if (cur.length) runs.push(cur);
   if (runs.length > 1 && runs[runs.length - 1].length === 1 && runs[runs.length - 2].length < maxWords + 1 && (runs[runs.length - 2].join(' ') + ' ' + runs[runs.length - 1][0]).length <= maxChars + 6) runs[runs.length - 2].push(runs.pop()[0]); // no word left on its own at the end
+  if (timed) { // the run whose first word has been reached: each run comes on as its first word is said
+    let k = 0, shown = '';
+    for (const r of runs) { if (time >= c.w[k] - 0.15) shown = r.join(' '); k += r.length; }
+    return shown;
+  }
   const weight = (r) => r.reduce((n, w) => n + w.length + 1, 0), total = runs.reduce((n, r) => n + weight(r), 0), span = c.b - c.a;
   let at = c.a;
   for (const r of runs) { const end = at + span * (weight(r) / total); if (time < end) return r.join(' '); at = end; }

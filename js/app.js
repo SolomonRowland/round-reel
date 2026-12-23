@@ -16,10 +16,10 @@ import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
 import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
 import { CHANGES, HELP } from './settings.js';
-import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, playChime } from './music.js';
+import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 77; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 78; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -639,6 +639,8 @@ function hcpPanel(r) {
     <p class="muted">Strokes are worked out against the best player in the group${r.holes === 9 ? ', and halved for 9 holes' : ''}. ${given.length ? given.map(([n, s]) => `<b>${esc(n)} gets ${s}</b>`).join(', ') + '.' : 'Enter the handicaps to see who gets strokes.'}</p>` : ''}</div>`;
 }
 
+/** One section of the layout page, folded under its name so the page is short. Tap the name to open it. */
+const lookSect = (id, name, open, first) => `${first ? '' : '</div></details>'}<details class="drop lk" data-fold="lk-${id}" ${(ui.folds['lk-' + id] ?? (open || !!window.RR_FOLDS_OPEN)) ? 'open' : ''}><summary><span class="grow">${name}</span></summary><div class="col">`;
 function lookScreen() {
   const tpl = view() === 'layout', r = tpl ? S.tdraft : S.draft; if (!r) return go(tpl ? 'layouts' : 'home'), '';
   const k = r.look;
@@ -647,24 +649,24 @@ function lookScreen() {
   <div class="seg">${[['intro', 'Opening'], ...(k.meet ? [['meet', 'Players']] : []), ...(k.holeCards ? [['hole', 'Tee']] : []), ['play', 'Play'], ['recap', k.meet || k.holeCards ? 'Hole' : 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:${k.meet && k.holeCards ? 12 : k.meet || k.holeCards ? 13 : 14}px;padding:0 2px;white-space:nowrap" data-preview="${id}" aria-pressed="${ui.preview === id || (id === 'play' && ['pop', 'status', 'replay', 'caption'].includes(ui.preview)) || (id === 'final' && ui.preview === 'stats')}">${n}</button>`).join('')}</div></div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
     : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
-  <h2 class="sect">Video</h2>
+  ${lookSect('video', 'Video', true, true)}
   <div class="col"><h2>Video Orientation</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Landscape 16:9</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Portrait 9:16</button></div></div>
   <div class="col"><h2>Clips Filmed the Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill the Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div></div>
-  <h2 class="sect">Scoreboard</h2>
+  ${lookSect('board', 'Scoreboard', true, false)}
   <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
   <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div></div>
   <div class="col"><h2>Label</h2><input type="text" data-look-label maxlength="22" value="${esc(k.label)}" placeholder="Course or event name, optional" aria-label="Label"></div>
   <div class="col"><h2>Icon</h2><div class="row wrap icons">${ICON_NAMES.map((n) => `<button data-look-icon="${n}" aria-pressed="${k.icon === n}" aria-label="${n}">${n === 'None' ? 'None' : svg(iconPaths(n))}</button>`).join('')}</div></div>
-  <h2 class="sect">Cards</h2>
+  ${lookSect('cards', 'Cards', false, false)}
   <div class="col"><h2>Scorecard Style</h2><div class="opts">${chips('look-card', CARD_STYLES.map(([id, name]) => ({ id, name })), k.card || 'Grid')}</div></div>
   <div class="col"><h2>Opening Card</h2><div class="seg"><button data-intro-bg="card" aria-pressed="${k.introBg !== 'clip'}">Plain Card</button><button data-intro-bg="clip" aria-pressed="${k.introBg === 'clip'}">Over Your Intro Video</button></div></div>
   <div class="col"><h2>Final Scorecard</h2><div class="seg"><button data-final-bg="color" aria-pressed="${k.finalBg !== 'clip'}">Plain Color</button><button data-final-bg="clip" aria-pressed="${k.finalBg === 'clip'}">Over a Closing Video</button></div></div>
-  <h2 class="sect">Colors and Lettering</h2>
+  ${lookSect('colors', 'Colors and Lettering', false, false)}
   <div class="col"><h2>Board Color</h2>${swatches('look-theme', k.theme)}</div>
   <div class="col"><h2>Accent Color</h2>${swatches('look-accent', k.accent)}</div>
   <div class="col"><h2>Lettering</h2><div class="opts">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
-  <h2 class="sect">Show on the Video</h2>
+  ${lookSect('show', 'Show on the Video', false, false)}
   <div class="col"><h2>On the Scoreboard</h2><div class="card">
     ${tgl('full', 'Full size scoreboard', k.full, 'Off makes the board smaller')}
     ${tgl('par', 'Par for the hole', k.par)}${tgl('dist', 'Yardage', k.dist)}${tgl('shots', 'Shot counter', k.shots)}
@@ -673,7 +675,7 @@ function lookScreen() {
   <div class="col"><h2>Cards and Moments</h2><div class="card">
     ${tgl('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
     ${tgl('photoCards', 'Player photos on the cards', k.photoCards)}
-    ${tgl('holeCards', 'Hole intro cards', k.holeCards)}${tgl('pops', 'Birdie and eagle pop-ups', k.pops !== false)}${k.pops !== false ? tgl('popSound', 'Chime with each pop-up', k.popSound) : ''}${k.holeCards ? '' : tgl('status', 'Standings at each tee', k.status)}
+    ${tgl('holeCards', 'Hole intro cards', k.holeCards)}${tgl('pops', 'Birdie and eagle pop-ups', k.pops !== false)}${k.holeCards ? '' : tgl('status', 'Standings at each tee', k.status)}
     ${tgl('stats', 'Round stats card', k.stats)}${tgl('fade', 'Fade between holes', k.fade)}${tgl('replay', 'Slow-motion replay of best shots', k.replay)}
     ${tgl('meet', 'Player intro cards', k.meet)}${k.meet ? tgl('meetPhoto', 'Photos on the intro cards', k.meetPhoto !== false) : ''}</div></div>
   <div class="col"><h2>Tracer and Captions</h2><div class="card">
@@ -692,11 +694,11 @@ function lookScreen() {
   ${k.tracer ? `<div class="col"><h2>Tracer Line</h2><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_STYLES.map(([id, n]) => `<button data-trstyle="${id}" aria-pressed="${(k.traceStyle || 'line') === id}">${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div></div>` : ''}
-  <h2 class="sect">Your Logo</h2>
+  ${lookSect('logo', 'Your Logo', false, false)}
   <div class="col">
     <div class="row wrap">${k.logo ? `<img src="${k.logo}" alt="Your logo" style="height:44px;max-width:132px;border-radius:6px;background:#0002"><button class="btn ghost danger" data-act="del-logo">Remove Logo</button>` : '<label class="btn ghost">Add a Logo<input type="file" accept="image/*" data-logo></label>'}</div></div>
-  <h2 class="sect">Music</h2>
-  <div class="col">${musicPanel(r, k, tpl).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div>
+  ${lookSect('music', 'Music', false, false)}
+  <div class="col">${musicPanel(r, k, tpl).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div></div></details>
   ${tpl ? `${message()}<button class="btn primary big" data-act="tpl-save">Save Layout</button>`
     : `<div class="card pad col"><h2>Save This Layout</h2><div class="row"><input type="text" data-save-name maxlength="24" value="${esc(ui.saveName || '')}" placeholder="Name, for example Saturday Skins" aria-label="Name for this layout"><button class="btn" data-act="tpl-keep">Save</button></div></div>
   ${message()}
@@ -1690,7 +1692,7 @@ app.addEventListener('click', (ev) => {
   if (d.capcolor) { k.capColor = d.capcolor; if (view() !== 'studio') ui.preview = 'caption'; return change(); }
   if (d.capcard) { k.capCard = d.capcard === '1'; if (view() !== 'studio') ui.preview = 'caption'; return change(); }
   if (d.meetside) { k.meetSide = d.meetside; ui.preview = 'meet'; return change(); }
-  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'popSound') { ui.preview = 'pop'; if (k.popSound) playChime(); } if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'stats') ui.preview = k.stats ? 'stats' : 'final'; if (d.lookToggle === 'replay') ui.preview = k.replay ? 'replay' : 'play'; if (d.lookToggle === 'captions') ui.preview = k.captions ? 'caption' : 'play'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
+  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'stats') ui.preview = k.stats ? 'stats' : 'final'; if (d.lookToggle === 'replay') ui.preview = k.replay ? 'replay' : 'play'; if (d.lookToggle === 'captions') ui.preview = k.captions ? 'caption' : 'play'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
     if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'Keep the Camera Steady', text: 'Put the phone on a tripod or prop it against your bag, behind the golfer and looking down the target line. The line stays where you draw it, so a still phone keeps it on the ball.', more: 'You add each tracer in the Studio in five steps: impact, landing, apex, flight and speed.' };
     return change(); }
   for (const key of ['shape', 'style', 'card', 'corner', 'theme', 'accent', 'font', 'icon']) {

@@ -465,3 +465,6 @@ h2.sect{margin:10px 0 -4px;padding-top:14px;border-top:1px solid var(--line);fon
 
 .helppic{display:block;width:100%;max-width:300px;height:auto;margin:8px auto 2px;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
 ol.steps li .helppic{grid-column:1 / -1}
+
+details.drop.lk>summary{font-family:var(--display);font-size:22px;font-weight:400;letter-spacing:.02em;text-transform:uppercase;color:var(--pine)}
+details.drop.lk>.col{gap:14px;padding-top:6px}

@@ -410,3 +410,21 @@ test('captions leave out a quiet song in the background and keep the talking', a
   // with nobody talking over it there is nothing to compare with, so quiet words are kept
   assert.equal(C.spokenOnly([{ a: 4.5, b: 7.5, t: 'a quiet word' }], pcm, rate).length, 1);
 });
+
+test('words with their own times make lines, and each short run comes on as its first word is said', async () => {
+  const C = await import('../js/captions.js');
+  const words = [['Nice', 1, 1.3], ['shot.', 1.3, 1.8], ['That', 3, 3.2], ['is', 3.2, 3.3], ['right', 3.3, 3.6], ['at', 3.6, 3.7], ['the', 3.7, 3.8], ['flag', 5, 5.4]].map(([t, a, b]) => ({ t, a, b }));
+  const lines = C.linesFromWords(words);
+  assert.deepEqual(lines.map((l) => l.t), ['Nice shot.', 'That is right at the', 'flag'], 'a sentence end and a long pause each start a new line');
+  assert.deepEqual(lines[1].w, [3, 3.2, 3.3, 3.6, 3.7]);
+  const clip = { cap: lines };
+  assert.equal(C.captionAt(clip, 0.5), '', 'nothing before anyone speaks');
+  assert.equal(C.captionAt(clip, 1.1), 'Nice shot.');
+  assert.equal(C.captionAt(clip, 3.1), 'That is right at the', 'one word is never left on its own');
+  const long = { cap: C.linesFromWords('we are on the first tee today and it'.split(' ').map((t, i) => ({ t, a: 10 + i, b: 10.5 + i }))) };
+  assert.equal(C.captionAt(long, 10.2), 'we are on the'); assert.equal(C.captionAt(long, 13.7), 'we are on the', 'the next run waits for its own first word');
+  assert.equal(C.captionAt(long, 14.1), 'first tee today and it');
+  // a line retyped with a different number of words falls back to sharing the time by length
+  const edited = { cap: C.retime(clip, 'Nice shot.\nThat one is right at the pin today\nflag') };
+  assert.ok(C.captionAt(edited, 3.1).startsWith('That one'));
+});

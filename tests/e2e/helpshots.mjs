@@ -20,7 +20,7 @@ try {
   browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + cam] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, hasTouch: true, permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* blank page */ } });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* blank page */ } });
   page.on('pageerror', (e) => { throw e; });
   // pictures of one part of a page are taken with the pinned preview let go, so it does not sit over them
   const unpin = (on) => page.evaluate((x) => { let el = document.getElementById('unpin'); if (!el) { el = document.createElement('style'); el.id = 'unpin'; document.head.appendChild(el); } el.textContent = x ? '.sticky,.pv{position:static!important}' : ''; }, on);
@@ -49,7 +49,7 @@ try {
   await page.fill('[data-look-label]', 'Pebble Creek'); await page.locator('[data-look-label]').blur(); await wait(300); await top(); await shot('look');
   await page.click('[data-look-toggle=holeCards]'); await page.click('[data-look-toggle=stats]'); await page.click('[data-look-toggle=fade]'); await wait(300);
   await shot('switches', 'h2:has-text("Cards and Moments")', '[data-look-toggle=meet]');
-  await shot('channel', 'h2:has-text("Your Logo")', 'label:has-text("Add a Logo")');
+  await shot('channel', 'summary:has-text("Your Logo")', 'label:has-text("Add a Logo")');
   await page.click('[data-preview=hole]'); await wait(300); await top(); await shot('look-hole-card', '.bar', '[data-preview=winner]');
   await page.click('[data-act=start]'); await page.waitForSelector('[data-act=tee]'); await wait(400);
   await page.click('[data-act=tee]'); await page.waitForSelector('[data-act=camera]'); await page.click('[data-par="5"]'); await page.fill('[data-yards]', '512'); await page.locator('[data-yards]').blur();
