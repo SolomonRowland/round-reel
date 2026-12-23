@@ -40,10 +40,10 @@ export function tracerEditor(root, o) {
   }
 
   root.className = 'trx' + (H > W ? ' up' : '');
-  root.innerHTML = `<div class="bar"><button class="btn" data-tx="cancel">Cancel</button><span class="step">Shot Tracer</span><button class="btn primary" data-tx="done">Done</button></div>
+  root.innerHTML = `<div class="bar"><button class="btn ghost" data-tx="cancel">Cancel</button><span class="step">Shot Tracer</span><button class="btn trx-done" data-tx="done">Done</button></div>
   <div class="trx-main"><div class="trx-pic">
     <div class="frame"><video id="trxv" playsinline preload="auto"></video><canvas id="trxcv" width="${W}" height="${H}"></canvas></div>
-    <div class="trx-bar"><button class="btn icon" data-tx="back" aria-label="One frame back">${icon(BACK1)}</button><button class="btn icon" data-tx="play" aria-label="Play">${icon(PLAY)}</button><button class="btn icon" data-tx="fwd" aria-label="One frame on">${icon(FWD1)}</button>
+    <div class="trx-bar"><button class="btn icon" data-tx="back" aria-label="One frame back">${icon(BACK1)}</button><button class="btn icon trx-play" data-tx="play" aria-label="Play">${icon(PLAY)}</button><button class="btn icon" data-tx="fwd" aria-label="One frame on">${icon(FWD1)}</button>
       <span class="grow" id="trxtime" aria-live="off"></span><button class="chip" data-tx="slow" aria-pressed="${!!s.slow}">Slow</button></div>
     <div class="trx-scrub"><input type="range" id="trxscrub" min="${lo}" max="${hi}" step="0.01" value="${s.time}" aria-label="Move through the clip"><i id="trxhit" hidden></i><i id="trxland" hidden></i></div>
   </div><div class="trx-panel col" id="trxpanel"></div></div>`;
@@ -97,44 +97,45 @@ export function tracerEditor(root, o) {
   v.addEventListener('play', playBtn); v.addEventListener('pause', playBtn); v.addEventListener('ended', playBtn);
 
   /* ---------- the words and buttons under the picture ---------- */
-  const steps = (n) => `<div class="trx-steps" role="img" aria-label="Step ${n} of 3">${[1, 2, 3].map((i) => `<b class="${i === n ? 'on' : i < n ? 'was' : ''}">${i < n ? '✓' : i}</b>`).join('<i></i>')}</div>`;
+  const steps = (n) => `<div class="trx-steps" role="img" aria-label="Step ${n} of 3">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}<span>Step ${n} of 3</span></div>`;
   const panelHTML = () => {
     const d = s.d;
     if (s.step === 'hit') return `${steps(1)}<h2>Find the hit</h2>
-      <p>Move to the moment the club meets the ball. Then <b>tap the ball</b> in the picture.</p>
-      ${s.jumped ? '<p class="note">The app listened for the hit and jumped to it. Go a frame either way if it is not quite right.</p>' : s.heard >= 0 ? '<button class="btn" data-tx="hear">Jump To The Sound Of The Hit</button>' : ''}
-      <p class="muted">The arrows beside Play move one frame at a time. Hold one down to keep moving.</p>`;
+      <p>Stop on the frame where the club meets the ball, then <b>tap the ball</b>.</p>
+      ${s.jumped ? '<p class="note">The app listened for the hit and jumped to it. Step a frame either way if it is off.</p>' : s.heard >= 0 ? '<button class="btn" data-tx="hear">Jump To The Sound Of The Hit</button>' : ''}
+      <p class="muted">The arrows move one frame. Hold one to keep moving.</p>`;
     if (s.step === 'land') return `${steps(2)}<h2>Find the landing</h2>
-      <p>The clip has skipped ahead to about where the ball comes down. Move the slider if it lands sooner or later. Then <b>tap where it lands</b>.</p>
-      <p class="muted">If the ball flies out of the picture, tap the spot where it leaves. If you cannot see it land, tap your best guess. Both can be changed afterwards.</p>
+      <p>The clip jumped to about where the ball comes down. Adjust the slider if needed, then <b>tap where it lands</b>.</p>
+      <p class="muted">Ball left the picture? Tap where it left. Both marks can be moved later.</p>
       <button class="btn ghost" data-tx="tohit">Back To The Hit</button>`;
     if (s.step === 'wait') return `${steps(2)}<h2>Checking the camera</h2>
-      <p>The app is watching the clip to see whether the phone moved, so the line can stay on the course.</p>
+      <p>Seeing whether the phone moved, so the line can stay on the course.</p>
       <div class="trx-prog"><i id="trxprog" style="width:${Math.round((s.camPct || 0) * 100)}%"></i></div>
       <button class="btn ghost" data-tx="skipcam">Skip This</button>`;
     const col = look.traceColor || TRACE_DEFAULT, sty = look.traceStyle || 'line', wid = look.traceWidth || 1, n = (d.sync || []).length;
     const camNote = s.cam === 'run' ? '<p class="muted">Still checking whether the phone moved…</p>'
       : s.camRaw ? `<div class="card"><div class="prow"><div class="grow">${d.cam ? 'Line locked to the course' : 'Line not following the camera'}<br><span class="muted">${d.cam ? 'The phone moved while filming.' : 'Turn this on if the line slides off the ball.'}</span></div><div class="seg" style="flex:none"><button data-tx="lock" aria-pressed="${!d.cam}" ${d.cam ? '' : 'disabled'}>Off</button><button data-tx="lock" aria-pressed="${!!d.cam}" ${d.cam ? 'disabled' : ''}>On</button></div></div></div>` : '';
     return `${steps(3)}<h2>Shape it and watch</h2>
-      <p>${putt ? 'Drag the <b>middle</b> dot onto the path the ball rolled along.' : 'Drag the <b>Top</b> dot to the highest point of the flight. For a putt, drag it onto the path the ball rolled along.'} Any dot can be moved.</p>
-      <button class="btn primary" data-tx="watch">Watch It</button>
+      <p>${putt ? 'Drag the <b>Middle</b> dot onto the path the ball rolled along.' : 'Drag <b>Top</b> to the highest point of the flight.'} Any dot can be moved.</p>
+      <button class="btn trx-go" data-tx="watch">${icon(PLAY)} Watch It</button>
       ${camNote}
       <div class="card"><div class="prow"><div class="grow">The hit<br><span class="muted">${d.t0.toFixed(2)} seconds into the clip</span></div><button class="stepper" data-tx="t0-" aria-label="The hit, one frame earlier">−</button><button class="stepper" data-tx="t0+" aria-label="The hit, one frame later">+</button></div>
         <div class="prow"><div class="grow">Time in the air<br><span class="muted">${d.dur.toFixed(1)} seconds</span></div><button class="stepper" data-tx="dur-" aria-label="Less time in the air">−</button><button class="stepper" data-tx="dur+" aria-label="More time in the air">+</button></div></div>
-      ${n ? `<p class="note">You matched the line to the ball at ${n === 1 ? 'one moment' : n + ' moments'}. <button class="btn ghost" data-tx="unsync" style="min-height:32px">Undo The Matching</button></p>`
-    : '<p class="muted">Line ahead of the ball, or behind it? Pause during the flight and drag the ringed dot along the line onto the ball.</p>'}
-      ${putt ? '' : '<p class="muted">Did the ball curve on the way down? Drag the <b>Curve</b> dot sideways.</p>'}
-      <details class="card pad" data-txfold="look" ${s.fold.look ? 'open' : ''}><summary>Line Color And Style</summary><div class="col" style="margin-top:10px">
-        <div class="opts trc">${Object.entries(TRACE_COLORS).map(([name, hex]) => `<button class="chip" data-txcolor="${name}" aria-pressed="${col === name}"><i style="background:${hex}"></i>${name}</button>`).join('')}</div>
+      ${n ? `<p class="note">Line matched to the ball at ${n === 1 ? 'one moment' : n + ' moments'}. <button class="btn ghost" data-tx="unsync" style="min-height:32px">Undo The Matching</button></p>` : ''}
+      <details class="card pad" data-txfold="look" ${s.fold.look ? 'open' : ''}><summary>Line Color And Style</summary><div class="col" style="margin-top:12px;gap:14px">
+        <div class="trx-sw" role="group" aria-label="Line color">${Object.entries(TRACE_COLORS).map(([name, hex]) => `<button data-txcolor="${name}" aria-pressed="${col === name}" aria-label="${name}" title="${name}"><i style="background:${hex}"></i></button>`).join('')}</div>
         <div class="seg">${TRACE_STYLES.map(([id, name]) => `<button data-txstyle="${id}" aria-pressed="${sty === id}">${name}</button>`).join('')}</div>
         <div class="seg">${TRACE_WIDTHS.map(([w, name]) => `<button data-txwidth="${w}" aria-pressed="${wid === w}">${name}</button>`).join('')}</div>
-        <div class="prow"><div class="grow">Mark the top of the flight</div><div class="seg" style="flex:none"><button data-txapex="0" aria-pressed="${!look.traceApex}">Off</button><button data-txapex="1" aria-pressed="${!!look.traceApex}">On</button></div></div>
-        <div class="prow"><div class="grow">After the ball lands</div><div class="seg" style="flex:none"><button data-txstay="0" aria-pressed="${!look.traceStay}">Fade</button><button data-txstay="1" aria-pressed="${!!look.traceStay}">Stay</button></div></div>
-        <p class="muted">Every tracer in this video uses the same color and style. Comet leaves a tail that fades behind the ball.</p></div></details>
-      <details class="card pad" data-txfold="dist" ${s.fold.dist || d.yd || d.ap ? 'open' : ''}><summary>Distance And Height</summary><div class="col" style="margin-top:10px">
+        <div class="trx-opt"><span class="grow">Mark the top of the flight</span><div class="seg"><button data-txapex="0" aria-pressed="${!look.traceApex}">Off</button><button data-txapex="1" aria-pressed="${!!look.traceApex}">On</button></div></div>
+        <div class="trx-opt"><span class="grow">After the ball lands</span><div class="seg"><button data-txstay="0" aria-pressed="${!look.traceStay}">Fade</button><button data-txstay="1" aria-pressed="${!!look.traceStay}">Stay</button></div></div>
+        <p class="muted">Every tracer in this video shares this color and style.</p></div></details>
+      <details class="card pad" data-txfold="dist" ${s.fold.dist || d.yd || d.ap ? 'open' : ''}><summary>Distance And Height</summary><div class="col" style="margin-top:12px">
         <div class="row"><input type="number" inputmode="numeric" min="1" max="999" data-txyd value="${d.yd || ''}" placeholder="How far it went" aria-label="How far the shot went"><div class="seg" style="flex:none"><button data-txunit="yd" aria-pressed="${!d.ft}">Yards</button><button data-txunit="ft" aria-pressed="${!!d.ft}">Feet</button></div></div>
-        <p class="muted">Optional. The number counts up beside the ball as it flies and stops on your distance when it lands. Leave it empty for a plain line.</p>
-        ${putt ? '' : `<input type="number" inputmode="numeric" min="1" max="999" data-txap value="${d.ap || ''}" placeholder="How high it went, in feet" aria-label="How high the shot went, in feet"><p class="muted">Optional. Shown beside the top of the flight when Mark The Top Of The Flight is on.</p>`}</div></details>
+        <p class="muted">Optional. The number counts up beside the ball and stops on your distance when it lands.</p>
+        ${putt ? '' : `<input type="number" inputmode="numeric" min="1" max="999" data-txap value="${d.ap || ''}" placeholder="How high it went, in feet" aria-label="How high the shot went, in feet"><p class="muted">Optional. Shown at the top of the flight when the top is marked.</p>`}</div></details>
+      <details class="card pad" data-txfold="tips" ${s.fold.tips ? 'open' : ''}><summary>Fine Tuning Tips</summary><div class="col" style="margin-top:12px">
+        <p class="muted"><b>Line ahead of the ball, or behind it?</b> Pause during the flight and drag the ringed dot along the line onto the ball.</p>
+        ${putt ? '' : '<p class="muted"><b>Did the ball bend on the way down?</b> Drag the small dot below Top sideways.</p>'}</div></details>
       <button class="btn ghost" data-tx="again">Start Over</button>`;
   };
   const marks = () => { // where the hit and the landing sit on the slider
@@ -149,16 +150,29 @@ export function tracerEditor(root, o) {
   const pos = (k) => { const q = to(spot(k)), e = 13 * px; return [clamp(q[0], e, W - e), clamp(q[1], e, H - e)]; }; // a dot dragged out of the picture waits at its edge
   const live = () => ({ ...s.d, sync: (s.drag && s.drag.sync) || s.d.sync });
   function dot(k) {
-    const p = pos(k), on = !!(s.drag && s.drag.k === k), r = (k === 'n' ? 6.5 : 9) * px;
+    const p = pos(k), on = !!(s.drag && s.drag.k === k), small = k === 'n', r = (small ? 5 : 7.5) * px;
     ctx.save();
-    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.lineWidth = 6 * px; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
-    ctx.lineWidth = 3 * px; ctx.strokeStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.stroke();
-    ctx.fillStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.beginPath(); ctx.arc(p[0], p[1], 2.5 * px, 0, 7); ctx.fill();
-    if (!s.drag) { // its name, out of the way of the line
-      const name = k === 'm' && putt ? 'Middle' : NAMES[k];
-      ctx.font = `700 ${13 * px}px system-ui,sans-serif`; ctx.textBaseline = 'middle';
-      const w = ctx.measureText(name).width, left = p[0] + r + 6 * px + w > W - 4 * px, x = left ? p[0] - r - 6 * px - w : p[0] + r + 6 * px;
-      ctx.lineWidth = 4 * px; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(name, x, p[1]); ctx.fillStyle = '#FFFFFF'; ctx.fillText(name, x, p[1]);
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 4 * px;
+    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fillStyle = on ? 'rgba(253,200,47,.28)' : 'rgba(255,255,255,.16)'; ctx.fill();
+    ctx.lineWidth = (small ? 1.6 : 2) * px; ctx.strokeStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.stroke();
+    if (!small) { ctx.shadowBlur = 0; ctx.fillStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.beginPath(); ctx.arc(p[0], p[1], 1.8 * px, 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
+  /** The dots' names, as small tags beside them. A tag that would sit on another tag or dot is left out. */
+  function tags(keys) {
+    if (s.drag) return;
+    const taken = keys.map((k) => { const p = pos(k), e = 11 * px; return [p[0] - e, p[1] - e, p[0] + e, p[1] + e]; });
+    if (head) taken.push([head[0] - 14 * px, head[1] - 14 * px, head[0] + 14 * px, head[1] + 14 * px]);
+    const hits = (b) => taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
+    ctx.save(); ctx.font = `600 ${11 * px}px system-ui,sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    for (const k of ['a', 'm', 'b'].filter((n) => keys.includes(n))) {
+      const name = k === 'm' && putt ? 'Middle' : NAMES[k], p = pos(k), w = ctx.measureText(name).width + 14 * px, h = 20 * px, gap = 13 * px;
+      const spots = [[p[0] + gap, p[1] - h / 2], [p[0] - gap - w, p[1] - h / 2], [p[0] - w / 2, p[1] - gap - h], [p[0] - w / 2, p[1] + gap]];
+      const at = spots.map(([x, y]) => [x, y, x + w, y + h]).find((b) => b[0] > 2 * px && b[2] < W - 2 * px && b[1] > 2 * px && b[3] < H - 2 * px && !hits(b));
+      if (!at) continue;
+      taken.push(at);
+      ctx.fillStyle = 'rgba(10,14,12,.72)'; ctx.beginPath(); ctx.roundRect(at[0], at[1], w, h, h / 2); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.fillText(name, at[0] + 7 * px, at[1] + h / 2 + 0.5 * px);
     }
     ctx.restore();
   }
@@ -176,7 +190,7 @@ export function tracerEditor(root, o) {
     if (sh) { pathOn(sh); ctx.lineWidth = 1.2 * px; ctx.strokeStyle = 'rgba(253,200,47,.95)'; ctx.stroke(); }
     ctx.restore();
     ctx.save();
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = 5 * px; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke(); ctx.lineWidth = 2.5 * px; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = 4 * px; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke(); ctx.lineWidth = 2 * px; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
     ctx.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * 5 * px, y + dy * 5 * px); ctx.lineTo(x + dx * 16 * px, y + dy * 16 * px); } // cross hairs, open in the middle so the ball stays visible
     ctx.lineWidth = 3.5 * px; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke(); ctx.lineWidth = 1.5 * px; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
     ctx.restore();
@@ -190,18 +204,17 @@ export function tracerEditor(root, o) {
     else if (sh) {
       const flying = t > d.t0 + 0.004 && t < d.t0 + d.dur - 0.004;
       // the whole path as a dotted line, then the line itself: all of it, or as far as the ball has got at this moment
-      ctx.save(); ctx.setLineDash([7 * px, 7 * px]); ctx.lineWidth = 2 * px; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 3 * px;
+      ctx.save(); ctx.setLineDash([3 * px, 6 * px]); ctx.lineCap = 'round'; ctx.lineWidth = 1.5 * px; ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 2 * px;
       pathOn(sh); ctx.stroke(); ctx.restore();
       const got = drawTrace(ctx, W, H, live(), flying ? t : Infinity, map, look, sh, t);
       if (flying && got && s.step === 'tune') { // the ball at this moment, ringed because it can be dragged onto the real one
         head = got.head; headAt = got.t;
-        ctx.save(); ctx.beginPath(); ctx.arc(head[0], head[1], 13 * px, 0, 7); ctx.lineWidth = 5 * px; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke(); ctx.lineWidth = 2.5 * px; ctx.strokeStyle = s.drag && s.drag.k === 'head' ? '#FDC82F' : '#FFFFFF'; ctx.stroke(); ctx.restore();
+        ctx.save(); ctx.beginPath(); ctx.arc(head[0], head[1], 12 * px, 0, 7); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 4 * px; ctx.lineWidth = 2 * px; ctx.strokeStyle = s.drag && s.drag.k === 'head' ? '#FDC82F' : '#FFFFFF'; ctx.stroke(); ctx.restore();
       }
-      if (!(s.drag && s.drag.k === 'head')) (sh.air && !putt ? ['a', 'b', 'n', 'm'] : ['a', 'b', 'm']).forEach(dot);
+      if (!(s.drag && s.drag.k === 'head')) { const keys = sh.air && !putt ? ['a', 'b', 'n', 'm'] : ['a', 'b', 'm']; keys.forEach(dot); tags(keys); }
     } else {
-      if (d.a && d.b) { const A = to(d.a), B = to(d.b); ctx.save(); ctx.setLineDash([7 * px, 7 * px]); ctx.lineWidth = 2 * px; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.restore(); }
-      if (d.a) dot('a');
-      if (d.b) dot('b');
+      if (d.a && d.b) { const A = to(d.a), B = to(d.b); ctx.save(); ctx.setLineDash([3 * px, 6 * px]); ctx.lineCap = 'round'; ctx.lineWidth = 1.5 * px; ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.restore(); }
+      const keys = ['a', 'b'].filter((k) => d[k]); keys.forEach(dot); tags(keys);
     }
     if (s.drag && s.drag.loupe && (s.drag.k !== 'head' || head)) loupe(s.drag.k === 'head' ? head : to(spot(s.drag.k)), sh);
   }
