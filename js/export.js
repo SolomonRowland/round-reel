@@ -5,8 +5,8 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
+import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, infoModel, LOWER_SECONDS, COUNT_SECONDS, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
+import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { ducker } from './music.js';
 import { captionAt } from './captions.js';
@@ -172,8 +172,10 @@ export async function exportRound(r, look, opts) {
 
   for (const it of items) {
     cur = it;
-    level(it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k, it.k !== 'clip' || !!it.card);
-    if (it.k === 'winner' || it.card === 'final') fadeAt = t + it.len - 1.8;
+    level(it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k === 'info' ? 'info-' + it.kind : it.k, it.k !== 'clip' || !!it.card);
+    // the music fades out under the last card: the winner card, or an extra card that follows it
+    const tail = items[items.length - 1];
+    if (tail.k === 'info' ? it === tail : it.k === 'winner' || it.card === 'final') fadeAt = t + it.len - 1.8;
     if (it.k === 'intro') {
       say(t / total, 'Opening card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, introModel(r, look), look, opts.photos));
@@ -184,7 +186,14 @@ export async function exportRound(r, look, opts) {
     } else if (it.k === 'hole') {
       say(t / total, 'Hole ' + holeNo(r, it.h) + ' card');
       const hm = holeCardModel(r, it.h);
-      await drawn(it.len, 30, (time) => drawHoleCard(ctx, W, H, hm, look, time, it.len));
+      // a flyover card sits over one of the round's course photos, when it has any
+      const fly = it.fly && r.bgs && r.bgs.length ? await opts.getClip(r.bgs[it.h % r.bgs.length]).then((b) => (b ? createImageBitmap(b) : null)).catch(() => null) : null;
+      await drawn(it.len, 30, (time) => drawHoleCard(ctx, W, H, hm, look, time, it.len, fly));
+      if (fly && fly.close) fly.close();
+    } else if (it.k === 'info') {
+      say(t / total, it.label + ' card');
+      const xm = infoModel(r, look, it.kind);
+      await drawn(it.len, 30, (time) => drawInfo(ctx, W, H, xm, look, opts.photos, time, it.len, opts.logo));
     } else if (it.k === 'stats') {
       say(t / total, 'Stats card');
       const sm = statsModel(r);
@@ -250,6 +259,8 @@ export async function exportRound(r, look, opts) {
         if (fm2 && ts < winAt + 0.5) drawFull(ctx, W, H, fm2, look, opts.photos, ts / RECAP_GROW_SECONDS, null);
         if (wm && ts >= winAt) drawCard(ctx, W, H, wm, look, opts.photos, Math.min(1, (ts - winAt) / 0.5));
         if (it.status && ts >= 0.3 && ts < 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3)) drawStatus(ctx, W, H, it.status, look, ts - 0.3, Math.min(STATUS_SECONDS, it.len - 0.3));
+        if (it.lower) { const at = it.status ? 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3) : 0.4, n = Math.min(LOWER_SECONDS, it.len - at); if (n >= 1.2 && ts >= at && ts < at + n) drawLower(ctx, W, H, it.lower, look, ts - at, n); } // the name tag waits for the standings bar, which uses the same spot
+        if (it.count && !it.replay && ts >= 0.4 && ts < 0.4 + Math.min(COUNT_SECONDS, it.len - 0.4)) drawCount(ctx, W, H, it.count, look, ts - 0.4, Math.min(COUNT_SECONDS, it.len - 0.4));
         if (it.pop && ts >= it.len - POP_SECONDS) drawPop(ctx, W, H, it.pop, look, ts - (it.len - POP_SECONDS), POP_SECONDS); // BIRDIE and the like, over the end of the shot that made it
         if (meets) { const e = meets.find((x) => ts >= x.at && ts < x.at + x.dur); if (e) drawMeet(ctx, W, H, e.m, look, opts.photos, ts - e.at, e.dur); } // players introduced over the filmed intro
       };

@@ -46,7 +46,7 @@ try {
   await page.click('[data-go=look]'); await page.waitForSelector('[data-act=start]'); await page.click('[data-act=start]'); await page.waitForSelector('[data-act=miss-skip]'); await page.click('[data-act=miss-skip]');
   await page.waitForSelector('[data-act=pintro]');
   // three choices open the round
-  assert.deepEqual((await page.$$eval('.deck .btn', (els) => els.map((e) => e.textContent.trim()))), ['Film Round Intro', 'Film Player Intro', 'Start Hole 1']); await shot('2-opening');
+  assert.deepEqual((await page.$$eval('.deck .btn', (els) => els.map((e) => e.textContent.trim()))), ['Film Round Intro', 'Film Player Intro', 'Start Hole 1', 'Edit Players']); await shot('2-opening');
   // a clip for each player, with the card on the picture; a second take replaces the first
   await page.click('[data-act=pintro]'); await page.waitForSelector('[data-pwho]'); assert.equal(await page.locator('[data-pwho][aria-pressed=true]').count(), 1);
   assert.match(await page.textContent('.recrow'), /Film John.s Intro/i); await rec(2500); await shot('3-john');

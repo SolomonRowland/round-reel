@@ -35,7 +35,7 @@ test('hole cards open each filmed hole and are off unless asked for', () => {
 
 test('a hole card gives par, yards and handicap when known, and the standings after the first hole', () => {
   const r = round();
-  assert.deepEqual(holeCardModel(r, 0), { no: 1, n: 1, of: 18, facts: ['PAR 4'], status: '' });
+  assert.deepEqual(holeCardModel(r, 0), { no: 1, n: 1, of: 18, facts: ['PAR 4'], status: '', note: '' });
   r.yards = [0, 165]; r.si = [0, 7];
   const m = holeCardModel(r, 1);
   assert.deepEqual(m.facts, ['PAR 3', '165 YARDS', 'HANDICAP 7']); assert.equal(m.status, 'ANN LEADS BY 1');
@@ -119,4 +119,37 @@ test('a player\'s own filmed intro plays in the opening with their card on it, a
   T = open({ meet: true });
   assert.deepEqual(T[1].meet.map((x) => x.pid), ['p1'], 'only the player with no clip of their own is introduced over the round intro');
   assert.equal(T.filter((x) => (x.meet || []).some((m) => m.pid === 'p2')).length, 1);
+});
+
+test('the extra cards are off everywhere to begin with, and each lands in its place when switched on', async () => {
+  const E = await import('../js/engine.js');
+  for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) { assert.equal(E.DEFAULT_LOOK[k], false, k); assert.equal(E.PRO_LOOK[k], false, k + ' in Pro Layout'); }
+  assert.equal(E.PRO_LOOK.counter, '');
+  const r = E.newRound({}); r.holes = 18; r.pars = Array(18).fill(4); r.yards = {}; r.started = true; r.done = true; r.hole = 17;
+  r.players = [{ id: 'a', name: 'Ann', nick: 'Ace' }, { id: 'b', name: 'Bo' }]; r.scores = {};
+  for (let h = 0; h < 18; h++) r.scores[h] = { a: 4 - (h === 1 ? 1 : 0), b: 5 };
+  r.clips = [{ id: 'c1', h: 0, who: 'a', a: 0, b: 5, yd: 250 }, { id: 'c2', h: 0, who: 'b', a: 0, b: 5, yd: 230 }, { id: 'c3', h: 0, who: 'a', a: 0, b: 5, club: 'putter' }, { id: 'c4', h: 1, who: 'a', a: 0, b: 5 }];
+  const plain = E.timeline(r, { ...E.PRO_LOOK }); assert.ok(!plain.some((x) => x.k === 'info' || x.lower || x.count || x.fly), 'Pro Layout shows none of them');
+  const on = { ...E.DEFAULT_LOOK, stakes: true, flyover: true, contest: true, turn: true, lower: true, potr: true, bag: true, h2h: true, counter: 'putts', outro: true };
+  // nothing filled in: the cards with nothing to say are left out
+  let T = E.timeline(r, on); assert.deepEqual(T.filter((x) => x.k === 'info').map((x) => x.kind), ['h2h', 'turn', 'potr', 'outro']);
+  r.stakes = 'Loser Buys Lunch'; r.me = 'a'; r.bag = { driver: 240, '7i': 150, pw: 110 }; r.contest = { h: 0, type: 'ld', v: {} };
+  T = E.timeline(r, on); const kinds = T.map((x) => (x.k === 'info' ? x.kind : x.k));
+  assert.deepEqual(kinds.slice(0, 5), ['intro', 'h2h', 'bag', 'stakes', 'hole']); assert.equal(T[4].fly, true);
+  assert.ok(kinds.indexOf('contest') > kinds.indexOf('clip') && kinds.indexOf('contest') < kinds.indexOf('recap'), 'the challenge comes after the shots and before the scorecard');
+  assert.deepEqual(kinds.slice(-4), ['final', 'potr', 'winner', 'outro']);
+  const turnAt = kinds.indexOf('turn'); assert.equal(T[turnAt - 1].h, 8, 'the turn card follows hole 9');
+  // Longest Drive reads the tee shots when nothing is typed, and a typed figure wins
+  assert.deepEqual(E.contestRows(r).map((x) => [x.p.id, x.n]), [['a', 250], ['b', 230]]);
+  r.contest.v = { b: 275 }; assert.deepEqual(E.contestRows(r).map((x) => x.p.id), ['b', 'a']);
+  r.contest.type = 'ctp'; r.contest.v = { a: 12, b: 4.5 }; assert.equal(E.infoModel(r, on, 'contest').rows[0].label, 'BO'); assert.equal(E.infoModel(r, on, 'contest').rows[0].val, '4.5 FT');
+  // a name tag on each player's first shot only, and the putt count going into each shot
+  const shots = T.filter((x) => x.k === 'clip'); assert.deepEqual(shots.map((x) => (x.lower ? x.lower.name : '')), ['ANN', 'BO', '', '']);
+  assert.equal(shots[0].lower.sub, 'ACE'); assert.deepEqual(shots.map((x) => x.count && x.count.val), ['0', '0', '0', '1']);
+  assert.equal(E.countFor(r, { counter: 'pars' }, 3, 'a', 9).val, '3 OF 3'); assert.equal(E.countFor(r, { counter: 'birdies' }, 3, 'a', 9).val, '1'); assert.equal(E.countFor(r, { counter: 'pars' }, 0, 'a', 0), null, 'nothing to count before a hole is scored');
+  const best = E.infoModel(r, on, 'potr'); assert.equal(best.title, 'ANN'); assert.ok(best.rows.some((x) => x.label === 'LONGEST SHOT NOTED' && x.val === '250 YDS'));
+  // the record comes from finished rounds between the same two names
+  const old = JSON.parse(JSON.stringify(r)); old.id = 'old'; assert.deepEqual(E.recordOf(r, [old, r]), [1, 0, 0]);
+  assert.equal(E.infoModel({ ...r, holes: 9 }, on, 'turn'), null, 'no turn in a nine hole round');
+  assert.ok(!E.highlightReel(r, on).some((x) => x.k === 'info' || x.lower || x.count), 'the highlight reel leaves them out');
 });
