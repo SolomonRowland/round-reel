@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [71, 'December 23, 2026', ['Saved Clip: more room for the player name beside the icons.']],
   [70, 'December 23, 2026', ['Filming Page: the club row is gone. Add a club to any shot afterwards in the Studio. Distance stays, on one line.', 'Saved Clip: now one slim row with four icons for Redo, Swap Player, Highlight and Note.']],
   [69, 'December 23, 2026', ['Filming Page: the club you picked stays in view on the club row.']],
   [68, 'December 23, 2026', ['Filming Page: distance and club are always on show above the record button, with clubs on one row that slides. Scores and Finish Hole now come straight after the record button.', 'Video Layout: the switches are grouped into On the Scoreboard, Cards and Moments, and Tracer and Captions. Channel name has its own section.', 'Awards: a tie now names both players, and an award nobody earned is left out.', 'Final page: the stats table fits the screen. The Studio Music section opens and closes like the others.']],
