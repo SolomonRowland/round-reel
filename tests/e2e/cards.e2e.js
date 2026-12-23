@@ -81,6 +81,12 @@ try {
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   const secs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
   assert.ok(secs > 4 + 4 + 3 * 4.5 + 4 + 4 * 1.5 && secs < 4 + 4 + 3 * 4.5 + 4 + 4 * 4 + 8, 'the two late intros, three cards, the flyover, the shot and the extra: ' + secs);
+  // the built video is kept: after the app is reopened it is waiting in the Studio, with no rebuild
+  assert.match(await page.textContent('.insp'), /built in \d+ seconds/);
+  await page.reload(); await page.waitForSelector('[data-sel]'); // the app comes back on the Studio
+  await page.waitForSelector('#result', { timeout: 20000 }); assert.match(await page.textContent('.insp'), /built [A-Z][a-z]{2} \d+/, 'it says when it was built');
+  const again = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); })); assert.ok(Math.abs(again - secs) < 0.2, 'the same video: ' + again);
+  assert.equal(await page.locator('.insp a[download]').count(), 1, 'and it can be downloaded');
   assert.deepEqual(errors, [], 'no page errors: ' + errors.join(' | '));
   console.log('cards: all checks passed, video ' + secs.toFixed(1) + ' seconds');
 } finally {

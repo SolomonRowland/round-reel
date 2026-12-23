@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 84; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 85; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -1038,7 +1038,7 @@ function finalScreen() {
 function studio() {
   const r = round(); if (!r) return go('home'), '';
   if (r.reel && !r.clips.length) { r.done = false; ui.trx = null; save(); return go('film'), ''; } // nothing to review until the shot is filmed
-  prepExtras(r);
+  prepExtras(r); restoreBuilt(r);
   const k = lookOf(r), T = timeline(r, k), total = T.reduce((a, x) => a + x.len, 0);
   ui.sel = Math.min(ui.sel, Math.max(0, T.length - 1));
   const it = T[ui.sel], clip = it && it.k === 'clip' ? r.clips[it.i] : null;
@@ -1099,7 +1099,7 @@ function studio() {
       ${(() => { const hl = r.reel ? [] : highlightReel(r, k), n = hl.filter((x) => x.k === 'clip').length; return n && n < T.filter((x) => x.k === 'clip' && !x.x).length ? `<button class="btn" data-act="export-hl">Build Highlights \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(hl.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}`}
       ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && ui.size !== 720 ? '<button class="btn" data-act="export-small">Try Smaller, Faster</button>' : ''}` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
-        <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · built in ${Math.round(e.took)} seconds. ${esc(e.note)}</p>
+        <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · ${e.kept && e.at ? 'built ' + new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. Changes made since then are not in it until you build again.' : 'built in ' + Math.round(e.took) + ' seconds. ' + esc(e.note)}</p>
         ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to This Phone</button>' : ''}
         <a class="btn" href="${e.url}" download="${e.name}">Download the File</a>
         ${e.mp4 ? '' : '<p class="muted">This browser made a WebM file. Safari on iPhone makes MP4.</p>'}` : ''}</div>
@@ -1557,6 +1557,19 @@ async function writeCaptionsNow(missingOnly) {
     const done = () => { ui.cap = null; change(); }, el = document.activeElement;
     if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== 'range' && app.contains(el)) el.addEventListener('blur', () => setTimeout(done, 0), { once: true }); else done();
 }
+/** Brings back the video last built for this round, when there is one and nothing newer is on the page. */
+function restoreBuilt(r) {
+  if (!r || !r.vid || ui.exp || ui.vidLoad === r.id) return;
+  ui.vidLoad = r.id;
+  getClip('built-' + r.id).then((blob) => {
+    ui.vidLoad = '';
+    if (!blob || !blob.size) { delete r.vid; save(); return; }
+    if (ui.exp || !round() || round().id !== r.id) return; // a build started, or the round was left, while it loaded
+    const v = r.vid, typed = blob.type ? blob : new Blob([blob], { type: v.type || 'video/mp4' });
+    ui.exp = { ...v, blob: typed, kept: true, url: URL.createObjectURL(typed), file: new File([typed], v.name, { type: typed.type }) };
+    if (view() === 'studio') redraw();
+  }).catch(() => { ui.vidLoad = ''; });
+}
 async function runExport(hl) {
   const r = round(), k = lookOf(r);
   if (ui.exp && ui.exp.url) URL.revokeObjectURL(ui.exp.url);
@@ -1575,7 +1588,11 @@ async function runExport(hl) {
     });
     const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + (hl ? '-highlights' : '') + '.' + out.ext;
     ui.exp = { ...out, url: URL.createObjectURL(out.blob), name, file: new File([out.blob], name, { type: out.blob.type }) };
-    r.built = Date.now(); save();
+    r.built = Date.now();
+    // The finished video is kept on the phone, one for each round, so it is there the next time the Studio is opened.
+    // A new build takes the place of the old one. If the phone has no room for it, the video is still on the page to save.
+    try { await putClip('built-' + r.id, out.blob); r.vid = { name, ext: out.ext, type: out.blob.type, w: out.w, h: out.h, seconds: out.seconds, size: out.size, took: out.took, note: out.note || '', mp4: !!out.mp4, at: r.built }; } catch (e) { delete r.vid; }
+    ui.vidFor = r.id; save(); measureStorage();
   } catch (e) {
     console.error(e);
     const hid = ui.exp && ui.exp.hid; // the phone stops the work when the page is hidden, which is the usual reason a build fails
@@ -1624,6 +1641,7 @@ const ACT = {
       for (const c of r.clips) await deleteClip(c.id).catch(() => {});
       for (const id of r.bgs || []) await deleteClip(id).catch(() => {});
       if (r.musicFile) await deleteClip(r.musicFile.id).catch(() => {});
+      await deleteClip('built-' + r.id).catch(() => {});
       S.rounds = S.rounds.filter((x) => x.id !== d.id); if (S.current === d.id) S.current = null; save(); measureStorage();
     });
   },
