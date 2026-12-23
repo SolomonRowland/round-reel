@@ -8,6 +8,7 @@ import {
 import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
 import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
+import { ducker } from './music.js';
 import { captionAt } from './captions.js';
 
 const CARD_CAPTION = 0.7; // on the opening and winner cards the players sit along the bottom, so captions ride above them
@@ -61,7 +62,7 @@ export async function exportRound(r, look, opts) {
   const short = opts.size === 720 ? 720 : 1080, long = Math.round((short * 16) / 9);
   const W = look.shape === 'tall' ? short : long, H = look.shape === 'tall' ? long : short;
   const say = opts.onProgress || (() => {});
-  const items = timeline(r, look), total = items.reduce((a, x) => a + x.len, 0) || 1;
+  const items = opts.items || timeline(r, look), total = items.reduce((a, x) => a + x.len, 0) || 1;
   if (!items.some((x) => x.k === 'clip')) throw new Error('There are no clips to export yet.');
   await loadFonts([look.font]);
 
@@ -126,14 +127,18 @@ export async function exportRound(r, look, opts) {
   // Music runs under everything as one continuous bed. Its level glides to a new target at each
   // part of the video (a little louder on the cards if asked) and fades out under the final card.
   const mus = as && opts.music ? opts.music : null;
-  let mpos = 0, mg = 0, mtarget = 0, fadeAt = Infinity;
+  // When asked, the bed also dips under voices: the clip's own sound is followed, and while it is as loud as
+  // talking the music drops to a third, quickly, then comes back slowly once it has been quiet for a moment.
+  let mpos = 0, mg = 0, mtarget = 0, fadeAt = Infinity, duck = 1;
+  const follow = mus && mus.duck ? ducker() : null;
   const mix = (data, n, at) => {
     if (!mus) return;
     const len = mus.L.length, a = 1 / (0.3 * 48000);
     for (let i = 0; i < n; i++) {
       if (at + i / 48000 >= fadeAt) mtarget = 0;
       mg += (mtarget - mg) * a;
-      const l = data[2 * i] + mus.L[mpos] * mg, r = data[2 * i + 1] + mus.R[mpos] * mg;
+      if (follow) duck = follow(data[2 * i], data[2 * i + 1]);
+      const l = data[2 * i] + mus.L[mpos] * mg * duck, r = data[2 * i + 1] + mus.R[mpos] * mg * duck;
       data[2 * i] = l > 1 ? 1 : l < -1 ? -1 : l; data[2 * i + 1] = r > 1 ? 1 : r < -1 ? -1 : r;
       if (++mpos >= len) mpos = 0;
     }

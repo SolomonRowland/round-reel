@@ -49,6 +49,30 @@ try {
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   const secs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
   assert.ok(secs > 4 + 2.6 + 0.5 && secs < 4 + 2.6 + 12, 'opening card, hole card and the shot: ' + secs);
+  // a thumbnail from the frame on show, with the words typed for it
+  await page.fill('[data-thumb]', 'Birdie Fest'); await page.locator('[data-thumb]').blur(); await page.click('[data-act=thumb]'); await wait(400); assert.equal(await page.locator('#thumb').count(), 0, 'a card has no frame to use');
+  await page.click('[data-sel="2"]'); await wait(1200); await page.click('[data-act=thumb]'); await page.waitForSelector('#thumb');
+  const tw = await page.$eval('#thumb', (i) => new Promise((ok) => { if (i.naturalWidth) ok(i.naturalWidth + 'x' + i.naturalHeight); else i.onload = () => ok(i.naturalWidth + 'x' + i.naturalHeight); }));
+  assert.equal(tw, '1280x720'); assert.equal((await state()).thumb, 'Birdie Fest'); await page.locator('#thumb').scrollIntoViewIfNeeded(); await shot('5-thumbnail');
+  // a second shot on the hole: the highlight reel is offered, and is the opening card and the hole's last shot
+  assert.equal(await page.locator('[data-act=export-hl]').count(), 0, 'with one shot there is nothing to cut');
+  await page.click('.bar [data-go=film]'); await page.waitForSelector('[data-act=camera]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
+  await page.click('#rec'); await wait(1500); await page.click('#rec');
+  await page.waitForFunction(() => /2 clips on this hole/.test(document.body.textContent), null, { timeout: 20000 });
+  await page.click('[data-go=studio]'); await page.waitForSelector('[data-act=export-hl]');
+  assert.match(await page.textContent('[data-act=export-hl]'), /Build Highlights · 1 Shot/);
+  await page.click('[data-act=export-hl]'); await page.waitForFunction(() => !document.querySelector('[data-act=export]') || document.querySelector('#result, .insp .warn'), null, { timeout: 5000 }); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
+  const hs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
+  assert.ok(hs > 4 + 0.5 && hs < secs - 2, 'shorter than the whole video: ' + hs + ' against ' + secs);
+  // a longer shot can be trimmed around the sound of the hit; the fake camera may or may not give one to hear
+  await page.click('.bar [data-go=film]'); await page.waitForSelector('[data-act=camera]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
+  await page.click('#rec'); await wait(7500); await page.click('#rec');
+  await page.waitForFunction(() => /3 clips on this hole/.test(document.body.textContent), null, { timeout: 20000 });
+  await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel="4"]'); await page.click('[data-sel="4"]'); await page.waitForSelector('[data-act=trim-hit]');
+  await page.click('[data-act=trim-hit]'); await page.waitForFunction(() => /Trimmed to|could not be heard/.test(document.body.textContent), null, { timeout: 30000 });
+  const said = await page.evaluate(() => (document.body.textContent.match(/Trimmed to [^.]*\.|The hit could not be heard[^.]*\./) || [''])[0]);
+  const c3 = (await state()).clips[2]; assert.ok(c3.b > c3.a && c3.b <= c3.dur + 0.05 && c3.a >= 0, 'the trim stays inside the clip');
   assert.deepEqual(errors, []);
+  console.log('trim: ' + said);
   console.log('moments: all checks passed, video ' + secs.toFixed(1) + ' seconds');
 } finally { if (browser) await browser.close(); server.kill(); }
