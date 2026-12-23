@@ -26,8 +26,8 @@ try {
   await page.goto(`http://localhost:${PORT}/`); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]');
   // each player has an About panel for the card
   await page.fill('[data-player-name="0"]', 'Dod King'); await page.click('[data-act=pabout][data-i="0"]');
-  await page.fill('[data-pknown="0"]', 'Charity scrambles'); await page.fill('[data-pfun="0"]', 'Allergic to golf tees'); await page.fill('[data-hcp="0"]', '8'); await page.locator('[data-hcp="0"]').blur(); await wait(200); await shot('1-about');
-  let r = await state(); assert.equal(r.players[0].known, 'Charity scrambles'); assert.equal(r.players[0].fun, 'Allergic to golf tees'); assert.equal(r.players[0].hcp, 8);
+  await page.fill('[data-pknown="0"]', 'Charity scrambles'); await page.fill('[data-pfun="0"]', 'Allergic to golf tees'); await page.fill('[data-pnick="0"]', 'The California King'); await page.fill('[data-pfrom="0"]', 'San Diego, California'); await page.fill('[data-hcpx="0"]', '10.5'); await page.locator('[data-hcpx="0"]').blur(); await wait(200); await shot('1-about');
+  let r = await state(); assert.equal(r.players[0].known, 'Charity scrambles'); assert.equal(r.players[0].fun, 'Allergic to golf tees'); assert.equal(r.players[0].nick, 'The California King'); assert.equal(r.players[0].from, 'San Diego, California'); assert.equal(r.players[0].hcpx, 10.5); assert.equal(r.players[0].hcp, 11, 'strokes are given on the whole number');
   assert.match(await page.textContent('[data-act=pabout][data-i="0"]'), /✓/, 'the button shows the card has been filled in');
   // the layout switches them on, shows one in the preview, and picks a side
   await page.click('[data-go=look]'); await page.waitForSelector('[data-look-toggle=meet]');

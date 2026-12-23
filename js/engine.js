@@ -443,12 +443,14 @@ export function meetModel(r, pid) {
   if (!p) return null;
   const side = sides(r).find((s) => s.members.includes(p)), name = (p.name || '').trim() || 'Player ' + (i + 1), parts = name.split(/\s+/);
   const facts = [];
-  if (p.hcp != null && p.hcp !== '' && (r.hcp && r.hcp.on || +p.hcp > 0)) facts.push(['HANDICAP', String(+p.hcp || 0)]);
+  const index = p.hcpx != null && p.hcpx !== '' ? +p.hcpx : p.hcp; // the card shows the handicap as typed, to one decimal; strokes are still given on the whole number
+  if (index != null && index !== '' && (r.hcp && r.hcp.on || +index > 0)) facts.push(['HANDICAP', String(Math.round((+index || 0) * 10) / 10)]);
+  if ((p.from || '').trim()) facts.push(['FROM', p.from.trim().toUpperCase()]);
   if (r.teams && side) facts.push(['TEAM', side.name.toUpperCase()]);
   return {
     id: p.id, n: i + 1, of: r.players.length, color: side ? side.color : COLORS.Blue, initial: name[0].toUpperCase(),
     first: parts.length > 1 ? parts.slice(0, -1).join(' ').toUpperCase() : '', last: parts[parts.length - 1].toUpperCase(),
-    facts, known: (p.known || '').trim(), fun: (p.fun || '').trim(),
+    nick: (p.nick || '').trim(), facts, known: (p.known || '').trim(), fun: (p.fun || '').trim(),
   };
 }
 

@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 62; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 63; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -540,11 +540,13 @@ function players() {
     <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" placeholder="Player ${i + 1}" autocapitalize="words" data-player-name="${i}" maxlength="16">
     ${r.teams ? `<select aria-label="Team for ${esc(pName(p, i))}" data-player-team="${i}" style="width:auto;max-width:120px">${r.teamDefs.map((t, j) => `<option value="${j}" ${p.team === j ? 'selected' : ''}>${esc(tName(t))}</option>`).join('')}</select>` : ''}
     ${r.teams ? '' : `<button class="sw" style="background:${sideColor(r, p, i)}" data-act="pcolor" data-i="${i}" aria-expanded="${ui.pcolor === i}" aria-label="Color for ${esc(pName(p, i))}" title="Change color"></button>`}
-    <button class="btn ghost pabout" data-act="pabout" data-i="${i}" aria-expanded="${ui.pabout === i}" aria-label="About ${esc(pName(p, i))}">${p.known || p.fun ? 'About ✓' : 'About'}</button>
+    <button class="btn ghost pabout" data-act="pabout" data-i="${i}" aria-expanded="${ui.pabout === i}" aria-label="About ${esc(pName(p, i))}">${p.known || p.fun || p.nick || p.from ? 'About ✓' : 'About'}</button>
     ${r.players.length > 1 ? `<button class="btn ghost danger" data-act="del-player" data-i="${i}" aria-label="Remove ${esc(pName(p, i))}">✕</button>` : ''}</div>
-    ${ui.pabout === i ? `<div class="pad col" style="gap:8px;border-top:1px solid var(--line)"><span class="muted">For ${esc(pName(p, i))}\u2019s intro card</span>
-      <div class="row"><label class="col grow" style="gap:4px">Known for<input type="text" data-pknown="${i}" maxlength="48" value="${esc(p.known || '')}" placeholder="Long drives, short putts"></label><label class="col" style="gap:4px;width:92px">Handicap<input type="number" inputmode="numeric" min="0" max="54" data-hcp="${i}" value="${p.hcp != null ? p.hcp : ''}" placeholder="0"></label></div>
-      <label class="col" style="gap:4px">Fun line<input type="text" data-pfun="${i}" maxlength="48" value="${esc(p.fun || '')}" placeholder="Allergic to fairways"></label></div>` : ''}
+    ${ui.pabout === i ? `<div class="pad col" style="gap:8px;border-top:1px solid var(--line)"><span class="muted">For ${esc(pName(p, i))}\u2019s intro card. Leave anything blank to leave it off.</span>
+      <label class="col" style="gap:4px">Nickname<input type="text" data-pnick="${i}" maxlength="28" value="${esc(p.nick || '')}" placeholder="The California King"></label>
+      <div class="row"><label class="col grow" style="gap:4px">From<input type="text" data-pfrom="${i}" maxlength="28" value="${esc(p.from || '')}" placeholder="San Diego, California"></label><label class="col" style="gap:4px;width:92px">Handicap<input type="number" inputmode="decimal" min="0" max="54" step="0.1" data-hcpx="${i}" value="${p.hcpx != null ? p.hcpx : p.hcp != null ? p.hcp : ''}" placeholder="10.5"></label></div>
+      <label class="col" style="gap:4px">Known for<input type="text" data-pknown="${i}" maxlength="40" value="${esc(p.known || '')}" placeholder="Long drives, short putts"></label>
+      <label class="col" style="gap:4px">Fun line<input type="text" data-pfun="${i}" maxlength="40" value="${esc(p.fun || '')}" placeholder="Allergic to fairways"></label></div>` : ''}
     ${!r.teams && ui.pcolor === i ? `<div class="pad col" style="gap:8px;border-top:1px solid var(--line)"><span class="muted">Color for ${esc(pName(p, i))}</span>${swatches('player-color-' + i, p.color || SOLO_COLORS[i % SOLO_COLORS.length])}</div>` : ''}`).join('')}</div>
     ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a Player</button>' : ''}
     
@@ -1025,7 +1027,7 @@ function paint(animate) {
     const s = sampleFor(r, ui.preview === 'final' || ui.preview === 'winner'), pic = bgFor(r, k, 2), scene = () => (ui.preview === 'recap' && pic ? drawCover(ctx, pic, W, H) : drawScene(ctx, W, H));
     if (ui.preview === 'meet' && !k.meet) ui.preview = 'play';
     if (ui.preview === 'intro') { if (k.introBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, introModel(s, k), k, ph, 1); } else drawCard(ctx, W, H, introModel(s, k), k, ph); }
-    else if (ui.preview === 'meet') { const p0 = s.players[0]; if (!p0.known && !p0.fun) { p0.known = 'Long drives, short putts'; p0.fun = 'Allergic to fairways'; if (p0.hcp == null) p0.hcp = 12; } drawScene(ctx, W, H); drawMeet(ctx, W, H, meetModel(s, p0.id), k, ph); }
+    else if (ui.preview === 'meet') { const p0 = s.players[0]; if (!p0.known && !p0.fun && !p0.nick && !p0.from) { if (!(r.players[0].name || '').trim()) p0.name = 'John Doe'; Object.assign(p0, { nick: 'The California King', from: 'San Diego, California', known: 'Long drives, short putts', fun: 'Allergic to fairways' }); if (p0.hcpx == null && !p0.hcp) p0.hcpx = 10.5; } drawScene(ctx, W, H); drawMeet(ctx, W, H, meetModel(s, p0.id), k, ph); }
     else if (ui.preview === 'winner') { s.done = true; if (k.finalBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, finalModel(s), k, ph, 1); } else drawCard(ctx, W, H, finalModel(s), k, ph); }
     else if (ui.preview === 'final') { s.done = true; if (k.finalBg === 'clip') drawScene(ctx, W, H); else drawPlain(ctx, W, H, k); drawFull(ctx, W, H, finalCardModel(s), k, ph, 1, null); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, s.sampleLast, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, s.sampleLast), k, ph, 1, null); } }
@@ -1652,6 +1654,9 @@ app.addEventListener('input', (ev) => {
   else if (d.club) { const p = profile(), n = parseInt(el.value, 10); if (n > 0) p.clubs[d.club] = Math.min(400, n); else delete p.clubs[d.club]; save(); }
   else if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
   else if (d.pknown != null) { r.players[+d.pknown].known = el.value; save(); }
+  else if (d.pnick != null) { r.players[+d.pnick].nick = el.value; save(); }
+  else if (d.pfrom != null) { r.players[+d.pfrom].from = el.value; save(); }
+  else if (d.hcpx != null) { const p = r.players[+d.hcpx]; if (el.value === '') { delete p.hcpx; } else { const n = Math.max(0, Math.min(54, Math.round((+el.value || 0) * 10) / 10)); p.hcpx = n; p.hcp = Math.round(n); } save(); }
   else if (d.pfun != null) { r.players[+d.pfun].fun = el.value; save(); }
   else if (d.hcp != null) { const n = Math.max(0, Math.min(54, Math.round(+el.value || 0))); r.players[+d.hcp].hcp = n; save(); }
   else if (d.ch) { // a correction in the hole by hole table
@@ -1720,7 +1725,7 @@ app.addEventListener('change', async (ev) => {
   if (d.trim || 'si' in d) redraw();
   // A name is finished when its field is left. If that was a tap into another field, redrawing now would
   // throw away the keyboard, so the redraw waits for the next change.
-  if (d.playerName != null || d.teamName != null || d.hcp != null || d.pknown != null || d.pfun != null || d.ch) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text],input[type=number]'))) redraw(); }, 0);
+  if (d.playerName != null || d.teamName != null || d.hcp != null || d.pknown != null || d.pfun != null || d.pnick != null || d.pfrom != null || d.hcpx != null || d.ch) setTimeout(() => { const f = document.activeElement; if (!(f && f.matches && f.matches('input[type=text],input[type=number]'))) redraw(); }, 0);
 });
 // a fold stays the way it was left, across redraws
 app.addEventListener('toggle', (ev) => { const id = ev.target.dataset && ev.target.dataset.fold; if (id) ui.folds[id] = ev.target.open; }, true);

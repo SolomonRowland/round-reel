@@ -32,9 +32,14 @@ test('over a filmed intro the cards play one after another, and players it has n
 
 test('a card says who the player is, and leaves out what was not filled in', () => {
   const r = round();
-  assert.deepEqual(meetModel(r, 'p1'), { id: 'p1', n: 1, of: 3, color: meetModel(r, 'p1').color, initial: 'D', first: 'DOD', last: 'KING', facts: [['HANDICAP', '8']], known: 'Charity scrambles', fun: 'Allergic to golf tees' });
+  assert.deepEqual(meetModel(r, 'p1'), { id: 'p1', n: 1, of: 3, color: meetModel(r, 'p1').color, initial: 'D', first: 'DOD', last: 'KING', nick: '', facts: [['HANDICAP', '8']], known: 'Charity scrambles', fun: 'Allergic to golf tees' });
   const two = meetModel(r, 'p2'); assert.equal(two.first, ''); assert.equal(two.last, 'SAM'); assert.deepEqual(two.facts, [], 'a zero handicap is not shown unless handicaps are in play');
   assert.equal(meetModel(r, 'p3').last, '3', 'an unnamed player is Player 3'); assert.equal(meetModel(r, 'p3').first, 'PLAYER');
   assert.equal(meetModel(r, 'nobody'), null);
   r.hcp = { on: true }; assert.deepEqual(meetModel(r, 'p2').facts, [['HANDICAP', '0']]);
+});
+
+test('a nickname, a home town and a handicap to one decimal go on the card', () => {
+  const r = round(); Object.assign(r.players[0], { nick: 'The California King', from: 'San Diego, California', hcpx: 10.5, hcp: 11 });
+  const m = meetModel(r, 'p1'); assert.equal(m.nick, 'The California King'); assert.deepEqual(m.facts, [['HANDICAP', '10.5'], ['FROM', 'SAN DIEGO, CALIFORNIA']]);
 });
