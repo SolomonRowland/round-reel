@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 75; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 76; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -473,7 +473,7 @@ const TOUR = [
   { t: 'Welcome to Round Reel', x: 'Film your round on this phone, tap in the scores, and get one finished video with a scoreboard on it. This tour takes under a minute.', ic: CAMERA },
   { t: 'Rounds', x: 'This tab is home. Tap Create a Video to start a Full Round, or a Reel for one shot with a tracer. Every round you film is listed here.', go: 'home', ic: TABS[0][2] },
   { t: 'Filming', x: 'Pick who is hitting, tap the yellow button to record, and tap it again to stop. Four icons then act on that clip: redo, swap player, highlight and note. At the end of each hole, enter the scores.', go: 'home', ic: CAMERA },
-  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, music, hole cards, a stats card and your channel name. Design one, save it as a template, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
+  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, music, hole cards, a stats card and your logo. Design one, save it as a template, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
   { t: 'Studio', x: 'After filming, open a round here to trim clips, fix scores and add music or captions. Then build the full video, a short highlight reel and a thumbnail, and save them to your phone.', go: 'studios', ic: TABS[2][2] },
   { t: 'Shot Tracer', x: 'In the Studio, pick a shot and tap Add a Tracer. Five steps draw a line on the ball\u2019s flight: impact, landing, apex, flight and speed.', go: 'studios', ic: ['M4 20C7 6 13 3 20 12l-1.6 1.2C13 6 9 8 6 20z'] },
   { t: 'Settings and Help', x: 'The gear at the top right holds your profile, microphone and storage. The Help Center there explains every screen, and you can take this tour again any time.', go: 'home', ic: GEAR },
@@ -692,8 +692,8 @@ function lookScreen() {
   ${k.tracer ? `<div class="col"><h2>Tracer Line</h2><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_STYLES.map(([id, n]) => `<button data-trstyle="${id}" aria-pressed="${(k.traceStyle || 'line') === id}">${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div></div>` : ''}
-  <h2 class="sect">Your Channel</h2>
-  <div class="col"><h2>Channel Name</h2><input type="text" data-look-mark maxlength="24" value="${esc(k.mark || '')}" placeholder="@yourchannel, optional" aria-label="Channel name">
+  <h2 class="sect">Your Logo</h2>
+  <div class="col">
     <div class="row wrap">${k.logo ? `<img src="${k.logo}" alt="Your logo" style="height:44px;max-width:132px;border-radius:6px;background:#0002"><button class="btn ghost danger" data-act="del-logo">Remove Logo</button>` : '<label class="btn ghost">Add a Logo<input type="file" accept="image/*" data-logo></label>'}</div></div>
   <h2 class="sect">Music</h2>
   <div class="col">${musicPanel(r, k, tpl).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div>
@@ -1108,7 +1108,7 @@ function paint(animate) {
     }
     if (it && it.k === 'clip' && k.captions) { // the words being said at this moment of the clip
       const c = r.clips[it.i], vid = document.getElementById('clipv');
-      if (c && c.cap && c.cap.length) drawCaption(ctx, W, H, captionAt(c, vid ? clipTime(vid) : c.a), k, it.x ? null : boardRect(W, H, boardModel(r, it.h, k, it.shot, it.who, it), k), it.card === 'intro' ? 0.7 : 0);
+      if (c && c.cap && c.cap.length) drawCaption(ctx, W, H, captionAt(c, vid ? clipTime(vid) : c.a), k, it.x ? null : boardRect(W, H, boardModel(r, it.h, k, it.shot, it.who, it), k), it.card === 'intro' ? 0.7 : 0, !!(it.status && (!vid || vid.paused || clipTime(vid) - it.a < 0.3 + STATUS_SECONDS)));
     }
   }
 }
@@ -1767,7 +1767,7 @@ app.addEventListener('input', (ev) => {
   else if (d.teamName != null) { r.teamDefs[+d.teamName].name = el.value; save(); }
   else if ('thumb' in d) { r.thumb = el.value; save(); }
   else if ('lookLabel' in d) { r.look.label = el.value; save(); paint(); }
-  else if ('lookMark' in d) { r.look.mark = el.value; if (ui.preview !== 'play') { ui.preview = 'play'; document.querySelectorAll('[data-preview]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preview === 'play'))); } save(); paint(); } // typing must not redraw the page, so the tabs are set by hand
+
   else if ('musvol' in d) { r.look.music = { ...musicOf(r.look), vol: +el.value }; save(); }
   else if ('camzoom' in d) { stopGlide(); setZoomNow(+el.value); }
   else if ('helpq' in d) { ui.helpQ = el.value; const list = document.getElementById('helplist'); if (list) list.innerHTML = helpList(); }

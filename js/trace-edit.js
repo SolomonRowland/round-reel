@@ -14,7 +14,7 @@ import { drawTrace, traceMap, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_W
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const icon = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
-const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z', BACK1 = 'M6 6h2v12H6zm12 0v12l-8.500-6z', FWD1 = 'M16 6h2v12h-2zM6 6l8.500 6L6 18z';
+const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z', BACK1 = 'M14.6 5l1.9 1.9L11.4 12l5.1 5.1L14.6 19l-7-7z', FWD1 = 'M9.4 5L7.5 6.9 12.6 12l-5.1 5.1L9.4 19l7-7z';
 const NAMES = { a: 'Ball', m: 'Top', b: 'Lands', n: 'Curve' };
 
 /**

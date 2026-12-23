@@ -571,7 +571,7 @@ export function drawThumb(ctx, W, H, frame, m, look, logo) {
   lines.forEach((l, i) => { ctx.fillStyle = i === lines.length - 1 && lines.length > 1 ? t.ac : '#FFFFFF'; ctx.fillText(l, pad, y); y += lh; });
   if (m.sub) { pen(ctx, look, 700, 3 * u); ctx.fillStyle = '#FFFFFF'; ctx.globalAlpha = 0.92; ctx.fillText(clipText(ctx, m.sub.toUpperCase(), max), pad, H - pad); }
   ctx.restore();
-  if (logo || (look.mark || '').trim()) drawMark(ctx, W, H, { ...look, corner: 'bl' }, logo); // top right, clear of the words
+  if (logo) drawMark(ctx, W, H, { ...look, corner: 'bl' }, logo); // top right, clear of the words
 }
 /** The round stats card: a column for each side, a row for each figure, the best in each row lit. Rows arrive one after another. */
 export function drawStats(ctx, W, H, m, look, time = 9, len = 0) {
@@ -610,7 +610,7 @@ export function drawStats(ctx, W, H, m, look, time = 9, len = 0) {
 }
 /** The channel's name, and its logo when there is one, small in the corner under or over the scoreboard. */
 export function drawMark(ctx, W, H, look, logo) {
-  const name = (look.mark || '').trim(); if (!name && !logo) return;
+  const name = ''; if (!logo) return; // a logo only: a typed channel name is no longer shown anywhere
   const u = unit(W, H), c = look.corner || 'tr', top = c[0] !== 't', left = c[1] === 'l', pad = 3 * u, lh = 4.6 * u;
   const lw = logo ? Math.min(lh * 3, (logo.naturalWidth || logo.width) / (logo.naturalHeight || logo.height) * lh) : 0;
   ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; pen(ctx, look, 700, 2 * u);
@@ -623,7 +623,7 @@ export function drawMark(ctx, W, H, look, logo) {
 }
 /** The small REPLAY tag that sits on a slow-motion replay, in the top corner away from the scoreboard. */
 export function drawReplayTag(ctx, W, H, look) {
-  const t = theme(look), u = unit(W, H), left = (look.corner || 'tr')[1] !== 'l', hh = 4 * u, y = 3 * u; // across from the scoreboard, which is also clear of the channel name
+  const t = theme(look), u = unit(W, H), left = (look.corner || 'tr')[1] !== 'l', hh = 4 * u, y = 3 * u; // across from the scoreboard, which is also clear of the logo
   ctx.save(); pen(ctx, look, 700, 1.9 * u); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   const w = ctx.measureText('REPLAY').width + 5.2 * u, x = left ? 3 * u : W - 3 * u - w;
   ctx.fillStyle = t.ac; box(ctx, x, y, w, hh, hh / 2); ctx.fill();
@@ -639,7 +639,7 @@ export function drawStatus(ctx, W, H, m, look, time = 1, len = 0) {
   ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   pen(ctx, look, 700, 1.9 * u); const lw = ctx.measureText(m.label).width + 2.8 * u;
   pen(ctx, look, 700, 2.3 * u); const txt = clipText(ctx, m.text, W - 6 * u - lw - 4 * u), tw = ctx.measureText(txt).width + 3.6 * u;
-  const x = right ? W - 3 * u - lw - tw : 3 * u; // on the side away from the scoreboard, which is where the channel name sits
+  const x = right ? W - 3 * u - lw - tw : 3 * u; // on the side away from the scoreboard, which is where the logo sits
   ctx.globalAlpha = k; ctx.translate((right ? 1 : -1) * (1 - k) * (lw + tw + 3 * u), 0);
   ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2.4 * u; ctx.shadowOffsetY = 0.6 * u;
   ctx.fillStyle = t.bg; box(ctx, x, y, lw + tw, hh, 1.1 * u); ctx.fill(); ctx.shadowColor = 'transparent';
@@ -1018,15 +1018,17 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
  * `avoid` is the scoreboard's rectangle; when the board sits where the caption would go, the caption moves above it.
  * `low` is how far down the box's bottom edge sits (a fraction of the height), for cards that keep players along the bottom.
  */
-export function drawCaption(ctx, W, H, text, look, avoid, low) {
+export function drawCaption(ctx, W, H, text, look, avoid, low, under) {
   if (!text) return;
   // Small and out of the way: one short line, across the picture from the scoreboard. With the board at the top the
   // words sit bottom centre; with the board at the bottom they sit in the top corner on the other side. Over a card
   // (`low`) they are always centred, at that height. White or black lettering, on a soft card or on nothing.
+  // In the top corner they sit on the same row as the logo, so the two read as one tidy line; while the
+  // standings bar is in that corner (`under`) they step down below it.
   const u = unit(W, H), tall = H > W, size = 2.1 * u, pad = size * 0.55, c = look.corner || 'tr', dark = look.capColor === 'black', card = look.capCard !== false;
   ctx.save(); pen(ctx, look, 600, size);
   const line = clipText(ctx, String(text).replace(/\s+/g, ' ').trim(), W * (tall ? 0.8 : 0.5)), tw = ctx.measureText(line).width, bw = tw + pad * 2, bh = size * 1.25 + pad * 0.9;
-  const bottom = !!low || c[0] === 't', x = bottom ? (W - bw) / 2 : c[1] === 'l' ? W - 3 * u - bw : 3 * u, y = bottom ? H * (low || (tall ? 0.86 : 0.9)) - bh : 9.5 * u;
+  const bottom = !!low || c[0] === 't', x = bottom ? (W - bw) / 2 : c[1] === 'l' ? W - 3 * u - bw : 3 * u, y = bottom ? H * (low || (tall ? 0.86 : 0.9)) - bh : under ? 9.5 * u : 5.3 * u - bh / 2;
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   if (card) { ctx.fillStyle = dark ? 'rgba(255,255,255,.74)' : 'rgba(8,12,10,.62)'; box(ctx, x, y, bw, bh, size * 0.4); ctx.fill(); }
   else { ctx.shadowColor = dark ? 'rgba(255,255,255,.85)' : 'rgba(0,0,0,.8)'; ctx.shadowBlur = size * 0.35; ctx.shadowOffsetY = dark ? 0 : size * 0.06; }

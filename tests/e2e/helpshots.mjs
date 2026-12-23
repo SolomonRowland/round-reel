@@ -49,7 +49,7 @@ try {
   await page.fill('[data-look-label]', 'Pebble Creek'); await page.locator('[data-look-label]').blur(); await wait(300); await top(); await shot('look');
   await page.click('[data-look-toggle=holeCards]'); await page.click('[data-look-toggle=stats]'); await page.click('[data-look-toggle=fade]'); await wait(300);
   await shot('switches', 'h2:has-text("Cards and Moments")', '[data-look-toggle=meet]');
-  await page.fill('[data-look-mark]', '@johndoegolf'); await page.locator('[data-look-mark]').blur(); await wait(300); await shot('channel', 'h2:has-text("Your Channel")', '[data-look-mark]');
+  await shot('channel', 'h2:has-text("Your Logo")', 'label:has-text("Add a Logo")');
   await page.click('[data-preview=hole]'); await wait(300); await top(); await shot('look-hole-card', '.bar', '[data-preview=winner]');
   await page.click('[data-act=start]'); await page.waitForSelector('[data-act=tee]'); await wait(400);
   await page.click('[data-act=tee]'); await page.waitForSelector('[data-act=camera]'); await page.click('[data-par="5"]'); await page.fill('[data-yards]', '512'); await page.locator('[data-yards]').blur();
