@@ -31,8 +31,36 @@ function tx(mode, run) {
   }));
 }
 export const putClip = (id, blob) => tx('readwrite', (s) => s.put(blob, id));
-export const getClip = (id) => tx('readonly', (s) => s.get(id));
-export const deleteClip = (id) => tx('readwrite', (s) => s.delete(id));
+/*
+ * A recording is written to storage a second at a time while it is filmed, so a long take never sits in the phone's memory.
+ * Those pieces stay where they are: the clip itself is a small note that says which pieces it is made of, and reading the
+ * clip joins them. The joined clip is still on disk, not in memory. A clip added from a file is stored whole, as before.
+ */
+const partRange = (rid) => IDBKeyRange.bound(rid + ':', rid + ':\uffff');
+export const putPart = (rid, n, blob) => tx('readwrite', (s) => s.put(blob, rid + ':' + String(n).padStart(6, '0')));
+export const getParts = (rid) => tx('readonly', (s) => s.getAll(partRange(rid)));
+export const countParts = (rid) => tx('readonly', (s) => s.count(partRange(rid)));
+export const deleteParts = (rid) => tx('readwrite', (s) => s.delete(partRange(rid)));
+const isNote = (v) => !!v && typeof v === 'object' && !(v instanceof Blob) && typeof v.parts === 'string';
+export async function getClip(id) {
+  const v = await tx('readonly', (s) => s.get(id));
+  if (!isNote(v)) return v;
+  const parts = await getParts(v.parts);
+  return parts.length ? new Blob(parts, { type: v.type || 'video/mp4' }) : undefined;
+}
+export async function deleteClip(id) {
+  const v = await tx('readonly', (s) => s.get(id)).catch(() => null);
+  if (isNote(v)) await deleteParts(v.parts).catch(() => {});
+  return tx('readwrite', (s) => s.delete(id));
+}
+/** Pieces of recordings that never became a clip, because the app was closed or the phone ran out of room mid take. They are cleared away. */
+export async function sweepParts() {
+  const keys = await tx('readonly', (s) => s.getAllKeys()), d = await db();
+  const used = new Set(); await Promise.all(keys.filter((k) => !/^rec-[^:]+:\d+$/.test(k)).map((k) => new Promise((ok) => { const q = d.transaction('clips', 'readonly').objectStore('clips').get(k); q.onsuccess = () => { if (isNote(q.result)) used.add(q.result.parts); ok(); }; q.onerror = () => ok(); })));
+  const stray = new Set(keys.filter((k) => /^rec-[^:]+:\d+$/.test(k)).map((k) => k.split(':')[0]).filter((rid) => !used.has(rid)));
+  for (const rid of stray) await deleteParts(rid).catch(() => {});
+  return stray.size;
+}
 
 /** Ask the browser not to clear our clips when the device runs low on space. */
 export async function keepStorage() {

@@ -28,7 +28,8 @@ export async function measure(blob) {
     }
     out.w = vt.displayWidth; out.h = vt.displayHeight;
     out.dur = (await input.computeDuration()) - (await vt.getFirstTimestamp());
-    try { out.fps = Math.round((await vt.computeFrameRateMetrics()).bestGuessFrameRate); } catch (e) { /* unknown */ }
+    // the frame rate is taken from the first few seconds: reading every frame of a long clip to work it out is slow and is not needed
+    try { out.fps = Math.round((await vt.computePacketStats(150)).averagePacketRate); } catch (e) { /* unknown */ }
     out.ok = await vt.canDecode();
     if (!out.ok) out.error = 'This browser cannot play back this clip\'s format';
     input.dispose();

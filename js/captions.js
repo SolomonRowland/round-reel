@@ -8,7 +8,42 @@ const RATE = 16000;
 const ENGINE = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 
 /** A clip's sound as one channel at the rate the speech model wants. Null when the clip has no sound. */
+/**
+ * The sound of a clip between `a` and `b` seconds, as one channel at the speech model's rate.
+ * It is read from the file a little at a time, so a long clip is never loaded into memory whole: only the sound between
+ * `a` and `b` is decoded, and it is mixed down and thinned out as it arrives.
+ */
 export async function speechOf(blob, a, b) {
+  try {
+    const { Input, BlobSource, ALL_FORMATS, AudioSampleSink } = await import('../vendor/mediabunny.min.mjs');
+    const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+    try {
+      const at = await input.getPrimaryAudioTrack();
+      if (!at || !(await at.canDecode())) throw new Error('no sound that can be read');
+      const first = await at.getFirstTimestamp(), want = Math.max(0, Math.ceil((b - a) * RATE)), out = new Float32Array(want);
+      let filled = 0;
+      for await (const smp of new AudioSampleSink(at).samples(first + a, first + b)) {
+        const n = smp.numberOfFrames, ch = smp.numberOfChannels, sr = smp.sampleRate, t0 = smp.timestamp - first - a;
+        if (!n) { smp.close(); continue; }
+        const mono = new Float32Array(n), tmp = ch > 1 ? new Float32Array(n) : null;
+        smp.copyTo(mono, { planeIndex: 0, format: 'f32-planar' });
+        for (let c = 1; c < ch; c++) { smp.copyTo(tmp, { planeIndex: c, format: 'f32-planar' }); for (let i = 0; i < n; i++) mono[i] += tmp[i]; }
+        smp.close();
+        // each output sample is the average of the input samples that fall in it, which is plenty for speech
+        const step = sr / RATE, o0 = Math.max(0, Math.round(t0 * RATE)), m = Math.floor(n / step);
+        for (let i = 0; i < m && o0 + i < want; i++) { const s0 = Math.floor(i * step), e0 = Math.max(s0 + 1, Math.floor((i + 1) * step)); let v = 0; for (let k = s0; k < e0; k++) v += mono[k]; out[o0 + i] = v / ((e0 - s0) * ch); }
+        filled = Math.max(filled, Math.min(want, o0 + m));
+      }
+      if (filled < RATE * 0.3) return null;
+      return filled < want ? out.subarray(0, filled) : out;
+    } finally { input.dispose(); }
+  } catch (e) {
+    // A file this reader cannot open is decoded the old way, whole, but only when it is small enough for that to be safe.
+    if (!blob || blob.size > 40 * 1024 * 1024) return null;
+    return speechWhole(blob, a, b);
+  }
+}
+async function speechWhole(blob, a, b) {
   const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   let buf;
   try { buf = await new Ctx(1, RATE, RATE).decodeAudioData(await blob.arrayBuffer()); } catch (e) { return null; }
@@ -33,6 +68,9 @@ export function loadSpeech(say) {
   if (pipe) return Promise.resolve(pipe);
   if (!loading) loading = (async () => {
     const T = await import(ENGINE);
+    // The model runs in a helper thread where the phone allows it, so the app stays responsive while it listens.
+    // RR_SPEECH_MAIN is a switch for testing the old way.
+    try { if (!window.RR_SPEECH_MAIN && T.env.backends && T.env.backends.onnx && T.env.backends.onnx.wasm) T.env.backends.onnx.wasm.proxy = true; } catch (e) { /* not offered by this engine: it runs where it always did */ }
     // the model's files ship with the app, in vendor/speech, so nothing is fetched from a model site
     T.env.allowRemoteModels = false; T.env.allowLocalModels = true; T.env.localModelPath = new URL('../vendor/speech/', import.meta.url).pathname; // a path, not a full address: the library only looks for local files along a path
     const sizes = {};

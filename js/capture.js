@@ -1,6 +1,6 @@
 // The in-app camera. It records clean footage; the scoreboard is added when the video is exported.
 
-let stream = null, recorder = null, chunks = [], startedAt = 0, mic = false;
+let stream = null, recorder = null, chunks = [], startedAt = 0, mic = false, sink = null;
 
 // voice only: no picture is recorded, for talking over the opening card or the final scorecard
 const VOICE_TYPES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
@@ -90,12 +90,18 @@ export function closeCamera() {
 export const recording = () => !!recorder && recorder.state === 'recording';
 export const elapsed = () => (recording() ? (performance.now() - startedAt) / 1000 : 0);
 
-export function startRecording() {
+/**
+ * Starts a recording. With a `sink`, each second of it is handed over as it arrives (`sink.add(blob)`) and nothing is kept
+ * here, so a long take does not fill the phone's memory. Without one the recording is held until it stops, as a voice clip is.
+ */
+export function startRecording(to = null) {
   if (!stream) throw new Error('The camera is not on');
+  sink = to;
   const mimeType = (mic ? VOICE_TYPES : TYPES).find((t) => MediaRecorder.isTypeSupported(t));
-  recorder = new MediaRecorder(stream, mic ? { mimeType, audioBitsPerSecond: 160_000 } : { mimeType, videoBitsPerSecond: 12_000_000, audioBitsPerSecond: 160_000 });
+  recorder = new MediaRecorder(stream, mic ? { mimeType, audioBitsPerSecond: 160_000 } : { mimeType, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 }); // 8 Mbps is plenty for 1080p from a phone, and a third less to store and to read back
   chunks = [];
-  recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const out = sink;
+  recorder.ondataavailable = (e) => { if (!e.data || !e.data.size) return; if (out) out.add(e.data); else chunks.push(e.data); };
   recorder.start(1000);
   startedAt = performance.now();
 }
@@ -104,7 +110,12 @@ export function stopRecording() {
   return new Promise((resolve) => {
     if (!recorder || recorder.state === 'inactive') return resolve(null);
     const rec = recorder, seconds = (performance.now() - startedAt) / 1000;
-    rec.onstop = () => { const blob = new Blob(chunks, { type: (rec.mimeType || (mic ? 'audio/mp4' : 'video/mp4')).split(';')[0] }); chunks = []; recorder = null; resolve(blob.size ? { blob, seconds } : null); };
+    const out = sink, type = (rec.mimeType || (mic ? 'audio/mp4' : 'video/mp4')).split(';')[0];
+    rec.onstop = async () => {
+      recorder = null; sink = null;
+      if (out) { try { const got = await out.finish(type); resolve(got && got.blob && got.blob.size ? { ...got, seconds } : null); } catch (e) { resolve(null); } return; }
+      const blob = new Blob(chunks, { type }); chunks = []; resolve(blob.size ? { blob, seconds } : null);
+    };
     rec.stop();
   });
 }
