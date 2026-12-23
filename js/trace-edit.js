@@ -114,7 +114,7 @@ export function tracerEditor(root, o) {
       <button class="btn ghost" data-tx="skipcam">Skip This</button>`;
     const col = look.traceColor || TRACE_DEFAULT, sty = look.traceStyle || 'line', wid = look.traceWidth || 1, n = (d.sync || []).length;
     const camNote = s.cam === 'run' ? '<p class="muted">Still checking whether the phone moved…</p>'
-      : s.camRaw ? `<div class="card"><div class="prow"><div class="grow">${d.cam ? 'Line locked to the course' : 'Line not following the camera'}<br><span class="muted">${d.cam ? 'The phone moved while filming.' : 'Turn this on if the line slides off the ball.'}</span></div><div class="seg" style="flex:none"><button data-tx="lock" aria-pressed="${!d.cam}" ${d.cam ? '' : 'disabled'}>Off</button><button data-tx="lock" aria-pressed="${!!d.cam}" ${d.cam ? 'disabled' : ''}>On</button></div></div></div>` : '';
+      : `<p class="trx-lock"><i></i><span>${d.cam ? 'Line locked to the course. The phone moved while filming, and the line stays on its spot.' : 'Line locked in place.'}</span></p>`;
     return `${steps(3)}<h2>Shape it and watch</h2>
       <p>${putt ? 'Drag the <b>Middle</b> dot onto the path the ball rolled along.' : 'Drag <b>Top</b> to the highest point of the flight.'} Any dot can be moved.</p>
       <button class="btn trx-go" data-tx="watch">${icon(PLAY)} Watch It</button>
@@ -275,14 +275,14 @@ export function tracerEditor(root, o) {
   let camJob = null;
   function camStart() {
     const d = s.d;
-    if (s.cam === 'done' && (s.camRaw ? covers(s.camRaw, d.t0) : s.camFrom <= d.t0 && d.t0 <= s.camTo)) { d.cam = s.camOff ? null : s.camRaw; return; } // already watched
+    if (s.cam === 'done' && (s.camRaw ? covers(s.camRaw, d.t0) : s.camFrom <= d.t0 && d.t0 <= s.camTo)) { d.cam = s.camRaw; return; } // already watched
     if (camJob) camJob.stop();
     s.cam = 'run'; s.camPct = 0; s.camRaw = null; delete d.cam;
     const a = Math.max(lo, d.t0 - 0.5), b = Math.min(hi, d.t0 + 14), job = (camJob = watchCamera(o.url, a, b, { host: root, onProgress: (k) => { s.camPct = k; const bar = $('#trxprog'); if (bar) bar.style.width = Math.round(k * 100) + '%'; } }));
     job.then((res) => {
       if (dead || camJob !== job) return;
       const cam = s.camSkip ? null : res.cam, t = s.d;
-      camJob = null; s.cam = 'done'; s.camRaw = cam; s.camFrom = a; s.camTo = b; s.camOff = false; s.camSkip = false;
+      camJob = null; s.cam = 'done'; s.camRaw = cam; s.camFrom = a; s.camTo = b; s.camSkip = false;
       // a landing tapped before the movement was known was taken as a place in its own picture: put it where that spot was at the hit
       const at = s.step === 'wait' ? s.landAt : s.step === 'land' && s.drag && s.drag.k === 'b' ? cur() : null, mv = cam && at != null && t.b ? mover(cam, t.t0, at, map.asp) : null;
       if (mv) { const q = mv.from(t.b); t.b = [clamp(q[0], -0.9, 1.9), clamp(q[1], -0.9, 1.9)]; }
@@ -304,7 +304,6 @@ export function tracerEditor(root, o) {
     tohit: () => { s.step = 'hit'; delete s.d.b; delete s.d.m; delete s.d.cam; s.jumped = false; seek(s.d.t0); refresh(); },
     again: () => { s.d = { t0: 0, dur: 0, sync: [], yd: s.d.yd, ft: s.d.ft, ap: s.d.ap }; s.step = 'hit'; s.dirty = true; s.jumped = false; if (s.heard >= lo && s.heard <= hi) { seek(s.heard); s.jumped = true; } refresh(); paint(); },
     skipcam: () => { s.camSkip = true; if (camJob) camJob.stop(); },
-    lock: () => { s.camOff = !s.camOff; s.d.cam = s.camOff ? null : s.camRaw; s.dirty = true; refresh(); paint(); },
     watch: () => { play(Math.max(lo, s.d.t0 - 0.8), Math.min(hi, s.d.t0 + s.d.dur + 1.2)); },
     unsync: () => { s.d.sync = []; s.dirty = true; refresh(); paint(); },
   };

@@ -67,8 +67,19 @@ function rough(A, B, gx, gy) {
  * with `sure`: how much good texture agreed on it. `gx, gy` is a guess at the slide, in dots.
  */
 export function estimate(A, B, gx = 0, gy = 0) {
-  const { w, h } = A, [sx, sy] = rough(A, B, gx, gy);
-  const HB = 12, RS = 5, nx = w >= h ? 8 : 6, ny = w >= h ? 6 : 8, pts = [];
+  // The rough slide of the whole picture is where to look. But a person walking close to the camera can be the strongest
+  // thing in the picture, and the rough slide is then theirs. So the search is also made around where the camera was
+  // last known to be, and around no movement at all, and the answer that the most of the picture agrees on is kept:
+  // the course is nearly always more of the picture than whoever is crossing it.
+  const [rx, ry] = rough(A, B, gx, gy), tries = [[rx, ry]];
+  for (const c of [[Math.round(gx), Math.round(gy)], [0, 0]]) if (!tries.some((t) => Math.abs(t[0] - c[0]) <= 3 && Math.abs(t[1] - c[1]) <= 3)) tries.push(c);
+  let best = null;
+  for (const [sx, sy] of tries) { const e = fitAround(A, B, sx, sy); if (e && (!best || e.agree > best.agree || (e.agree === best.agree && e.sure > best.sure))) best = e; }
+  return best;
+}
+function fitAround(A, B, sx, sy) {
+  const { w, h } = A;
+  const HB = 12, RS = 5, nx = w >= h ? 11 : 7, ny = w >= h ? 7 : 11, pts = []; // patches overlap a little, so that half the picture can be hidden behind someone and enough is still read
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
       const cx = Math.round(((i + 0.5) * w) / nx), cy = Math.round(((j + 0.5) * h) / ny);
@@ -96,7 +107,7 @@ export function estimate(A, B, gx = 0, gy = 0) {
   // When a good share of the picture has not moved at all, the camera has not moved: whatever else is moving is in the scene.
   // (They must be spread out: when a camera rolls, the middle of the picture stays put too.)
   const put = pts.filter((p) => p[2] * p[2] + p[3] * p[3] < 0.09), wide = (k, size) => (Math.max(...put.map((p) => p[k])) - Math.min(...put.map((p) => p[k]))) / size;
-  if (put.length >= Math.max(4, pts.length * 0.15) && Math.max(wide(0, w), wide(1, h)) > 0.5) return { m: [1, 0, 0, 0], sure: put.reduce((a, p) => a + p[4], 0) + 3, slide: [0, 0] };
+  if (put.length >= Math.max(6, pts.length * 0.15) && Math.max(wide(0, w), wide(1, h)) > 0.5) return { m: [1, 0, 0, 0], sure: put.reduce((a, p) => a + p[4], 0) + 3, slide: [0, 0], agree: put.length + 100 };
   // one movement for the whole picture, fitted to the patches; patches far from it count for less each round
   let ar = 1, ai = 0, br = sx, bi = sy, sure = 0, agree = pts.length;
   const wt = pts.map((p) => p[4]);
@@ -107,7 +118,7 @@ export function estimate(A, B, gx = 0, gy = 0) {
     mx /= W; my /= W; ux /= W; uy /= W;
     let nr = 0, ni = 0, den = 0;
     pts.forEach((p, i) => { const x = p[0] - mx, y = p[1] - my, X = p[0] + p[2] - ux, Y = p[1] + p[3] - uy; nr += wt[i] * (X * x + Y * y); ni += wt[i] * (Y * x - X * y); den += wt[i] * (x * x + y * y); });
-    if (den > 1e-6 && agree >= 10) { ar = nr / den; ai = ni / den; } else { ar = 1; ai = 0; } // a zoom or a roll is only read from plenty of patches spread over the picture
+    if (den > 1e-6 && agree >= 14) { ar = nr / den; ai = ni / den; } else { ar = 1; ai = 0; } // a zoom or a roll is only read from plenty of patches spread over the picture
     const size = Math.hypot(ar, ai); if (size < 0.85 || size > 1.18 || Math.abs(ai) > 0.12) { ar = 1; ai = 0; } // no camera zooms or rolls that fast between two pictures
     br = ux - (ar * mx - ai * my); bi = uy - (ar * my + ai * mx);
     sure = 0; agree = 0;
@@ -117,8 +128,8 @@ export function estimate(A, B, gx = 0, gy = 0) {
   // camera moving. So the patches that agree have to be many, be most of those with any texture, and be spread across the picture.
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   pts.forEach((p) => { const ex = ar * p[0] - ai * p[1] + br - p[0] - p[2], ey = ar * p[1] + ai * p[0] + bi - p[1] - p[3]; if (ex * ex + ey * ey < 2.5) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } });
-  if (agree < 7 || agree < pts.length * 0.5 || ((x1 - x0) / w < 0.45 && (y1 - y0) / h < 0.75)) return null;
-  return { m: [ar, ai, br / h, bi / h], sure, slide: [br, bi] };
+  if (agree < 9 || agree < pts.length * 0.5 || ((x1 - x0) / w < 0.33 && (y1 - y0) / h < 0.6)) return null;
+  return { m: [ar, ai, br / h, bi / h], sure, slide: [br, bi], agree };
 }
 
 /**
@@ -172,7 +183,7 @@ export function follower(w, h) {
 // A hand never holds a phone perfectly still, and no reading of a picture is perfect either. A line that copied every
 // tremble would shiver on the screen. So the saved path is smoothed before it is used: the line follows where the camera
 // is going (a pan, a drift, a zoom) and ignores the shake on top. A camera that only trembled leaves the line fixed.
-const SMOOTH = 0.25, CALM = 0.012; // seconds of smoothing; and the share of the picture's height under which smoothed movement counts as none
+const SMOOTH = 0.3, CALM = 0.012; // seconds of smoothing; and the share of the picture's height under which smoothed movement counts as none
 const eased = new WeakMap();
 function ease(cam) {
   let e = eased.get(cam); if (e) return e;
