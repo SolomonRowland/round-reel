@@ -23,7 +23,7 @@ try {
   browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: +process.env.SHOT_SCALE || 1, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (name) => page.screenshot({ path: path.join(out, `reel-${name}.png`) });
   const reel = () => page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).rounds.find((r) => r.reel));

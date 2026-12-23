@@ -437,3 +437,14 @@ h2.sect{margin:10px 0 -4px;padding-top:14px;border-top:1px solid var(--line);fon
 .recbtn.lit{box-shadow:0 0 0 4px rgba(253,200,47,.5)}
 .recbtn[aria-pressed=true] i,.recrow .recbtn[aria-pressed=true] i,#app.film .recrow .recbtn[aria-pressed=true] i{border-radius:0;margin-left:4px}
 .recrow .recbtn[aria-pressed=true] i{width:38px;height:38px}
+
+/* the first-time tour: a card over a dimmed screen, with the tab bar left bright so the tab being described shows */
+.tour{position:fixed;left:0;right:0;top:0;bottom:calc(65px + env(safe-area-inset-bottom));z-index:30;background:rgba(19,35,28,.62);display:flex;align-items:flex-end;justify-content:center;padding:16px}
+.toursheet{background:var(--paper);border-radius:16px;padding:18px;max-width:420px;width:100%;gap:12px;align-items:stretch;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.toursheet h2{font-size:26px;color:var(--ink)}
+.toursheet p{margin:0;font-size:16px;line-height:1.45}
+.touric{width:52px;height:52px;border-radius:14px;background:var(--tint);color:var(--pine);display:flex;align-items:center;justify-content:center;flex:none}
+.tourn{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.tourdots{display:flex;gap:6px;justify-content:center}
+.tourdots i{width:7px;height:7px;border-radius:4px;background:var(--line)}
+.tourdots i.on{width:20px;background:var(--pine)}

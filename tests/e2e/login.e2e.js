@@ -14,7 +14,7 @@ const browser = await chromium.launch();
 try {
   // accounts off: the app opens as always, and #login is only a preview
   let ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   await page.goto(URL); assert.ok(await page.locator('[data-act=create]').count(), 'with accounts off the app opens on Rounds');
   await page.goto(URL + '#login'); await page.waitForSelector('.login-form');
   assert.match(await page.textContent('.login'), /preview/i);
@@ -24,7 +24,7 @@ try {
   // accounts on, with the Supabase calls answered here
   ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }); page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   const users = {}, calls = [];
   const session = (u) => ({ access_token: 'a.b.c', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user: u });
   await page.route('https://fake.supabase.co/**', async (route) => {

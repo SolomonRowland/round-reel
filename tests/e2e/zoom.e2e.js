@@ -21,7 +21,7 @@ try {
   const open = async (phone) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
     const page = await ctx.newPage();
-    await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; });
+    await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
     // A phone with three lenses, as an iPhone reports it: the range starts at 0.5 (the wide lens) and
     // 1 is the standard lens. What the app asks the camera for is written down in window.sent.
     if (phone) await page.addInitScript(() => {
@@ -103,7 +103,7 @@ try {
     // the finished video zooms at the same moment
     await page.click('[data-act=hole-done]'); await wait(600); await page.click('[data-act=finish]'); await page.waitForSelector('[data-go=studio]');
     await page.click('[data-go=studio]'); await wait(300); await page.setViewportSize({ width: 1280, height: 800 });
-    await page.locator('[data-sel]', { hasText: 'Player 1' }).click(); await wait(300); assert.match(await page.textContent('.pv'), /You zoomed while this clip recorded/);
+    await page.locator('[data-sel]', { hasText: 'Player 1' }).click(); await wait(300); assert.match(await page.textContent('.pv'), /Your zoom shows in the finished video/);
     await page.click('[data-size="720"]'); await page.click('[data-act=export]');
     await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
     const b64 = await page.evaluate(async () => {
