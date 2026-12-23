@@ -32,7 +32,7 @@ try {
   browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: +process.env.SHOT_SCALE || 1, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLLOW = true; }); // following the camera is off in the app for now; this test keeps it working
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } window.RR_FOLLOW = true; }); // following the camera is off in the app for now; this test keeps it working
   const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (name) => page.screenshot({ path: path.join(out, `steady-${name}.png`) });
   const saved = () => page.evaluate(() => { const r = JSON.parse(localStorage.getItem('round-reel-v1')).rounds[0]; return { clip: r.clips.find((c) => !c.x) || r.clips[0], look: r.look }; });

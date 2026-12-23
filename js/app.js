@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 60; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 61; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -175,6 +175,7 @@ const svg = (paths, extra = '') => `<svg viewBox="0 0 24 24" width="22" height="
 const CAMERA = ['M4 6h10a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z'];
 const BACK = ['M15 4l-8 8 8 8 1.6-1.6L10.2 12l6.4-6.4z'];
 const head = (title, back, step) => `<div class="bar"><button class="btn icon" data-go="${back}" aria-label="Back">${svg(BACK)}</button><span class="step">${step || ''}</span><span style="width:48px"></span></div><h1>${title}</h1>`;
+const tgl = (key, label, on) => toggle(key, label, on); // the layout page shows every change in its preview, so its switches carry no notes
 const toggle = (key, label, on, note) => `<button class="toggle" data-look-toggle="${key}" aria-pressed="${!!on}"><span>${label}${note ? `<br><span class="muted">${note}</span>` : ''}</span><span class="track"><i></i></span></button>`;
 // A dropdown: one button that shows the current choice, and opens the full list when tapped. Picking redraws the screen, which shuts it.
 const dropdown = (id, label, title, inner) => `<details class="dd" data-dd="${id}"><summary aria-label="${esc(label)}"><span>${esc(title)}</span></summary><div class="ddlist">${inner}</div></details>`;
@@ -195,22 +196,17 @@ function home() {
   const live = rounds.find((r) => !r.done && !r.reel), ready = live ? null : rounds.find((r) => r.done && !r.reel && r.clips.length && !r.built);
   const names = (r) => esc(r.players.map((p) => p.name).join(', '));
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
-  ${rounds.length ? '' : `<div class="col"><h1>Film the round.<br>The video builds itself.</h1>
-  <p class="muted">Record each shot, tap in the scores, and export one video with a scoreboard on it.</p></div>`}
   ${live ? `<div class="hero col"><span class="eyebrow">Round in progress</span><b class="big">${esc(formatName(live))} · Hole ${holeNo(live, live.hole)}</b>
     <span class="muted">${names(live)} · ${live.clips.length} ${live.clips.length === 1 ? 'clip' : 'clips'} so far</span>
     <button class="btn primary big" data-act="open" data-id="${live.id}">${svg(CAMERA)} Continue Filming</button></div>` : ''}
   ${ready ? `<div class="hero col"><span class="eyebrow">Ready to build</span><b class="big">${esc(formatName(ready))}, ${new Date(ready.created).toLocaleDateString()}</b>
-    <span class="muted">${names(ready)} · ${ready.clips.length} ${ready.clips.length === 1 ? 'clip' : 'clips'}. The round is finished. Build the video and save it to your phone.</span>
+    <span class="muted">${names(ready)} · ${ready.clips.length} ${ready.clips.length === 1 ? 'clip' : 'clips'}</span>
     <button class="btn primary big" data-act="studio-open" data-id="${ready.id}">Build the Video</button></div>` : ''}
   <button class="btn ${live || ready ? '' : 'primary'} big" data-act="create">${svg(CAMERA)} ${rounds.length ? 'Start a New Video' : 'Create a Video'}</button>
   ${message()}
   <div class="col"><h2>Your rounds and reels</h2>
   ${rounds.length ? rounds.map((r) => roundCard(r)).join('')
-    : '<p class="note">No rounds yet. Your first one will show up here.</p>'}</div>
-  <div class="note col" style="gap:6px"><b>Where your clips are</b><span>Clips are kept on this phone, in this browser's storage for Round Reel. Nothing is uploaded, and they are not in your Photos.</span>
-    ${ui.store ? `<span>Round Reel is using <b>${mb(ui.store.usage)}</b>${ui.store.quota ? ' of about ' + mb(ui.store.quota) + ' this browser allows' : ''}.</span>` : ''}
-    <span>Build and save your video within a few days of filming, then delete the round to get the space back. Adding this page to your Home Screen keeps the browser from clearing clips you have not opened in a while.</span></div>
+    : '<p class="note">No rounds yet.</p>'}</div>
   <p class="muted" style="text-align:center">Version ${VERSION}</p>${tabs('home')}`;
 }
 
@@ -410,6 +406,7 @@ function settings() {
     ${srow('settings/version', SET_ICONS.version, 'Version History', 'Version ' + VERSION + ' · ' + (newer ? 'Version ' + ui.latest + ' is ready' : ui.latest > 0 ? 'you have the newest' : ui.latest === -1 ? 'could not check' : 'checking…'), newer ? 'Update' : '')}
     ${srow('settings/storage', SET_ICONS.storage, 'Storage', (ui.store ? mb(ui.store.usage) + ' used · ' : '') + S.rounds.length + (S.rounds.length === 1 ? ' round' : ' rounds') + ' on this phone')}
   </div>
+  <button class="btn" data-act="tour-start">Take the Tour</button>
   <p class="muted" style="text-align:center">Round Reel · Version ${VERSION}</p>`;
 }
 
@@ -451,6 +448,27 @@ async function submitAuth() {
 
 /* The three home tabs: rounds you film, layouts you design, and the studio where videos are built. */
 const TABS = [['home', 'Rounds', ['M6.5 20V4h2v1l10 3.5-10 3.5v8z']], ['layouts', 'Layouts', ['M3 5h18v14H3zm2 2v10h14V7zm8 1h5v4h-5z']], ['studios', 'Studio', ['M4 5h16v14H4zm2 2v10h12V7zm4 2 5 3-5 3z']]];
+/* ---------- the first-time tour ----------
+ * A new user is walked through the app once, a card at a time, so the screens themselves do not need a paragraph
+ * beside every button. Each card can bring its own tab up behind it. It can be taken again from Settings.
+ */
+const TOUR_KEY = 'round-reel-tour';
+const TOUR = [
+  { t: 'Welcome to Round Reel', x: 'Film your round on this phone, tap in the scores, and get one finished video with a scoreboard on it. This tour takes under a minute.', ic: CAMERA },
+  { t: 'Rounds', x: 'This tab is home. Tap Create a Video to start a Full Round, or a Reel for one shot with a tracer. Every round you film is listed here.', go: 'home', ic: TABS[0][2] },
+  { t: 'Filming', x: 'Pick who is hitting, tap the yellow button to record, and tap it again to stop. At the end of each hole, enter the scores. The scoreboard keeps itself up to date.', go: 'home', ic: CAMERA },
+  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, cards and music. Design one, save it as a template, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
+  { t: 'Studio', x: 'After filming, open a round here to trim clips, fix scores, add music or captions, then tap Build the Video and save it to your phone.', go: 'studios', ic: TABS[2][2] },
+  { t: 'Shot Tracer', x: 'In the Studio, pick a shot and tap Add a Tracer. Five steps draw a line on the ball\u2019s flight: impact, landing, apex, flight and speed.', go: 'studios', ic: ['M4 20C7 6 13 3 20 12l-1.6 1.2C13 6 9 8 6 20z'] },
+  { t: 'Settings and Help', x: 'The gear at the top right holds your profile, microphone and storage. The Help Center there explains every screen, and you can take this tour again any time.', go: 'home', ic: GEAR },
+];
+const tour = () => { const i = ui.tour; if (i == null) return ''; const s = TOUR[i], last = i === TOUR.length - 1;
+  return `<div class="tour" role="dialog" aria-label="Tour, step ${i + 1} of ${TOUR.length}"><div class="toursheet col">
+    <div class="row"><span class="touric">${svg(s.ic).replace('width="22" height="22"', 'width="28" height="28"')}</span><div class="grow"><span class="tourn">${i + 1} of ${TOUR.length}</span><h2>${s.t}</h2></div></div>
+    <p>${s.x}</p>
+    <div class="tourdots">${TOUR.map((_, n) => `<i class="${n === i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="row">${i ? '<button class="btn" data-act="tour-back">Back</button>' : '<button class="btn ghost" data-act="tour-done">Skip</button>'}<button class="btn primary grow" data-act="${last ? 'tour-done' : 'tour-next'}">${last ? 'Start Using Round Reel' : 'Next'}</button></div></div></div>`; };
+const tourTo = (i) => { ui.tour = i; const s = TOUR[i]; if (s && s.go && view() !== s.go) go(s.go); else redraw(); };
 const tabs = (cur) => `<nav class="tabs" aria-label="Sections">${TABS.map(([id, n, ic]) => `<button data-go="${id}" aria-current="${cur === id ? 'page' : 'false'}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>`;
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const fullLook = (k) => ({ ...DEFAULT_LOOK, ...clone(k || {}), tracer: false });
@@ -476,8 +494,6 @@ const lookLine = (k) => [k.style, k.shape === 'tall' ? 'Portrait' : 'Landscape',
 
 function layouts() {
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
-  <div class="col"><h1>Layouts</h1>
-  <p class="muted">A layout is a saved look for your video: the scoreboard, colors, cards and music. Design it once, name it, and use it for any round.</p></div>
   <button class="btn primary big" data-act="tpl-new">New Layout</button>
   ${message()}
   <div class="col"><h2>Your Layouts</h2>
@@ -485,18 +501,16 @@ function layouts() {
     <div class="row" style="align-items:flex-start"><canvas class="mini ${tall ? 'tall' : ''}" data-mini="${t.id}" width="${tall ? 270 : 480}" height="${tall ? 480 : 270}"></canvas>
       <div class="grow"><b>${esc(t.name)}</b><br><span class="muted">${esc(lookLine(k))}</span></div></div>
     <div class="row wrap"><button class="btn primary grow" data-act="tpl-use" data-id="${t.id}">Use This Layout</button><button class="btn" data-act="tpl-edit" data-id="${t.id}">Edit</button><button class="btn ghost danger" data-act="tpl-del" data-id="${t.id}">Delete</button></div></div>`; }).join('')
-    : '<p class="note">No layouts saved yet. Tap New Layout to design one, or save the layout of a video while you set it up.</p>'}</div>${tabs('layouts')}`;
+    : '<p class="note">No layouts yet.</p>'}</div>${tabs('layouts')}`;
 }
 
 function studios() {
   const rounds = [...S.rounds].filter((r) => r.clips.length).sort((a, b) => b.created - a.created);
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
-  <div class="col"><h1>Studio</h1>
-  <p class="muted">Open any round to trim clips, fix scores, set the music and build the finished video to save to your phone.</p></div>
   ${message()}
   <div class="col"><h2>Rounds with Clips</h2>
   ${rounds.length ? rounds.map((r) => roundCard(r, true)).join('')
-    : '<p class="note">Nothing to edit yet. Once a round has a clip, it shows up here.</p>'}</div>${tabs('studios')}`;
+    : '<p class="note">No clips yet.</p>'}</div>${tabs('studios')}`;
 }
 
 function players() {
@@ -529,7 +543,7 @@ function players() {
     ${r.players.length > 1 ? `<button class="btn ghost danger" data-act="del-player" data-i="${i}" aria-label="Remove ${esc(pName(p, i))}">✕</button>` : ''}</div>
     ${!r.teams && ui.pcolor === i ? `<div class="pad col" style="gap:8px;border-top:1px solid var(--line)"><span class="muted">Color for ${esc(pName(p, i))}</span>${swatches('player-color-' + i, p.color || SOLO_COLORS[i % SOLO_COLORS.length])}</div>` : ''}`).join('')}</div>
     ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a Player</button>' : ''}
-    <p class="muted">Tap a circle to pick from your photo library or take a new photo, then move and zoom it to fit. Photos can show on the scoreboard and on the opening and final cards. ${r.teams ? 'The ring round each photo is the color of that player\u2019s team.' : 'Tap a color dot to choose that player\u2019s color.'}</p>
+    
     ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
   ${hcpPanel(r)}
   <button class="btn primary big" data-go="look">Next: Video Layout</button>`;
@@ -587,7 +601,7 @@ function coursePanel(r) {
     ${!r.course && c.edit ? holeEditor(r) : ''}
     ${!r.course && !c.edit ? '<button class="btn ghost" data-act="card-edit">Enter Holes by Hand</button>' : ''}
     ${r.course ? '' : startPick}
-    <p class="muted">Optional. Pick your course and the par and distance of every hole go on the video scoreboard by themselves. It covers most courses in the United States and needs a signal.</p></div></div>`;
+    </div></div>`;
 }
 
 /** Handicaps: a switch, a number for each player, and the choice of how the strokes are used. */
@@ -610,54 +624,48 @@ function lookScreen() {
   <div class="sticky col">${frame(k)}
   <div class="seg">${[['intro', 'Opening'], ['play', 'Play'], ['recap', 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:14px;padding:0 2px" data-preview="${id}" aria-pressed="${ui.preview === id}">${n}</button>`).join('')}</div></div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
-    : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}<p class="muted">Pick a saved layout to use it. You can still change anything below for this video.</p></div>` : ''}
+    : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
   <h2 class="sect">Video</h2>
-  <div class="col"><h2>Video Orientation</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Landscape 16:9</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Portrait 9:16</button></div><p class="muted">${k.shape === 'tall' ? 'Portrait is the vertical shape used by Reels, TikTok and Shorts.' : 'Landscape is the horizontal shape used by YouTube and TVs.'}</p></div>
-  <div class="col"><h2>Clips Filmed the Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill the Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div>
-    <p class="muted">${k.fit === 'fit' ? 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is shown whole, with soft blurred edges filling the rest.' : 'A clip filmed ' + (k.shape === 'tall' ? 'sideways' : 'upright') + ' is zoomed in to fill the screen, so its edges are cut off.'} Clips filmed the right way round are not affected.</p></div>
+  <div class="col"><h2>Video Orientation</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Landscape 16:9</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Portrait 9:16</button></div></div>
+  <div class="col"><h2>Clips Filmed the Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill the Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div></div>
   <h2 class="sect">Scoreboard</h2>
   <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
-  <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div>
-    <p class="muted">See-through lets the course show behind the scoreboard and the end of hole card.</p></div>
+  <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div></div>
   <div class="col"><h2>Label</h2><input type="text" data-look-label maxlength="22" value="${esc(k.label)}" placeholder="Course or event name, optional" aria-label="Label"></div>
   <div class="col"><h2>Icon</h2><div class="row wrap icons">${ICON_NAMES.map((n) => `<button data-look-icon="${n}" aria-pressed="${k.icon === n}" aria-label="${n}">${n === 'None' ? 'None' : svg(iconPaths(n))}</button>`).join('')}</div></div>
   <h2 class="sect">Cards</h2>
-  <div class="col"><h2>Scorecard Style</h2><div class="opts">${chips('look-card', CARD_STYLES.map(([id, name]) => ({ id, name })), k.card || 'Grid')}</div><p class="muted">The card at the end of each hole and the final scorecard. Tap Hole End or Final above to see it.</p></div>
-  <div class="col"><h2>Opening Card</h2><div class="seg"><button data-intro-bg="card" aria-pressed="${k.introBg !== 'clip'}">Plain Card</button><button data-intro-bg="clip" aria-pressed="${k.introBg === 'clip'}">Over Your Intro Video</button></div>
-    <p class="muted">${k.introBg === 'clip' ? 'The opening card plays over the start of the intro you film before hole 1, then fades away. If you do not film an intro, the plain card is used.' : 'The opening card plays on a plain background in the board color.'}</p></div>
-  <div class="col"><h2>Final Scorecard</h2><div class="seg"><button data-final-bg="color" aria-pressed="${k.finalBg !== 'clip'}">Plain Color</button><button data-final-bg="clip" aria-pressed="${k.finalBg === 'clip'}">Over a Closing Video</button></div>
-    <p class="muted">${k.finalBg === 'clip' ? 'When the round is finished you can film a closing video, such as a view of the course, and the final scorecard and winner card play over it. If you do not film one, the plain color is used.' : 'The full scorecard plays first, then the winner card ends the video. Both are on a plain background in the board color.'}</p></div>
+  <div class="col"><h2>Scorecard Style</h2><div class="opts">${chips('look-card', CARD_STYLES.map(([id, name]) => ({ id, name })), k.card || 'Grid')}</div></div>
+  <div class="col"><h2>Opening Card</h2><div class="seg"><button data-intro-bg="card" aria-pressed="${k.introBg !== 'clip'}">Plain Card</button><button data-intro-bg="clip" aria-pressed="${k.introBg === 'clip'}">Over Your Intro Video</button></div></div>
+  <div class="col"><h2>Final Scorecard</h2><div class="seg"><button data-final-bg="color" aria-pressed="${k.finalBg !== 'clip'}">Plain Color</button><button data-final-bg="clip" aria-pressed="${k.finalBg === 'clip'}">Over a Closing Video</button></div></div>
   <h2 class="sect">Colors and Lettering</h2>
   <div class="col"><h2>Board Color</h2>${swatches('look-theme', k.theme)}</div>
   <div class="col"><h2>Accent Color</h2>${swatches('look-accent', k.accent)}</div>
   <div class="col"><h2>Lettering</h2><div class="opts">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
   <h2 class="sect">Show on the Video</h2>
   <div class="col"><div class="card">
-    ${toggle('full', 'Full size scoreboard', k.full, 'Off makes the board smaller')}
-    ${toggle('par', 'Par for the hole', k.par)}${toggle('dist', 'Yardage', k.dist)}${toggle('shots', 'Shot counter', k.shots)}
-    ${toggle('shotInfo', 'Distance and club for each shot', k.shotInfo !== false, 'Shown on the shots where you note them while filming')}
-    ${toggle('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
-    ${toggle('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
-    ${toggle('photoCards', 'Player photos on the cards', k.photoCards)}
-    ${toggle('tracer', 'Shot tracer', k.tracer, 'A line that follows the ball. You add one to each shot in the Studio')}
-    ${k.tracer ? `${toggle('traceApex', 'Mark the top of the flight', k.traceApex, 'A small APEX label where the ball is highest')}${toggle('traceStay', 'Keep the line after the ball lands', k.traceStay, 'When off, the line fades out a moment after landing')}` : ''}
-    ${toggle('captions', 'Captions', k.captions, 'What is said shows as words on the video. They are written in the studio')}</div></div>
-  ${k.recap ? `<div class="col"><h2>Behind the Scorecard</h2><p class="muted">What plays behind the full scorecard between holes.</p>
+    ${tgl('full', 'Full size scoreboard', k.full, 'Off makes the board smaller')}
+    ${tgl('par', 'Par for the hole', k.par)}${tgl('dist', 'Yardage', k.dist)}${tgl('shots', 'Shot counter', k.shots)}
+    ${tgl('shotInfo', 'Distance and club for each shot', k.shotInfo !== false, 'Shown on the shots where you note them while filming')}
+    ${tgl('photoBoard', 'Player photos on the scoreboard', k.photoBoard)}
+    ${tgl('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
+    ${tgl('photoCards', 'Player photos on the cards', k.photoCards)}
+    ${tgl('tracer', 'Shot tracer', k.tracer, 'A line that follows the ball. You add one to each shot in the Studio')}
+    ${k.tracer ? `${tgl('traceApex', 'Mark the top of the flight', k.traceApex, 'A small APEX label where the ball is highest')}${tgl('traceStay', 'Keep the line after the ball lands', k.traceStay, 'When off, the line fades out a moment after landing')}` : ''}
+    ${tgl('captions', 'Captions', k.captions, 'What is said shows as words on the video. They are written in the studio')}</div></div>
+  ${k.recap ? `<div class="col"><h2>Behind the Scorecard</h2>
       <div class="seg"><button data-between="replay" aria-pressed="${k.between !== 'photo'}">Replay Last Shot</button><button data-between="photo" aria-pressed="${k.between === 'photo'}">Your Photos</button></div>
       ${k.between === 'photo' && tpl ? '<p class="muted">Photos are added when you set up a round, since they belong to that day.</p>' : k.between === 'photo' ? `<div class="thumbs">${(r.bgs || []).map((id, i) => `<button class="thumb" data-act="del-bg" data-id="${id}" aria-label="Remove photo ${i + 1}" style="background-image:url(${bgOf(id).url})"><span>✕</span></button>`).join('')}
         <label class="btn">Add Photos<input type="file" accept="image/*" multiple data-bgs></label></div>
         <p class="muted">${(r.bgs || []).length ? 'Photos take turns, one per hole, in this order. Tap a photo to remove it.' : 'Add course or group photos. Until you add one, the replay is used.'}</p>`
-    : '<p class="muted">The last shot of the hole plays again behind the scorecard.</p>'}</div>` : ''}
+    : ''}</div>` : ''}
   ${k.tracer ? `<div class="col"><h2>Tracer Line</h2><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_STYLES.map(([id, n]) => `<button data-trstyle="${id}" aria-pressed="${(k.traceStyle || 'line') === id}">${n}</button>`).join('')}</div>
-    <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div>
-    <p class="muted">Every tracer in the video uses this color and style. Comet leaves a tail that fades behind the ball.</p></div>` : ''}
+    <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div></div>` : ''}
   <h2 class="sect">Music</h2>
-  <div class="col">${musicPanel(r, k, tpl)}</div>
+  <div class="col">${musicPanel(r, k, tpl).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div>
   ${tpl ? `${message()}<button class="btn primary big" data-act="tpl-save">Save Layout</button>`
-    : `<div class="card pad col"><h2>Save This Layout</h2><div class="row"><input type="text" data-save-name maxlength="24" value="${esc(ui.saveName || '')}" placeholder="Name, for example Saturday Skins" aria-label="Name for this layout"><button class="btn" data-act="tpl-keep">Save</button></div>
-    <p class="muted">Optional. A saved layout goes on the Layouts tab and can be reused for any round.</p></div>
+    : `<div class="card pad col"><h2>Save This Layout</h2><div class="row"><input type="text" data-save-name maxlength="24" value="${esc(ui.saveName || '')}" placeholder="Name, for example Saturday Skins" aria-label="Name for this layout"><button class="btn" data-act="tpl-keep">Save</button></div></div>
   ${message()}
   <button class="btn primary big" data-act="start">${svg(CAMERA)} Start Filming</button>`}`;
 }
@@ -1086,7 +1094,7 @@ function render() {
   if (v !== 'studio') ui.trx = null;
   if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
   app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel'].includes(v) ? '' : 'tabbed';
-  app.innerHTML = html + cropper() + asker() + noter() + building();
+  app.innerHTML = html + cropper() + asker() + noter() + building() + tour();
   tidyTitles(app);
   paintCrop();
   if (v === 'film') {
@@ -1508,6 +1516,10 @@ const ACT = {
   },
 
   export() { runExport(); },
+  'tour-next'() { tourTo(Math.min(TOUR.length - 1, ui.tour + 1)); },
+  'tour-back'() { tourTo(Math.max(0, ui.tour - 1)); },
+  'tour-done'() { ui.tour = null; try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ } if (view() !== 'home') go('home'); else redraw(); },
+  'tour-start'() { go('home'); tourTo(0); },
   'export-small'() { ui.size = 720; runExport(); },
   async protect() { await keepStorage(); await measureStorage(); ui.msg = ui.store && ui.store.kept ? '' : 'The phone did not agree yet. On an iPhone, add Round Reel to the Home Screen and open it from there, then try again.'; change(); },
   // Every raw clip of this round, handed to the phone's own share sheet so it can go to Files, Photos or a computer.
@@ -1727,6 +1739,7 @@ loadFonts().then(() => paint());
 sceneReady.then(() => paint());
 applyTheme();
 cam.setMic(profile().micId);
+try { if (!localStorage.getItem(TOUR_KEY)) ui.tour = 0; } catch (e) { /* private mode: no tour, nothing to remember it by */ }
 measureStorage();
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
