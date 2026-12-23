@@ -134,7 +134,7 @@ export const TRACKS = [
     ],
   },
   {
-    id: 'clubhouse', name: 'Grip It And Rip It', mood: 'Driving guitars, live drums and a twangy lead', bpm: 132, key: 28, scale: 'minor', prog: [0, 2, 6, 3], kit: 'rock',
+    id: 'clubhouse', name: 'Grip It and Rip It', mood: 'Driving guitars, live drums and a twangy lead', bpm: 132, key: 28, scale: 'minor', prog: [0, 2, 6, 3], kit: 'rock',
     form: ['KSHBG', 'KSHBGL', 'KSOTBWL', 'KSOTBWL', 'KSHBG', 'HBL', 'KSOTBWL', 'KSOTBWGL', 'KSHBGL'],
     fill: [['s', 12, 0.6], ['s', 13, 0.7], ['f', 14, 0.9], ['g', 15, 0.9]],
     parts: [

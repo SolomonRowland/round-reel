@@ -29,7 +29,7 @@ try {
   await page.click('[data-act=mic-find]'); await page.waitForSelector('[data-mic]:nth-child(2)');
   const micLabel = await page.textContent('[data-mic] >> nth=-1'); await page.click('[data-mic] >> nth=-1');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).profile.micName), micLabel, 'the chosen microphone is remembered'); await shot('v0-microphones');
-  await page.click('[data-go=settings]'); assert.ok((await page.textContent('[data-go="settings/mic"]')).includes(micLabel), 'the Settings row names the microphone'); await page.click('[data-go=home]'); await page.click('[data-act=create]'); await page.click('[data-holes="9"]');
+  await page.click('[data-go=settings]'); assert.ok((await page.textContent('[data-go="settings/mic"]')).includes(micLabel), 'the Settings row names the microphone'); await page.click('[data-go=home]'); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]');
   await page.click('[data-go=look]'); await page.click('[data-act=start]');
   // a voice intro: the microphone alone, no camera
   await page.click('[data-act=side]'); await page.click('[data-act=mic]'); await page.waitForSelector('#rec');
@@ -51,7 +51,7 @@ try {
   await page.click('[data-go=studio]'); await wait(300); await page.setViewportSize({ width: 1280, height: 800 });
   const labels = await page.locator('[data-sel]').allTextContents();
   assert.deepEqual(labels, ['Voice', 'Player 1', 'Recap', 'Final'], 'the opening card rides on the voice intro, and the scorecard on the voice closing');
-  await page.click('[data-sel="0"]'); await wait(400); assert.match(await page.textContent('.insp'), /Trim this voice recording/); await shot('v3-studio-voice');
+  await page.click('[data-sel="0"]'); await wait(400); assert.match(await page.textContent('.insp'), /Trim This Voice Recording/); await shot('v3-studio-voice');
   await page.click('[data-size="720"]'); await page.click('[data-act=export]');
   await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
   const b64 = await page.evaluate(async () => {

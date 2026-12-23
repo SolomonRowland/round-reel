@@ -15,7 +15,7 @@ button[disabled]{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid #2F6BDE;outline-offset:2px}
 #app{max-width:480px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:20px}
 #app.wide{max-width:1180px}
-h1,h2{font-family:var(--display);text-transform:capitalize;margin:0;line-height:1;text-wrap:balance}
+h1,h2{font-family:var(--display);margin:0;line-height:1;text-wrap:balance}
 h1{font-size:40px;font-weight:700}
 h2{font-size:18px;font-weight:600;letter-spacing:.03em;color:var(--muted)}
 p{margin:0}
@@ -93,8 +93,8 @@ input[type=text],input[type=number],select{min-height:44px;border:1px solid var(
 .recbtn{width:68px;height:68px;border-radius:34px;border:4px solid var(--ink);background:#fff;display:flex;align-items:center;justify-content:center;padding:0;flex:none}
 .recbtn i{width:48px;height:48px;border-radius:24px;background:#FDC82F}
 /* while recording, the button turns into the app's own mark: the yellow play triangle on green */
-.recbtn[aria-pressed=true]{background:#046040}
-.recbtn[aria-pressed=true] i{width:28px;height:28px;border-radius:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='590 274 364 376'%3E%3Cpath d='M634 318v288l276-144z' fill='%23FDC82F' stroke='%23FDC82F' stroke-width='44' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;margin-left:3px}
+.recbtn[aria-pressed=true]{background:#fff}
+.recbtn[aria-pressed=true] i{width:28px;height:28px;border-radius:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='634 318 276 288'%3E%3Cpath d='M634 318v288l276-144z' fill='%23FDC82F'/%3E%3C/svg%3E") center/contain no-repeat;margin-left:3px}
 .tpl{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;border:2px solid transparent;background:none;text-align:left;min-width:0}
 .tpl[aria-pressed=true]{border-color:var(--pine);background:var(--soft)}
 .tpl b{font-size:15px}
@@ -415,3 +415,23 @@ ol.steps li span{grid-column:2;font-size:15px;color:var(--ink)}
 .frame .camx{position:absolute;left:8px;top:8px;width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.5);background:rgba(14,21,18,.6);color:#fff;font-size:26px;line-height:1;padding:0;z-index:2}
 .trx-lock{display:flex;align-items:flex-start;gap:8px;font-size:14px;color:var(--muted)}
 .trx-lock i{flex:none;width:8px;height:8px;border-radius:50%;background:#4CC592;margin-top:6px}
+
+/* dropdown: one button showing the current choice; the list opens under it */
+details.dd{border:1px solid var(--line);border-radius:12px;background:var(--paper);overflow:hidden}
+details.dd summary{min-height:52px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;cursor:pointer;list-style:none}
+details.dd summary::-webkit-details-marker{display:none}
+details.dd summary::after{content:'';width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translate(-2px,-2px);flex:none;transition:transform .15s}
+details.dd[open] summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+details.dd[open] summary{border-bottom:1px solid var(--line)}
+.ddlist{display:flex;flex-direction:column;max-height:336px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.ddlist .chip{border:0;border-radius:0;border-top:1px solid var(--line);text-align:left;padding:6px 14px;min-height:48px;font-weight:600;box-shadow:none}
+.ddlist .chip:first-child{border-top:0}
+.ddlist .chip[aria-pressed=true]{background:var(--tint);color:var(--pine);box-shadow:none}
+
+/* a section title on a long settings page: groups the blocks under it */
+h2.sect{margin:10px 0 -4px;padding-top:14px;border-top:1px solid var(--line);font-family:var(--display);font-size:24px;letter-spacing:.02em;text-transform:uppercase;color:var(--pine)}
+
+.modal h2{text-transform:capitalize}
+.bar .gear{width:56px;height:56px;color:var(--ink)}
+
+.recbtn.lit{box-shadow:0 0 0 4px rgba(253,200,47,.5)}

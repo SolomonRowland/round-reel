@@ -29,7 +29,7 @@ try {
   browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: +process.env.SHOT_SCALE || 1, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLLOW = true; }); // following the camera is off in the app for now; this test keeps it working
   const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (name) => page.screenshot({ path: path.join(out, `steady-${name}.png`) });
   const saved = () => page.evaluate(() => { const r = JSON.parse(localStorage.getItem('round-reel-v1')).rounds[0]; return { clip: r.clips.find((c) => !c.x) || r.clips[0], look: r.look }; });
@@ -44,17 +44,17 @@ try {
   await page.click('[data-act=hole-done]'); await wait(600); await page.click('[data-act=finish]'); await page.waitForSelector('[data-go=studio]');
   await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel]'); await wait(300); await page.locator('[data-sel]', { hasText: 'Player 1' }).first().click(); await wait(500);
   await page.click('[data-act=trace-edit]'); await page.waitForSelector('#trxcv'); await page.waitForFunction(() => document.getElementById('trxv').readyState >= 2, null, { timeout: 15000 });
-  await page.waitForFunction(() => /listened for the hit/.test(document.getElementById('trxpanel').textContent), null, { timeout: 20000 }); await wait(400);
+  await page.waitForSelector('[data-tx=hear]', { timeout: 20000 }); await page.click('[data-tx=hear]'); await wait(500); // the hit was heard: the clip only goes there when asked
   near(await time(), HIT, 0.06, 'the clip jumped to the click');
   // the ball, then a landing spot chosen on the course: it has slid across the picture by the time the ball comes down
   const A = [0.5, 0.72], B = [0.82, 0.38], AIR = 3;
-  await tap(...A); assert.match(await panel(), /Find the landing/);
+  await tap(...A); await page.click('[data-tx=setA]'); assert.match(await panel(), /Set Landing/);
   await scrubTo(HIT + AIR); const air = (await time()) - HIT; await tap(...truth(B, air));
-  await page.waitForFunction(() => /Shape it and watch/.test(document.getElementById('trxpanel').textContent), null, { timeout: 40000 });
+  await page.click('[data-tx=setB]'); await page.waitForFunction(() => /Set Apex/.test(document.getElementById('trxpanel').textContent), null, { timeout: 40000 }); await page.click('[data-tx=setM]'); await wait(200);
   assert.match(await panel(), /locked to the course.*phone moved while filming/s, 'the editor says the line is locked'); await shot('1-locked');
   // paused part way through: the dots sit on the same spots of the course, wherever those are in the picture now
   await scrubTo(HIT + 1.5); await shot('2-mid-flight');
-  await page.click('[data-tx=next]'); await page.click('summary >> text=Line Color And Style'); await page.click('[data-txapex="1"]'); await page.click('[data-txcolor=Pink]'); await shot('3-apex');
+  await page.click('[data-tx=next]'); await page.click('summary >> text=Line Color and Style'); await page.click('[data-txapex="1"]'); await page.click('[data-txcolor=Pink]'); await shot('3-apex');
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(400);
   const s = await saved(), tr = s.clip.tr;
   assert.ok(tr.cam && tr.cam.p.length >= 8, 'the camera path is saved with the tracer'); assert.ok(JSON.stringify(tr.cam).length < 6000, 'and it is small: ' + JSON.stringify(tr.cam).length);

@@ -22,7 +22,7 @@ export const FORMATS = [
 ];
 
 export const SCORINGS = [
-  { id: 'par', name: 'Strokes To Par', note: 'Lowest total wins.' },
+  { id: 'par', name: 'Strokes to Par', note: 'Lowest total wins.' },
   { id: 'points', name: 'Points', note: 'Points for each hole. Most points wins.' },
   { id: 'holes', name: 'Holes Won', note: 'Win a hole outright to go up, like match play.' },
   { id: 'skins', name: 'Skins', note: 'Win a hole outright to take the skin.' },

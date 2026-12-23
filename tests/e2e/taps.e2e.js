@@ -27,6 +27,7 @@ try {
     const keys = await page.$$eval('#app button[aria-pressed="false"]:not(#rec)', (els) => els.filter((b) => b.getClientRects().length).map((b) => JSON.stringify(b.dataset)));
     for (const key of [...new Set(keys)]) {
       const find = (k) => [...document.querySelectorAll('#app button')].find((b) => JSON.stringify(b.dataset) === k);
+      await page.evaluate(() => document.querySelectorAll('#app details').forEach((d) => { d.open = true; })); // a dropdown shuts after each pick
       const before = await page.evaluateHandle(find, key);
       if (!(await before.evaluate((b) => !!b && b.getAttribute('aria-pressed') === 'false'))) continue; // an earlier tap changed the screen
       await before.asElement().scrollIntoViewIfNeeded();
@@ -39,17 +40,18 @@ try {
     }
   }
   const tap = async (sel) => { await page.locator(sel).first().scrollIntoViewIfNeeded(); await page.tap(sel); taps++; await wait(60); };
+  const openFormat = async () => { if (!(await page.$eval('[data-dd=format]', (d) => d.open))) await tap('[data-dd=format] summary'); }; // the format list is a dropdown
 
   await page.goto(`http://localhost:${PORT}/`);
-  await tap('[data-act=create]'); assert.ok(await page.isVisible('[data-act=create-reel]'), 'Create a video asks Full Round or Reel in one tap'); await tap('[data-act=create-round]'); assert.ok(await page.isVisible('[data-format]'), 'Full Round opens setup in one tap');
+  await tap('[data-act=create]'); assert.ok(await page.isVisible('[data-act=create-reel]'), 'Create a video asks Full Round or Reel in one tap'); await tap('[data-act=create-round]'); assert.ok(await page.isVisible('[data-dd=format]'), 'Full Round opens setup in one tap');
   await tap('[data-teams="1"]'); await sweep('setup');
-  await tap('[data-format=custom]'); await tap('[data-cscore=points]'); await sweep('custom');
-  if (!(await page.$('[data-cscore]'))) await tap('[data-format=custom]');
+  await openFormat(); await tap('[data-format=custom]'); await tap('[data-cscore=points]'); await sweep('custom');
+  if (!(await page.$('[data-cscore]'))) { await openFormat(); await tap('[data-format=custom]'); }
   await tap('[data-cscore=par]'); await tap('[data-cscore=points]');
   const pts = await page.textContent('.num'); await tap('[data-cpoint][data-d="1"]');
   assert.notEqual(await page.textContent('.num'), pts, 'a points stepper works in one tap');
   await tap('[data-act=add-player]'); assert.equal(await page.locator('[data-player-name]').count(), 3, 'Add a player works in one tap');
-  await tap('[data-format=stroke]'); await tap('[data-teams="0"]');
+  await openFormat(); await tap('[data-format=stroke]'); await tap('[data-teams="0"]');
   await tap('[data-go=look]'); assert.ok(await page.isVisible('[data-look-style]'), 'Next opens the design screen in one tap');
   await sweep('design'); await sweep('design, second pass');
   await tap('[data-look-toggle=recap]'); if ((await page.getAttribute('[data-look-toggle=recap]', 'aria-pressed')) === 'false') await tap('[data-look-toggle=recap]');

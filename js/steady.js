@@ -218,6 +218,7 @@ export const moves = (cam) => !!cam && !!cam.p && cam.p.length >= 8 && !ease(cam
  * it is high: { to([x, y]) -> [x, y], from([x, y]) -> [x, y] } in the clip's own picture, or null when nothing moves.
  */
 export function mover(cam, t0, time, asp) {
+  if (!globalThis.RR_FOLLOW) return null; // following the camera is switched off: a mark stays where it was put in the picture
   if (!cam || !cam.p || cam.p.length < 8 || !(asp > 0) || !Number.isFinite(time)) return null;
   const m = then(undo(at(cam, t0)), at(cam, time)), back = undo(m);
   if (Math.abs(m[0] - 1) + Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[3]) < 2e-4) return null;

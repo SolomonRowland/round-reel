@@ -51,9 +51,9 @@ try {
   await page.fill('[data-helpq]', 'zoom'); assert.match(await page.textContent('#helplist'), /How do I zoom\?/, 'search finds an answer'); assert.equal(await page.evaluate(() => document.activeElement.dataset.helpq != null), true, 'and the box keeps the keyboard');
   await page.fill('[data-helpq]', 'qqqq'); assert.match(await page.textContent('#helplist'), /Nothing matches/);
   await page.fill('[data-helpq]', 'tracer'); await page.click('#helplist [data-go="settings/help/tracer"]'); await page.waitForSelector('ol.steps');
-  assert.equal(await page.locator('ol.steps li').count(), 6, 'the tracer guide is six steps'); assert.match(await page.textContent('#app'), /Tap the ball at the hit.*Tap where it lands.*Shape the flight.*Tips.*The line runs ahead of the ball.*Does the app find the ball by itself\?/s);
+  assert.equal(await page.locator('ol.steps li').count(), 6, 'the tracer guide is six steps'); assert.match(await page.textContent('#app'), /Set Impact.*Set Landing.*Set Apex.*Adjust the flight.*Tips.*The line runs ahead of the ball.*Does the app find the ball by itself\?/s);
   await shot('01d-help-tracer'); await noSideScroll('tracer guide');
-  await page.click('.srow >> nth=0'); await title('Scores, Games And Handicaps'); // Next goes to the following guide
+  await page.click('.srow >> nth=0'); await title('Scores, Games and Handicaps'); // Next goes to the following guide
   await page.click('[data-go="settings/help"]');
   assert.equal(await page.inputValue('[data-helpq]'), 'tracer', 'the search is still there on the way back'); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/version"]'); await title('Version History'); assert.match(await page.textContent('#app'), /Update App/); assert.match(await page.textContent('#app'), /\(this one\)/); await page.click('[data-go=settings]');
@@ -75,7 +75,7 @@ try {
   assert.deepEqual(dims, [256, 256], 'photo is saved as a square');
   await page.click('[data-act=add-player]'); await page.click('[data-teams="1"]');
   await shot('02-players'); await noSideScroll('players');
-  await page.click('[data-format=custom]'); await page.fill('[data-custom-name]', 'Birdie hunt');
+  await page.click('[data-dd=format] summary'); await page.click('[data-format=custom]'); await page.fill('[data-custom-name]', 'Birdie hunt');
   await page.click('[data-cscore=points]'); await page.click('[data-cpoint=birdie][data-d="1"]'); await page.click('[data-ccount=total]');
   await shot('02b-custom'); await noSideScroll('custom');
   await page.click('[data-teams="0"]'); await page.click('[data-holes="9"]');
@@ -226,11 +226,11 @@ try {
   for (let i = 0; i < await page.locator('[data-sel]').count(); i++) { await page.click(`[data-sel="${i}"]`); await wait(250); if (await page.locator('[data-act=trace-edit]').count()) break; } // the first part that is a golf shot
   await page.click('[data-act=trace-edit]'); await page.waitForSelector('#trxcv'); await page.waitForFunction(() => document.getElementById('trxv').readyState >= 2, null, { timeout: 15000 }); await wait(500);
   const tapPic = async (fx, fy) => { const b = await page.locator('#trxcv').boundingBox(); await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy); await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(450); };
-  await tapPic(0.3, 0.8); assert.match(await page.textContent('#trxpanel'), /Find the landing/); await tapPic(0.7, 0.5); await page.waitForFunction(() => /Shape it and watch/.test(document.getElementById('trxpanel').textContent), null, { timeout: 30000 }); // after the check for camera movement
+  await tapPic(0.3, 0.8); await page.click('[data-tx=setA]'); assert.match(await page.textContent('#trxpanel'), /Set Landing/); await tapPic(0.7, 0.5); await page.click('[data-tx=setB]'); await page.waitForFunction(() => /Set Apex/.test(document.getElementById('trxpanel').textContent), null, { timeout: 40000 }); await page.click('[data-tx=setM]'); await page.waitForFunction(() => /Adjust the Flight/.test(document.getElementById('trxpanel').textContent), null, { timeout: 30000 });
   await shot('11c-tracer'); await noSideScroll('tracer'); await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(300);
   const tr = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')), r = s.rounds.find((x) => x.id === s.current) || s.rounds[0]; return { tr: r.clips.map((c) => c.tr).filter(Boolean), on: r.look.tracer }; });
   assert.equal(tr.tr.length, 1, 'the tracer is saved on the clip'); assert.ok(tr.tr[0].a && tr.tr[0].m && tr.tr[0].b && tr.tr[0].dur > 0.25, 'as three marks and a time in the air'); assert.ok(tr.on, 'and tracers are turned on');
-  assert.match(await page.textContent('body'), /Change The Tracer/, 'the shot now offers to change its tracer'); await shot('11c-studio-tracer');
+  assert.match(await page.textContent('body'), /Change the Tracer/, 'the shot now offers to change its tracer'); await shot('11c-studio-tracer');
   await page.click('[data-size="720"]');
   await page.click('[data-act=export]');
   await page.waitForSelector('.modal.dark', { timeout: 5000 }); await shot('11b-building');
@@ -260,7 +260,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); s.rounds[0].course = { name: 'Test Links Golf Club', tee: 'White' }; localStorage.setItem('round-reel-v1', JSON.stringify(s)); });
   await page.goto(URL + '#studios'); await page.reload(); await page.waitForSelector('.rcard');
-  assert.match(await page.textContent('.rcard'), /Test Links Golf Club.*9 holes.*White tees.*Solo, Player 2, Player 3.*Finished.*Video built.*clips.*Open In Studio/s, 'a round on the Studio tab shows its course and details');
+  assert.match(await page.textContent('.rcard'), /Test Links Golf Club.*9 holes.*White tees.*Solo, Player 2, Player 3.*Finished.*Video built.*clips.*Open in Studio/s, 'a round on the Studio tab shows its course and details');
   await shot('12b-studio-tab'); await noSideScroll('studio tab');
   // deleting asks first: Cancel keeps the round, Delete removes it
   await page.goto(URL + '#home'); await page.click('[data-act=del-round]');
