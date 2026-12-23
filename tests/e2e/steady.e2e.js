@@ -2,9 +2,6 @@
 // across a photo of a golf hole, with a click for the hit. It is uploaded, a tracer is put on it,
 // and the line must stay on the same spots of the course while the picture moves under it.
 // Run with: npm run test:steady
-// Version 59: a tracer line is fixed in the picture and never follows the camera, so there is nothing here to check in the app.
-// The checks below are kept for a later version that follows the camera on purpose.
-if (!process.env.RR_STEADY) { console.log('steady: skipped, the app no longer follows the camera'); process.exit(0); }
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -32,7 +29,7 @@ try {
   browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: +process.env.SHOT_SCALE || 1, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } window.RR_FOLLOW = true; }); // following the camera is off in the app for now; this test keeps it working
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; window.RR_NO_NOTES = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } window.RR_FOLLOW = true; }); // following the camera is off in the app for now; this test keeps it working
   const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (name) => page.screenshot({ path: path.join(out, `steady-${name}.png`) });
   const saved = () => page.evaluate(() => { const r = JSON.parse(localStorage.getItem('round-reel-v1')).rounds[0]; return { clip: r.clips.find((c) => !c.x) || r.clips[0], look: r.look }; });
@@ -80,9 +77,9 @@ try {
   const drawn = await page.evaluate(async ([tr, look]) => {
     const G = await import('/js/graphics.js'), c = document.createElement('canvas'); c.width = 640; c.height = 360; const x = c.getContext('2d'), map = G.traceMap(640, 360, 640, 360, false);
     const box = (time, lk) => { x.clearRect(0, 0, 640, 360); G.drawTrace(x, 640, 360, tr, time, map, { ...look, ...lk }); const d = x.getImageData(0, 0, 640, 360).data; let n = 0, sx = 0, minx = 1e9; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40) { n++; const px = (i / 4) % 640; sx += px; if (px < minx) minx = px; } return { n, cx: n ? sx / n : 0, minx }; };
-    return { early: box(tr.t0 + 0.4, {}), land: box(tr.t0 + tr.dur + 0.5, {}), gone: box(tr.t0 + tr.dur + 2.2, {}), stay: box(tr.t0 + tr.dur + 2.2, { traceStay: true }), noApex: box(tr.t0 + tr.dur + 0.5, { traceApex: false }) };
+    return { early: box(tr.t0 + 0.4, {}), land: box(tr.t0 + tr.dur + 0.5, {}), half: box(tr.t0 + tr.dur + 1.4, {}), gone: box(tr.t0 + tr.dur + 2.2, {}), stay: box(tr.t0 + tr.dur + 2.2, { traceStay: true }), noApex: box(tr.t0 + tr.dur + 0.5, { traceApex: false }) };
   }, [tr, s.look]);
-  assert.ok(drawn.early.n > 50 && drawn.land.n > drawn.early.n, 'the line grows'); assert.equal(drawn.gone.n, 0, 'and has faded away two seconds after the ball lands'); assert.ok(drawn.stay.n > 200, 'unless the look says to keep it');
+  assert.ok(drawn.early.n > 50 && drawn.land.n > drawn.early.n, 'the line grows'); assert.ok(drawn.half.n > 20 && drawn.half.n < drawn.land.n * 0.75 && drawn.half.minx > drawn.land.minx + 10, 'a second after landing the line runs off from the tee end'); assert.equal(drawn.gone.n, 0, 'and is gone two seconds after the ball lands'); assert.equal(drawn.stay.n, 0, 'with no way to keep it');
   assert.ok(drawn.land.n > drawn.noApex.n + 100, 'the apex label adds to the picture');
   near(drawn.land.minx, (A[0] - (PAN * (tr.dur + 0.5)) / 640) * 640, 22, 'after landing the start of the line has slid left with the tee');
   // reopening keeps the lock, and there is nothing to switch off

@@ -20,7 +20,7 @@ try {
   browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + cam] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, hasTouch: true, permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* blank page */ } });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; window.RR_NO_NOTES = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* blank page */ } });
   page.on('pageerror', (e) => { throw e; });
   // pictures of one part of a page are taken with the pinned preview let go, so it does not sit over them
   const unpin = (on) => page.evaluate((x) => { let el = document.getElementById('unpin'); if (!el) { el = document.createElement('style'); el.id = 'unpin'; document.head.appendChild(el); } el.textContent = x ? '.sticky,.pv{position:static!important}' : ''; }, on);

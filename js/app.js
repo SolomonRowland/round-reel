@@ -2,7 +2,7 @@
 
 import { tidyTitles } from './titles.js';
 import {
-  FORMATS, COLORS, DEFAULT_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
+  FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   CLUBS, clubName, suggestClub,
@@ -19,9 +19,12 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 80; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 81; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
+// Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
+const proTpl = () => S.templates.find((t) => t.pro);
+if (!proTpl()) S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) });
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -171,6 +174,20 @@ const building = () => (ui.exp && ui.exp.running ? `<div class="modal dark" role
 const asker = () => (ui.ask ? `<div class="modal" role="alertdialog" aria-label="${esc(ui.ask.title)}"><div class="sheet col" style="align-items:stretch">
   <h2 style="color:var(--ink);font-size:24px">${esc(ui.ask.title)}</h2><p>${esc(ui.ask.text)}</p>
   <div class="row"><button class="btn grow" data-act="ask-no">Cancel</button><button class="btn grow solid-danger" data-act="ask-yes">${esc(ui.ask.yes || 'Delete')}</button></div></div></div>` : '');
+/** What a layout has switched on that this round has nothing for yet, such as photos. Each has where to go to fill it in. */
+function missing(r) {
+  const k = r.look, out = [], names = (list) => list.map((p) => pName(p, r.players.indexOf(p))).join(', ');
+  const noPhoto = r.players.filter((p) => !(r.photos || {})[p.id]);
+  if (noPhoto.length && (k.photoBoard || k.photoCards || (k.meet && k.meetPhoto !== false))) out.push({ t: 'Player photos', x: 'No photo yet for ' + names(noPhoto) + '.', go: 'players' });
+  const noAbout = r.players.filter((p) => !(p.nick || p.from || p.known || p.fun));
+  if (k.meet && noAbout.length) out.push({ t: 'Player intro cards', x: 'Nothing under About yet for ' + names(noAbout) + '.', go: 'players' });
+  if (k.recap && k.between === 'photo' && !(r.bgs || []).length) out.push({ t: 'Photos behind the scorecard', x: 'Your Photos is chosen, and no photos are added.', go: 'look' });
+  return out;
+}
+const misser = () => (ui.miss ? `<div class="modal" role="alertdialog" aria-label="Quick note"><div class="sheet col" style="align-items:stretch">
+  <h2 style="color:var(--ink);font-size:24px">Quick Note</h2><p>These are switched on in your layout, and are not filled in yet:</p>
+  <ul class="miss">${ui.miss.map((m) => `<li><b>${esc(m.t)}</b><br><span class="muted">${esc(m.x)}</span></li>`).join('')}</ul>
+  <button class="btn primary" data-act="miss-fix">Go Back and Fill Them In</button><button class="btn" data-act="miss-skip">Skip and Start Filming</button></div></div>` : '');
 /** A small notice with one button, for something the user should know before going on. */
 const noter = () => (ui.note ? `<div class="modal" role="alertdialog" aria-label="${esc(ui.note.title)}"><div class="sheet col" style="align-items:stretch">
   <h2 style="color:var(--ink);font-size:24px">${esc(ui.note.title)}</h2><p>${esc(ui.note.text)}</p>${ui.note.more ? `<p class="muted">${esc(ui.note.more)}</p>` : ''}
@@ -483,7 +500,7 @@ const TOUR = [
   { t: 'Welcome to Round Reel', x: 'Film your round on this phone, tap in the scores, and get one finished video with a scoreboard on it. This tour takes under a minute.', ic: CAMERA },
   { t: 'Rounds', x: 'This tab is home. Tap Create a Video to start a Full Round, or a Reel for one shot with a tracer. Every round you film is listed here.', go: 'home', ic: TABS[0][2] },
   { t: 'Filming', x: 'Pick who is hitting, tap the yellow button to record, and tap it again to stop. Four icons then act on that clip: redo, swap player, highlight and note. At the end of each hole, enter the scores.', go: 'home', ic: CAMERA },
-  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, music, hole cards, a stats card and your logo. Design one, save it as a template, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
+  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, music, hole cards, a stats card and your logo. Pro Layout is ready to use, with everything switched on. Design your own, save it, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
   { t: 'Studio', x: 'After filming, open a round here to trim clips, fix scores and add music or captions. Then build the full video, a short highlight reel and a thumbnail, and save them to your phone.', go: 'studios', ic: TABS[2][2] },
   { t: 'Shot Tracer', x: 'In the Studio, pick a shot and tap Add a Tracer. Five steps draw a line on the ball\u2019s flight: impact, landing, apex, flight and speed.', go: 'studios', ic: ['M4 20C7 6 13 3 20 12l-1.6 1.2C13 6 9 8 6 20z'] },
   { t: 'Settings and Help', x: 'The gear at the top right holds your profile, microphone and storage. The Help Center there explains every screen, and you can take this tour again any time.', go: 'home', ic: GEAR },
@@ -526,8 +543,8 @@ function layouts() {
   <div class="col"><h2>Your Layouts</h2>
   ${S.templates.length ? S.templates.map((t) => { const k = fullLook(t.look), tall = k.shape === 'tall'; return `<div class="card pad col">
     <div class="row" style="align-items:flex-start"><canvas class="mini ${tall ? 'tall' : ''}" data-mini="${t.id}" width="${tall ? 270 : 480}" height="${tall ? 480 : 270}"></canvas>
-      <div class="grow"><b>${esc(t.name)}</b><br><span class="muted">${esc(lookLine(k))}</span></div></div>
-    <div class="row wrap"><button class="btn primary grow" data-act="tpl-use" data-id="${t.id}">Use This Layout</button><button class="btn" data-act="tpl-edit" data-id="${t.id}">Edit</button><button class="btn ghost danger" data-act="tpl-del" data-id="${t.id}">Delete</button></div></div>`; }).join('')
+      <div class="grow col" style="gap:4px"><b>${esc(t.name)}</b>${t.pro ? '<i class="pill on" style="align-self:flex-start">Best of Round Reel</i>' : ''}<span class="muted">${t.pro ? 'Every feature switched on, in black: photos, hole cards, pop-ups, stats, replays, player intros, tracer, captions and music.' : esc(lookLine(k))}</span></div></div>
+    <div class="row wrap"><button class="btn primary grow" data-act="tpl-use" data-id="${t.id}">Use This Layout</button><button class="btn" data-act="tpl-edit" data-id="${t.id}">Edit</button>${t.pro ? (sameLook(t.look, PRO_LOOK) ? '' : '<button class="btn ghost" data-act="tpl-pro-reset">Put It Back</button>') : `<button class="btn ghost danger" data-act="tpl-del" data-id="${t.id}">Delete</button>`}</div></div>`; }).join('')
     : '<p class="note">No layouts yet.</p>'}</div>${tabs('layouts')}`;
 }
 
@@ -691,7 +708,7 @@ function lookScreen() {
     ${tgl('meet', 'Player intro cards', k.meet)}${k.meet ? tgl('meetPhoto', 'Photos on the intro cards', k.meetPhoto !== false) : ''}</div></div>
   <div class="col"><h2>Tracer and Captions</h2><div class="card">
     ${tgl('tracer', 'Shot tracer', k.tracer, 'A line that follows the ball. You add one to each shot in the Studio')}
-    ${tgl('traceApex', 'Mark the top of the flight', k.traceApex, 'A small APEX label where the ball is highest')}${tgl('traceStay', 'Keep the line after the ball lands', k.traceStay, 'When off, the line fades out a moment after landing')}
+    ${tgl('traceApex', 'Mark the top of the flight', k.traceApex, 'A small APEX label where the ball is highest')}
     ${tgl('captions', 'Captions', k.captions, 'What is said shows as words on the video. They are written in the studio')}</div></div>
   ${k.captions ? `<div class="col"><h2>Caption Text</h2><div class="seg"><button data-capcolor="white" aria-pressed="${k.capColor !== 'black'}">White</button><button data-capcolor="black" aria-pressed="${k.capColor === 'black'}">Black</button></div></div>
   <div class="col"><h2>Caption Style</h2><div class="seg"><button data-capcard="1" aria-pressed="${k.capCard !== false}">On a Card</button><button data-capcard="0" aria-pressed="${k.capCard === false}">Text Only</button></div></div>` : ''}
@@ -1131,7 +1148,7 @@ function paint(animate) {
     }
     if (it && it.k === 'clip' && k.captions) { // the words being said at this moment of the clip
       const c = r.clips[it.i], vid = document.getElementById('clipv');
-      if (c && c.cap && c.cap.length) drawCaption(ctx, W, H, captionAt(c, vid ? clipTime(vid) : c.a), k, it.x ? null : boardRect(W, H, boardModel(r, it.h, k, it.shot, it.who, it), k), it.card === 'intro' ? 0.7 : 0, !!(it.status && (!vid || vid.paused || clipTime(vid) - it.a < 0.3 + STATUS_SECONDS)));
+      const carded = it.card === 'final' || (it.card === 'intro' && (it.au || !vid || vid.paused || clipTime(vid) - it.a < INTRO_SECONDS)); /* no captions over the opening card or the final scorecard */ if (!carded && c && c.cap && c.cap.length) drawCaption(ctx, W, H, captionAt(c, vid ? clipTime(vid) : c.a), k, it.x ? null : boardRect(W, H, boardModel(r, it.h, k, it.shot, it.who, it), k), it.card === 'intro' ? 0.7 : 0, !!(it.status && (!vid || vid.paused || clipTime(vid) - it.a < 0.3 + STATUS_SECONDS)));
     }
   }
 }
@@ -1177,7 +1194,7 @@ function render() {
   if (v !== 'studio') ui.trx = null;
   if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
   app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel'].includes(v) ? '' : 'tabbed';
-  app.innerHTML = html + cropper() + asker() + noter() + building() + tour();
+  app.innerHTML = html + cropper() + asker() + noter() + misser() + building() + tour();
   tidyTitles(app);
   paintCrop();
   if (v === 'film') {
@@ -1480,7 +1497,8 @@ const ACT = {
   'tpl-save'() { const d = S.tdraft; if (!d) return; keepTpl(d.tplName, d.look, d.tplId); S.tdraft = null; save(); go('layouts'); },
   'tpl-keep'() { const t = keepTpl(ui.saveName, S.draft.look); ui.saveName = ''; ui.msg = 'Saved as “' + t.name + '”. It is on the Layouts tab.'; change(); },
   'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
-  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); save(); go('players'); },
+  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
+  'tpl-pro-reset'() { const t = proTpl(); if (t) { t.look = JSON.parse(JSON.stringify(PRO_LOOK)); t.name = 'Pro Layout'; } ui.msg = 'Pro Layout is back to how it came.'; change(); },
   'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = 'studios'; save(); go('studio'); },
   open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
   'del-round'(d) {
@@ -1578,6 +1596,8 @@ const ACT = {
   async 'outro-done'() { if (cam.recording()) return; stopCount(); ui.outro = false; stayAwake(false); cam.closeCamera(); go('final'); },
   'note-ok'() { ui.note = null; redraw(); },
   'ask-no'() { ui.ask = null; redraw(); },
+  'miss-skip'() { ui.miss = null; ui.missOk = true; ACT.start(); },
+  'miss-fix'() { const to = ui.miss && ui.miss[0] ? ui.miss[0].go : 'players'; ui.miss = null; if (to === 'players') { const r = S.draft, i = r.players.findIndex((p) => !(r.photos || {})[p.id] || !(p.nick || p.from || p.known || p.fun)); ui.pabout = lookOf(r).meet && i >= 0 ? i : null; } go(to); },
   async 'ask-yes'() { if (!ui.ask) return; const run = ui.ask.run; ui.ask = null; await run(); change(); },
   sample(d) { playSample(subject(), d.id); },
   'music-on'() { const k = subject().look, m = musicOf(k); k.music = { ...m, on: !m.on }; if (m.on) { preview(null); ui.playing = ''; } ui.musOpen = true; change(); },
@@ -1611,6 +1631,8 @@ const ACT = {
   start() {
     const r = S.draft;
     if (r.teams && r.teamDefs.some((t, i) => !r.players.some((p) => p.team === i))) { ui.msg = 'Every team needs at least one player. Go back a step to fix the teams.'; return redraw(); }
+    const gaps = ui.missOk || window.RR_NO_NOTES ? [] : missing(r); ui.missOk = false; // RR_NO_NOTES: the tests film without stopping here
+    if (gaps.length) { ui.miss = gaps; return redraw(); } // switched on and not filled in: ask once, and let them skip
     named(r); r.delay = S.lastDelay || 0; r.started = true; r.created = Date.now(); r.look = { ...r.look, tracer: r.look.tracer }; S.rounds.push(r); S.current = r.id;
     S.lastLook = { ...r.look, tracer: false }; // the tracer is off for every new round
     S.draft = null; ui.msg = ''; save(); keepStorage(); go('film');
@@ -1679,9 +1701,10 @@ const ACT = {
     ui.trimming = false;
     if (at < 0) ui.msg = 'The hit could not be heard in this clip. Use the Start and End sliders instead.';
     else {
-      let a = Math.max(0, at - TRIM_BEFORE), b = Math.min(c.dur, at + TRIM_AFTER);
+      const hit = Math.min(Math.max(0, at), c.dur); // a hit heard past the end of the clip's own length is taken as its last moment
+      let a = Math.max(0, hit - TRIM_BEFORE), b = Math.min(c.dur, hit + TRIM_AFTER); if (b - a < 1) a = Math.max(0, b - 1);
       if (c.tr) { a = Math.min(a, Math.max(0, (c.tr.t0 || 0) - 1)); b = Math.max(b, Math.min(c.dur, (c.tr.t0 || 0) + (c.tr.dur || 0) + 1.5)); }
-      c.a = Math.round(a * 10) / 10; c.b = Math.round(b * 10) / 10; save();
+      c.a = Math.round(a * 10) / 10; c.b = Math.min(c.dur, Math.round(b * 10) / 10); save(); // rounding never pushes the end past the clip
       ui.msg = 'Trimmed to ' + time(c.b - c.a) + ' around the hit. Move the sliders if it cut too much.';
     }
     redraw();
@@ -1691,7 +1714,7 @@ const ACT = {
 /** The clip picked in the Studio timeline. */
 const selClip = () => { const r = round(), it = r && timeline(r, lookOf(r))[ui.sel]; return (it && it.k === 'clip' && r.clips[it.i]) || null; };
 const partKey = (it) => (it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k);
-const lastLook = () => ({ ...DEFAULT_LOOK, ...(S.lastLook || {}), tracer: false });
+const lastLook = () => (S.lastLook || window.RR_NO_NOTES ? { ...DEFAULT_LOOK, ...(S.lastLook || {}), tracer: false } : { ...DEFAULT_LOOK, ...clone((proTpl() || { look: PRO_LOOK }).look) }); // a first round starts on Pro Layout, with everything on
 
 // A tap redraws the screen, which would wipe the pressed look before it is seen. The button that
 // was tapped is found again after the redraw and lit for a moment.
@@ -1735,7 +1758,7 @@ app.addEventListener('click', (ev) => {
   if (d.capcard) { k.capCard = d.capcard === '1'; if (view() !== 'studio') ui.preview = 'caption'; return change(); }
   if (d.meetside) { k.meetSide = d.meetside; ui.preview = 'meet'; return change(); }
   if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'stats') ui.preview = k.stats ? 'stats' : 'final'; if (d.lookToggle === 'replay') ui.preview = k.replay ? 'replay' : 'play'; if (d.lookToggle === 'captions') ui.preview = k.captions ? 'caption' : 'play'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
-    if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'Keep the Camera Steady', text: 'Put the phone on a tripod or prop it against your bag, behind the golfer and looking down the target line. The line stays where you draw it, so a still phone keeps it on the ball.', more: 'You add each tracer in the Studio in five steps: impact, landing, apex, flight and speed.' };
+    if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'Keep the Camera Steady', text: 'Put the phone on a tripod or prop it against your bag, behind the golfer and looking down the target line. The line follows the course if the phone moves or zooms, and a still phone gives the cleanest result.', more: 'You add each tracer in the Studio in five steps: impact, landing, apex, flight and speed.' };
     return change(); }
   for (const key of ['shape', 'style', 'card', 'corner', 'theme', 'accent', 'font', 'icon']) {
     const val = d['look' + key[0].toUpperCase() + key.slice(1)];
@@ -1756,7 +1779,7 @@ app.addEventListener('click', (ev) => {
   if (d.trstyle) { r.look.traceStyle = d.trstyle; return change(); }
   if (d.trwidth) { r.look.traceWidth = +d.trwidth; return change(); }
   if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
-  if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); loadFonts([r.look.font]).then(() => paint()); } return change(); }
+  if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); if (t.pro) r.look.tracer = !!t.look.tracer; loadFonts([r.look.font]).then(() => paint()); } return change(); }
   if (d.introBg) { k.introBg = d.introBg; ui.preview = 'intro'; return change(); }
   if (d.finalBg) { k.finalBg = d.finalBg; ui.preview = 'final'; return change(); }
   if (d.mlev) { const it = timeline(r, lookOf(r))[ui.sel]; if (it) { r.mlev = r.mlev || {}; r.mlev[partKey(it)] = +d.mlev; } return change(); }

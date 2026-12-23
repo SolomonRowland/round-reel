@@ -240,7 +240,7 @@ export async function exportRound(r, look, opts) {
       const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
       // the spoken words, when the layout has captions on and this clip has some
       const capClip = look.captions ? r.clips[it.i] : null, capBox = capClip && bm ? boardRect(W, H, bm, look) : null;
-      const caption = (ts) => { if (it.replay) return; if (capClip && capClip.cap && capClip.cap.length) drawCaption(ctx, W, H, captionAt(capClip, it.a + ts), look, capBox, im && (it.au || ts < INTRO_SECONDS) ? CARD_CAPTION : wm && ts >= winAt ? CARD_CAPTION : 0, !!(it.status && ts >= 0.3 && ts < 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3))); };
+      const caption = (ts) => { if (it.replay) return; if (fm2 || (im && (it.au || ts < INTRO_SECONDS))) return; /* no captions while the opening card or the final scorecard is up: those are full of words already */ if (capClip && capClip.cap && capClip.cap.length) drawCaption(ctx, W, H, captionAt(capClip, it.a + ts), look, capBox, im && (it.au || ts < INTRO_SECONDS) ? CARD_CAPTION : wm && ts >= winAt ? CARD_CAPTION : 0, !!(it.status && ts >= 0.3 && ts < 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3))); };
       const overlay = (ts) => {
         if (!it.au) drawMark(ctx, W, H, look, opts.logo); // under the cards, so a card covers it
         if (it.replay) drawReplayTag(ctx, W, H, look);

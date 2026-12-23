@@ -3,6 +3,7 @@
 
 import { COLORS } from './engine.js';
 import { shapeOf, traceAt, carried, pointAt } from './tracer.js';
+import { mover } from './steady.js';
 
 export const FONTS = {
   Broadcast: "'Barlow Condensed','Arial Narrow',sans-serif",
@@ -910,11 +911,11 @@ function ribbon(ctx, pts, k) {
  * Draws the tracer `tr` as it is `time` seconds into its clip: nothing before the hit, the line growing
  * behind the ball while it flies, and the whole line once it is down. `map` is the clip's traceMap for
  * this frame. The color, style and width come from the look, so every tracer in a video matches.
- * The line is fixed in the picture and never moves. (Older versions moved it with the scenery when the camera moved; `frameAt` is the moment of the
+ * When the camera moved during the clip (tr.cam), the line is moved with the scenery: `frameAt` is the moment of the
  * picture it is being drawn on, which is `time` unless the whole line is being shown on some other picture.
  * Returns where the ball is, or null when nothing was drawn.
  */
-export const TRACE_HOLD = 1.4, TRACE_FADE = 0.6; // after the ball lands the line stays this long, then takes this long to fade
+export const TRACE_HOLD = 1, TRACE_FADE = 0.8; // after the ball lands the whole line stays this long, then takes this long to run off: it lets go at the tee first and follows the flight to where the ball came down
 const START_FADE = 0.2; // how much of the flight, from the hit, has its line faded away
 let layerCv = null;
 /** A spare canvas the size of the frame, kept between frames. None where canvases cannot be made, and the line is then drawn straight on. */
@@ -928,7 +929,7 @@ function traceLayer(W, H) {
 export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.upright), frameAt = time) {
   const at = traceAt(tr, sh, time);
   if (!(at.t > 0)) return null;
-  const mv = null; // a line never moves: it is drawn exactly where it was set, on every frame
+  const mv = tr.cam ? mover(tr.cam, tr.t0, Number.isFinite(frameAt) ? frameAt : tr.t0, map.asp) : null;
   const P = (t) => { const q = pointAt(sh, t), r = mv ? mv.to(q) : q; return map.to(r[0], r[1]); };
   const color = TRACE_COLORS[look.traceColor] || TRACE_COLORS[TRACE_DEFAULT], dark = color === TRACE_COLORS.Black, glow = dark ? 'rgba(255,255,255,.6)' : color;
   const style = look.traceStyle || 'line', base = W * 0.0055 * (look.traceWidth || 1), landed = at.since >= 0;
@@ -938,8 +939,11 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
   const head = P(at.t), ball = dark ? '#111111' : '#FFFFFF';
   const gone = Math.min(B[0], B[1], W - B[0], H - B[1]) < W * 0.025; // the ball flew out of the picture, so there is no landing to mark
   const still = time === Infinity;
-  // once the ball is down the line has done its job: it stays a moment and fades, unless the look says to keep it. A comet fades at once.
-  let show = still || !landed ? 1 : look.traceStay ? 1 : Math.max(0, 1 - Math.max(0, at.since - TRACE_HOLD) / TRACE_FADE);
+  // Once the ball is down the line has done its job. It stays for a moment so the landing can be seen, then runs off
+  // from the tee end, chasing the flight to the landing spot, and is gone. It is never left standing, since a line
+  // that stays would be drawn over a person who walks in front of it. A comet has no line to run off and fades at once.
+  const off = still || !landed ? 0 : Math.max(0, Math.min(1, (at.since - TRACE_HOLD) / TRACE_FADE)), cut = off * off * (3 - 2 * off);
+  let show = cut >= 1 ? 0 : Math.min(1, (1 - cut) / 0.15);
   if (show <= 0 && style !== 'comet') return { head, t: at.t, flying: false };
   ctx.save();
   // The line is drawn on a layer of its own so that its first stretch can be faded out. Where it leaves the ball it is
@@ -953,7 +957,7 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
     c.fillStyle = color;
     for (let j = 0; j < 9 && show > 0; j++) { c.globalAlpha = 0.24 * show; ribbon(c, run(still ? 0.6 * (j / 9) : Math.max(0, at.t - 0.55 * (1 - j / 9)), at.t), 1.15); c.fill(); }
   } else {
-    const pts = run(0, at.t);
+    const pts = run(cut * at.t, at.t);
     c.fillStyle = color; c.shadowColor = glow;
     if (style === 'neon') {
       c.globalAlpha = 0.9 * show; c.shadowBlur = base * 3.2; ribbon(c, pts, 1.5); c.fill(); ribbon(c, pts, 1.1); c.fill();
@@ -968,7 +972,7 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
   }
   if (layer) {
     c.restore();
-    const A = P(0), f = still ? START_FADE : Math.min(START_FADE, at.t * 0.7), E = P(f), R = Math.min(H * 0.26, Math.hypot(E[0] - A[0], E[1] - A[1]));
+    const A = P(cut * at.t), f = still ? START_FADE : Math.min(START_FADE, at.t * 0.7), E = P(Math.min(1, cut * at.t + f)), R = Math.min(H * 0.26, Math.hypot(E[0] - A[0], E[1] - A[1]));
     if (R > 1) { const g = c.createRadialGradient(A[0], A[1], 0, A[0], A[1], R); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.45, 'rgba(0,0,0,.92)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalCompositeOperation = 'destination-out'; c.fillStyle = g; c.beginPath(); c.arc(A[0], A[1], R, 0, 7); c.fill(); c.globalCompositeOperation = 'source-over'; }
     ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.drawImage(layer, 0, 0);
   }

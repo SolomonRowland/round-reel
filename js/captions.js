@@ -48,6 +48,9 @@ export function loadSpeech(say) {
   return loading;
 }
 
+// a label the speech model sometimes puts in front of what was said, such as "Dictated:" or "Speaker 1:". Only the words are kept.
+const LABEL = /^\s*(dictated|dictation|transcribed|transcript|transcription|caption|captions|subtitles?|speaker(\s*\d+)?|narrator|voice ?over)\s*(by\b[^:]*)?:\s*/i;
+export const unlabel = (t) => String(t || '').replace(LABEL, '');
 // things the speech model writes when it hears no words: sounds in brackets, and stock phrases from its training
 const NOISE = /^\s*([\[(].*[\])]|\*.*\*|you|thank you\.?|thanks for watching[.!]?|\.+|bye\.?)\s*$/i;
 const SUNG = /[\u266A\u266B\u266C\u2669]/; // the speech model marks words it takes to be sung with music notes
@@ -73,7 +76,7 @@ export function spokenOnly(chunks, pcm, rate = RATE) {
 export function fitCaptions(chunks, max = 64) {
   const out = [];
   for (const c of chunks) {
-    const text = String(c.t || '').replace(/\s+/g, ' ').trim();
+    const text = unlabel(String(c.t || '').replace(/\s+/g, ' ').trim());
     if (!text || NOISE.test(text) || !(c.b > c.a)) continue;
     const words = text.split(' '), parts = []; let cur = '';
     for (const w of words) { if (cur && (cur + ' ' + w).length > max) { parts.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
@@ -93,6 +96,7 @@ export function linesFromWords(words, max = 64) {
   const shut = () => { if (cur) { out.push({ a: cur.a, b: Math.max(cur.b, cur.a + 0.2), t: cur.t.join(' '), w: cur.w }); cur = null; } };
   for (const x of words) {
     const t = String(x.t || '').trim(); if (!t || !(x.b >= x.a)) continue;
+    if (!cur && LABEL.test(t + ' ') && /:$/.test(t)) continue; // a label in front of the words, not something that was said
     if (cur && (x.a - cur.b > 0.7 || (cur.t.join(' ') + ' ' + t).length > max)) shut();
     if (!cur) cur = { a: x.a, b: x.b, t: [], w: [] };
     cur.t.push(t); cur.w.push(Math.round(x.a * 100) / 100); cur.b = Math.max(cur.b, x.b);
@@ -132,7 +136,7 @@ export const captionLine = (clip, time) => { const c = clip && clip.cap && clip.
 export function captionAt(clip, time, maxWords = 4, maxChars = 26) {
   const c = clip && clip.cap && clip.cap.find((x) => time >= x.a && time < x.b + 0.25);
   if (!c) return '';
-  const words = String(c.t || '').split(/\s+/).filter(Boolean);
+  const words = unlabel(c.t).split(/\s+/).filter(Boolean);
   const timed = Array.isArray(c.w) && c.w.length === words.length; // each word has its own time, unless the line was retyped with more or fewer words
   if (words.length <= maxWords && words.join(' ').length <= maxChars) return timed && time < c.w[0] - 0.15 ? '' : words.join(' ');
   const runs = []; let cur = [];

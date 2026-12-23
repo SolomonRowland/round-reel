@@ -21,7 +21,7 @@ try {
   const open = async (phone) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
     const page = await ctx.newPage();
-    await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+    await page.addInitScript(() => { window.RR_CLOUD = { url: '', key: '' }; window.RR_FOLDS_OPEN = true; window.RR_NO_NOTES = true; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
     // A phone with three lenses, as an iPhone reports it: the range starts at 0.5 (the wide lens) and
     // 1 is the standard lens. What the app asks the camera for is written down in window.sent.
     if (phone) await page.addInitScript(() => {

@@ -35,8 +35,16 @@ try {
   assert.deepEqual([p1.name, p1.nick, p1.from, p1.known, p1.fun], ['John Doe', 'The King', 'San Diego', 'Long drives', 'Allergic to fairways']); assert.ok(r.photos[p1.id], 'and the photo');
   await page.click('[data-holes="9"]'); await page.fill('[data-player-name="1"]', 'Sam Lee'); await page.click('[data-go=look]'); await page.waitForSelector('[data-act=start]');
   // every tracer option shows even with the tracer off
-  assert.equal(await page.getAttribute('[data-look-toggle=tracer]', 'aria-pressed'), 'false'); assert.equal(await page.locator('[data-look-toggle=traceApex], [data-look-toggle=traceStay]').count(), 2); assert.ok(await page.locator('[data-trcolor]').count() > 3, 'the line colors show');
-  await page.click('[data-act=start]'); await page.waitForSelector('[data-act=pintro]');
+  assert.equal(await page.locator('[data-look-toggle=traceApex]').count(), 1); assert.ok(await page.locator('[data-trcolor]').count() > 3, 'the line colors show');
+  // Pro Layout is there to pick, with everything on and the tracer in black
+  await page.click('[data-dd=tpl] summary'); await page.click('[data-use-tpl=pro]'); await wait(400);
+  ({ r } = await state()); assert.deepEqual([r.look.theme, r.look.traceColor, r.look.tracer, r.look.captions, r.look.meet, r.look.holeCards, r.look.stats, r.look.replay, r.look.music.on], ['Black', 'Black', true, true, true, true, true, true, true]);
+  // photos are on and Sam has none, and nothing is typed under About for Sam: a note says so, and offers to go back or skip
+  await page.click('[data-act=start]'); await page.waitForSelector('[data-act=miss-fix]'); await shot('1b-quick-note');
+  const note = await page.textContent('.modal'); assert.match(note, /Player Photos|Player photos/); assert.match(note, /Sam Lee/); assert.doesNotMatch(note.split('Player intro cards')[0], /John Doe/, 'John has a photo');
+  await page.click('[data-act=miss-fix]'); await page.waitForSelector('[data-player-name="1"]'); assert.equal(await page.locator('[data-pnick="1"]').count(), 1, 'Sam\u2019s About is open, ready to fill in');
+  await page.click('[data-go=look]'); await page.waitForSelector('[data-act=start]'); await page.click('[data-act=start]'); await page.waitForSelector('[data-act=miss-skip]'); await page.click('[data-act=miss-skip]');
+  await page.waitForSelector('[data-act=pintro]');
   // three choices open the round
   assert.deepEqual((await page.$$eval('.deck .btn', (els) => els.map((e) => e.textContent.trim()))), ['Film Round Intro', 'Film Player Intro', 'Start Hole 1']); await shot('2-opening');
   // a clip for each player, with the card on the picture; a second take replaces the first
@@ -50,7 +58,7 @@ try {
   ({ r } = await state()); assert.deepEqual(r.clips.map((c) => (c.pid ? 'p' : 'r')), ['p', 'p', 'r']);
   // the Studio plays the round intro, then each player's, with no player picker on a player's intro; and the video builds
   await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel]');
-  const labels = await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim())); assert.deepEqual(labels, ['Intro', 'Intro clip', 'John', 'Sam'], labels.join(', '));
+  const labels = await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim())); assert.deepEqual(labels.slice(0, 4), ['Intro', 'Intro clip', 'John', 'Sam'], labels.join(', '));
   await page.click('[data-sel="2"]'); await wait(800); assert.doesNotMatch(await page.textContent('.insp'), /Who Hit This Shot/i); await shot('4-studio');
   await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
