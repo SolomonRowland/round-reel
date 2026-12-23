@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { follower, mover, trimCam, covers } from '../js/steady.js';
+globalThis.RR_FOLLOW = true; // following the camera is switched off in the app for now; these tests keep the working parts honest
 
 // a made-up landscape: bumps of many sizes, so there is texture everywhere, the same every run
 let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;

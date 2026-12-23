@@ -40,7 +40,7 @@ try {
   // the first question: a full round or a Reel
   await page.goto(URL); await page.click('[data-act=create]'); await page.waitForSelector('[data-act=create-reel]');
   assert.ok(await page.isVisible('[data-act=create-round]') && await page.isVisible('[data-act=create-reel]'), 'a new video asks: Full Round or Reel'); await shot('1-choice');
-  await page.click('[data-act=create-round]'); await page.waitForSelector('[data-format]'); // Full Round opens the round setup
+  await page.click('[data-act=create-round]'); await page.waitForSelector('[data-dd=format]'); // Full Round opens the round setup
   await page.goBack(); await page.waitForSelector('[data-act=create-reel]');
   await page.click('[data-act=create-reel]'); await page.waitForSelector('[data-rtag=name]');
   assert.ok(await page.locator('#frame.tall').count(), 'a Reel starts upright');
@@ -57,10 +57,10 @@ try {
   r = await reel(); assert.equal(r.clips.length, 1, 'only the last take is kept'); assert.equal(r.clips[0].club, '8i'); await shot('3-filmed');
   // straight to the tracer
   await page.click('[data-act=reel-done]'); await page.waitForSelector('#trxcv'); await page.waitForFunction(() => document.getElementById('trxv').readyState >= 2, null, { timeout: 15000 });
-  await page.waitForFunction(() => /listened for the hit/.test(document.getElementById('trxpanel').textContent), null, { timeout: 20000 }); await wait(400);
+  await page.waitForSelector('[data-tx=hear]', { timeout: 20000 }); await wait(300); // the hit was heard, and is offered, but the clip stays where it is
   await tap(0.52, 0.815); // a finger's width off the ball: the dot snaps onto it
-  assert.match(await page.textContent('#trxpanel'), /snapped onto the ball/); await tap(0.6, 0.45);
-  await page.waitForFunction(() => /Shape it and watch/.test(document.getElementById('trxpanel').textContent), null, { timeout: 40000 }); await shot('4-tracer');
+  assert.match(await page.textContent('#trxpanel'), /snapped onto the ball/); await page.click('[data-tx=setA]'); await tap(0.6, 0.45); await page.click('[data-tx=setB]'); await page.waitForFunction(() => /Set Apex/.test(document.getElementById('trxpanel').textContent), null, { timeout: 40000 }); await page.click('[data-tx=setM]');
+  await page.waitForFunction(() => /Adjust the Flight/.test(document.getElementById('trxpanel').textContent), null, { timeout: 40000 }); await shot('4-tracer');
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=export]'); await wait(500);
   r = await reel(); assert.ok(r.clips[0].tr, 'the tracer is saved'); assert.equal(r.done, true);
   assert.ok(Math.abs(r.clips[0].tr.a[0] - 180.5 / 360) < 0.008 && Math.abs(r.clips[0].tr.a[1] - 512.5 / 640) < 0.008, 'the line starts on the middle of the ball: ' + r.clips[0].tr.a);
