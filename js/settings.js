@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [72, 'December 23, 2026', ['Saved Clip: the shot number and name are on top, with four larger icons in a row underneath.']],
   [71, 'December 23, 2026', ['Saved Clip: more room for the player name beside the icons.']],
   [70, 'December 23, 2026', ['Filming Page: the club row is gone. Add a club to any shot afterwards in the Studio. Distance stays, on one line.', 'Saved Clip: now one slim row with four icons for Redo, Swap Player, Highlight and Note.']],
   [69, 'December 23, 2026', ['Filming Page: the club you picked stays in view on the club row.']],
