@@ -7,7 +7,7 @@ import {
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   CLUBS, clubName, suggestClub,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawThumb, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf } from './captions.js';
 import { hitMoment } from './tracer.js';
 import { tracerEditor } from './trace-edit.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 72; // shown on the home page so it is easy to tell which release a phone has
+const VERSION = 73; // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -359,7 +359,7 @@ function settings() {
     <p class="muted">Your handicap goes with you into every new round and is used in games that play with handicaps.</p></div></div>
   <div class="col"><h2>My Clubs</h2><div class="card pad col"><span>How far you hit each club, in yards</span>
     <div class="clubs">${CLUBS.filter((c) => c[3]).map(([id, n, , d]) => `<label><span>${n}</span><input type="number" inputmode="numeric" min="1" max="400" data-club="${id}" value="${esc(p.clubs[id] || '')}" placeholder="${d}" aria-label="${n} yards"></label>`).join('')}</div>
-    <p class="muted">Leave a club empty if it is not in your bag. The grey numbers are only examples. While you film, type the distance to the pin and the app points out the club from this list. The club can show on the scoreboard for that shot.</p></div></div>
+    <p class="muted">Leave a club empty if it is not in your bag. The grey numbers are only examples. These are kept for later. A club is not asked for while filming at the moment: add one to any shot in the Studio, under Shot Details.</p></div></div>
   ${saveBtn}
   ${a ? `<div class="col"><h2>Account</h2><div class="card pad col"><div><span class="muted">Signed in as</span><br><b>${esc(a.email || a.name)}</b></div>
     <button class="btn" data-act="sign-out">Sign Out</button>
@@ -398,7 +398,8 @@ function settings() {
     const next = HELP[(at + 1) % HELP.length];
     return `${head(esc(t.title), ui.helpBack || 'settings/help', 'Help Center')}
     <p class="muted">${esc(t.blurb)}.</p>
-    ${t.steps ? `<ol class="steps">${t.steps.map(([lead, text]) => `<li><b>${esc(lead)}</b><span>${esc(text)}</span></li>`).join('')}</ol>` : ''}
+    ${t.pic ? helpPic(t.pic, t.title) : ''}
+    ${t.steps ? `<ol class="steps">${t.steps.map(([lead, text, pic]) => `<li><b>${esc(lead)}</b><span>${esc(text)}</span>${pic ? helpPic(pic, lead) : ''}</li>`).join('')}</ol>` : ''}
     ${t.tips ? `<div class="col"><h2>Tips</h2><div class="note"><ul>${t.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>` : ''}
     <div class="col">${t.steps ? '<h2>Questions</h2>' : ''}<div class="card">${t.qa.map(([q, ps]) => fold(q, paras(ps))).join('')}</div></div>
     <div class="card">${guideRow(next, 'Next: ' + esc(next.title))}${srow('settings/help', SET_ICONS.help, 'All Guides', 'Back to the Help Center')}</div>`;
@@ -465,13 +466,15 @@ const TABS = [['home', 'Rounds', ['M6.5 20V4h2v1l10 3.5-10 3.5v8z']], ['layouts'
  * A new user is walked through the app once, a card at a time, so the screens themselves do not need a paragraph
  * beside every button. Each card can bring its own tab up behind it. It can be taken again from Settings.
  */
+/** A picture of the real app for the Help Center. They are made by `npm run help:shots`. */
+const helpPic = (name, alt) => `<img class="helppic" src="assets/help/${name}.jpg" alt="The app: ${esc(alt)}" loading="lazy">`;
 const TOUR_KEY = 'round-reel-tour';
 const TOUR = [
   { t: 'Welcome to Round Reel', x: 'Film your round on this phone, tap in the scores, and get one finished video with a scoreboard on it. This tour takes under a minute.', ic: CAMERA },
   { t: 'Rounds', x: 'This tab is home. Tap Create a Video to start a Full Round, or a Reel for one shot with a tracer. Every round you film is listed here.', go: 'home', ic: TABS[0][2] },
-  { t: 'Filming', x: 'Pick who is hitting, tap the yellow button to record, and tap it again to stop. At the end of each hole, enter the scores. The scoreboard keeps itself up to date.', go: 'home', ic: CAMERA },
-  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, cards and music. Design one, save it as a template, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
-  { t: 'Studio', x: 'After filming, open a round here to trim clips, fix scores, add music or captions, then tap Build the Video and save it to your phone.', go: 'studios', ic: TABS[2][2] },
+  { t: 'Filming', x: 'Pick who is hitting, tap the yellow button to record, and tap it again to stop. Four icons then act on that clip: redo, swap player, highlight and note. At the end of each hole, enter the scores.', go: 'home', ic: CAMERA },
+  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, music, hole cards, a stats card and your channel name. Design one, save it as a template, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
+  { t: 'Studio', x: 'After filming, open a round here to trim clips, fix scores and add music or captions. Then build the full video, a short highlight reel and a thumbnail, and save them to your phone.', go: 'studios', ic: TABS[2][2] },
   { t: 'Shot Tracer', x: 'In the Studio, pick a shot and tap Add a Tracer. Five steps draw a line on the ball\u2019s flight: impact, landing, apex, flight and speed.', go: 'studios', ic: ['M4 20C7 6 13 3 20 12l-1.6 1.2C13 6 9 8 6 20z'] },
   { t: 'Settings and Help', x: 'The gear at the top right holds your profile, microphone and storage. The Help Center there explains every screen, and you can take this tour again any time.', go: 'home', ic: GEAR },
 ];
@@ -641,7 +644,7 @@ function lookScreen() {
   const k = r.look;
   return `${tpl ? head(r.tplId ? 'Edit Layout' : 'New Layout', 'layouts', 'Layouts') : head('Video Layout', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
-  <div class="seg">${[['intro', 'Opening'], ...(k.meet ? [['meet', 'Players']] : []), ...(k.holeCards ? [['hole', 'Tee']] : []), ['play', 'Play'], ['recap', k.meet || k.holeCards ? 'Hole' : 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:${k.meet && k.holeCards ? 12 : k.meet || k.holeCards ? 13 : 14}px;padding:0 2px;white-space:nowrap" data-preview="${id}" aria-pressed="${ui.preview === id || (id === 'play' && (ui.preview === 'pop' || ui.preview === 'status')) || (id === 'final' && ui.preview === 'stats')}">${n}</button>`).join('')}</div></div>
+  <div class="seg">${[['intro', 'Opening'], ...(k.meet ? [['meet', 'Players']] : []), ...(k.holeCards ? [['hole', 'Tee']] : []), ['play', 'Play'], ['recap', k.meet || k.holeCards ? 'Hole' : 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:${k.meet && k.holeCards ? 12 : k.meet || k.holeCards ? 13 : 14}px;padding:0 2px;white-space:nowrap" data-preview="${id}" aria-pressed="${ui.preview === id || (id === 'play' && ['pop', 'status', 'replay'].includes(ui.preview)) || (id === 'final' && ui.preview === 'stats')}">${n}</button>`).join('')}</div></div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
     : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
   <h2 class="sect">Video</h2>
@@ -671,7 +674,7 @@ function lookScreen() {
     ${tgl('recap', 'Full scorecard after each hole', k.recap, 'The board grows to the middle of the screen')}
     ${tgl('photoCards', 'Player photos on the cards', k.photoCards)}
     ${tgl('holeCards', 'Hole intro cards', k.holeCards)}${tgl('pops', 'Birdie and eagle pop-ups', k.pops !== false)}${k.holeCards ? '' : tgl('status', 'Standings at each tee', k.status)}
-    ${tgl('stats', 'Round stats card', k.stats)}${tgl('fade', 'Fade between holes', k.fade)}
+    ${tgl('stats', 'Round stats card', k.stats)}${tgl('fade', 'Fade between holes', k.fade)}${tgl('replay', 'Slow-motion replay of best shots', k.replay)}
     ${tgl('meet', 'Player intro cards', k.meet)}${k.meet ? tgl('meetPhoto', 'Photos on the intro cards', k.meetPhoto !== false) : ''}</div></div>
   <div class="col"><h2>Tracer and Captions</h2><div class="card">
     ${tgl('tracer', 'Shot tracer', k.tracer, 'A line that follows the ball. You add one to each shot in the Studio')}
@@ -949,7 +952,7 @@ function studio() {
   ui.sel = Math.min(ui.sel, Math.max(0, T.length - 1));
   const it = T[ui.sel], clip = it && it.k === 'clip' ? r.clips[it.i] : null;
   if (ui.trx) { if (clip && clip.id === ui.trx.id && !clip.x && !clip.au) return '<div id="trx"></div>'; ui.trx = null; } // the tracer editor takes the whole screen
-  const nextBare = clip && clip.tr ? T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.x && !(r.clips[x.i] || {}).tr) : -1;
+  const nextBare = clip && clip.tr ? T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.x && !x.replay && !(r.clips[x.i] || {}).tr) : -1;
   const groups = []; T.forEach((x, i) => { let g = groups[groups.length - 1]; if (!g || g.name !== x.group) groups.push(g = { name: x.group, items: [] }); g.items.push([x, i]); });
   // the tracer comes first for a golf shot: it is the one thing in the Studio that is made here rather than adjusted
   const tracerCard = clip && !clip.x && !clip.au ? `<div class="card pad col"><h2>Shot Tracer</h2>
@@ -963,7 +966,7 @@ function studio() {
   return `<div class="bar"><button class="btn icon" data-go="${ui.back === 'studios' ? 'studios' : r.reel ? 'home' : r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
   <h1>${r.reel ? 'Your Reel' : 'Review and Export'}</h1>${message()}
   <div class="studio"><div class="pv col">${frame(k, clip ? `<video id="clipv" playsinline controls preload="metadata"${whole(clip, k) ? ' style="object-fit:contain"' : ''}></video>` : '')}${clip && clip.zk ? '<p class="muted">Your zoom shows in the finished video.</p>' : it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. It shows in the finished video.</p>` : ''}
-    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? ((r.clips[x.i] || {}).tr ? 'tr' : '') : 'cd'}" ${x.k === 'clip' && (r.clips[x.i] || {}).tr ? 'title="Has a tracer"' : ''} style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
+    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? ((r.clips[x.i] || {}).tr ? 'tr' : '') : 'cd'}" ${x.k === 'clip' && (r.clips[x.i] || {}).tr ? 'title="Has a tracer"' : ''} style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x || x.replay ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
   <div class="insp col">
     ${tracerCard}
     ${clip ? `<div class="card pad col"><h2>${clip.au ? 'Trim this voice recording' : 'Trim this clip'}</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
@@ -1060,7 +1063,8 @@ function paint(animate) {
     else if (ui.preview === 'final') { s.done = true; if (k.finalBg === 'clip') drawScene(ctx, W, H); else drawPlain(ctx, W, H, k); drawFull(ctx, W, H, finalCardModel(s), k, ph, 1, null); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, s.sampleLast, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, s.sampleLast), k, ph, 1, null); } }
     else { scene(); if (k.tracer) drawTrace(ctx, W, H, SAMPLE_TRACE, Infinity, traceMap(W, H, W, H, false), k); drawBoard(ctx, W, H, boardModel(s, s.hole, k, 2, (s.players[1] || s.players[0]).id, { yd: 152, club: '7i' }), k, ph); }
-    if (['play', 'pop', 'status'].includes(ui.preview)) drawMark(ctx, W, H, k, logoOf(k));
+    if (ui.preview === 'replay') drawReplayTag(ctx, W, H, k);
+    if (['play', 'pop', 'status', 'replay'].includes(ui.preview)) drawMark(ctx, W, H, k, logoOf(k));
   } else if (v === 'film') {
     if (ui.side || ui.outro || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
     else if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
@@ -1089,6 +1093,7 @@ function paint(animate) {
       drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who, it), k, ph);
     }
     if (it && it.k === 'clip' && !it.au && !it.card) drawMark(ctx, W, H, k, logoOf(k));
+    if (it && it.replay) drawReplayTag(ctx, W, H, k);
     if (it && it.status) { const vid = document.getElementById('clipv'), ts = vid ? clipTime(vid) - it.a : 0, n = Math.min(STATUS_SECONDS, it.len - 0.3); if (!vid || vid.paused) drawStatus(ctx, W, H, it.status, k); else if (ts >= 0.3 && ts < 0.3 + n) drawStatus(ctx, W, H, it.status, k, ts - 0.3, n); }
     if (it && it.pop) { const vid = document.getElementById('clipv'), ts = vid && !vid.paused ? clipTime(vid) - it.a : -1; if (ts >= it.len - POP_SECONDS) drawPop(ctx, W, H, it.pop, k, ts - (it.len - POP_SECONDS), POP_SECONDS); }
     if (it && it.meet && it.meet.length) { // players introduced over the filmed intro: the card for this moment, or the first one while the clip is still
@@ -1673,7 +1678,7 @@ app.addEventListener('click', (ev) => {
   if (d.fit) { k.fit = d.fit; return change(); }
   if (d.glass) { k.glass = d.glass === '1'; return change(); }
   if (d.meetside) { k.meetSide = d.meetside; ui.preview = 'meet'; return change(); }
-  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'stats') ui.preview = k.stats ? 'stats' : 'final'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
+  if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'stats') ui.preview = k.stats ? 'stats' : 'final'; if (d.lookToggle === 'replay') ui.preview = k.replay ? 'replay' : 'play'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
     if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'Keep the Camera Steady', text: 'Put the phone on a tripod or prop it against your bag, behind the golfer and looking down the target line. The line stays where you draw it, so a still phone keeps it on the ball.', more: 'You add each tracer in the Studio in five steps: impact, landing, apex, flight and speed.' };
     return change(); }
   for (const key of ['shape', 'style', 'card', 'corner', 'theme', 'accent', 'font', 'icon']) {

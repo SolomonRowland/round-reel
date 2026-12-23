@@ -2,6 +2,7 @@
 
 /** Newest first. Plain lines a golfer would care about. */
 export const CHANGES = [
+  [73, 'December 23, 2026', ['Help Center: guides now show pictures of the real app with example players, and there is a new guide, Cards, Pop-Ups and Highlights. Filming a Round is rewritten for the new page and explains the four icons.', 'Slow-Motion Replay: switch it on in Video Layout and your starred shots and birdies play again at half speed with a REPLAY tag.', 'Tour: updated for the saved-clip icons, highlights and thumbnails.']],
   [72, 'December 23, 2026', ['Saved Clip: the shot number and name are on top, with four larger icons in a row underneath.']],
   [71, 'December 23, 2026', ['Saved Clip: more room for the player name beside the icons.']],
   [70, 'December 23, 2026', ['Filming Page: the club row is gone. Add a club to any shot afterwards in the Studio. Distance stays, on one line.', 'Saved Clip: now one slim row with four icons for Redo, Swap Player, Highlight and Note.']],
@@ -71,12 +72,12 @@ export const HELP = [
   {
     id: 'start', title: 'Make Your First Video', blurb: 'From the first tee to a video saved on your phone',
     steps: [
-      ['Start a round', 'On the Rounds tab, tap Create a Video, then pick Full Round. After your first video the button reads Start a New Video. For one quick shot, pick Reel instead: see the guide called Make a Reel.'],
-      ['Pick the game and the players', 'Choose the format and type each player\u2019s name. To have par and distance fill in by themselves, find your course on the same page. Then tap Next: Video Layout.'],
-      ['Pick the look', 'Choose landscape or portrait, a scoreboard style and your colors. The picture at the top shows what you will get. Tap Start Filming.'],
-      ['Film each shot', 'Tap Turn On Camera. Tap the player who is hitting, then the red button to start and again to stop. Each clip is saved under that player.'],
-      ['Score the hole', 'Under Scores, set each score with \u2212 and +, then tap Finish Hole. The scorecard for that hole plays in your video.'],
-      ['Build the video', 'After the last hole tap Finish the Round, then Review and Export. In the Studio tap Build the Video, and when it is done, Save to This Phone.'],
+      ['Start a round', 'On the Rounds tab, tap Create a Video, then pick Full Round. After your first video the button reads Start a New Video. For one quick shot, pick Reel instead: see the guide called Make a Reel.', 'new'],
+      ['Pick the game and the players', 'Choose the format and type each player\u2019s name. To have par and distance fill in by themselves, find your course on the same page. Then tap Next: Video Layout.', 'players'],
+      ['Pick the look', 'Choose landscape or portrait, a scoreboard style and your colors. The picture at the top shows what you will get. Tap Start Filming.', 'look'],
+      ['Film each shot', 'Tap Turn On Camera. Tap the player who is hitting, then the yellow button to start and again to stop. Each clip is saved under that player.', 'film'],
+      ['Score the hole', 'Under Scores, set each score with \u2212 and +, then tap Finish Hole. The scorecard for that hole plays in your video.', 'scores'],
+      ['Build the video', 'After the last hole tap Finish the Round, then Review and Export. In the Studio tap Build the Video, and when it is done, Save to This Phone.', 'export'],
     ],
     qa: [
       ['What do I need?', ['A phone with Safari or Chrome and some free space. Clips are large, and a full round can take a few GB until you build the video and delete the round.', 'You do not need a signal on the course once the app has been opened. Finding a course, signing in and writing captions for the first time do need one.']],
@@ -102,21 +103,29 @@ export const HELP = [
     ],
   },
   {
-    id: 'film', title: 'Filming a Round', blurb: 'The right player, zoom, notes, extras and the start timer',
+    id: 'film', title: 'Filming a Round', blurb: 'The filming page from top to bottom, and the four icons on a saved clip',
+    steps: [
+      ['Pick who is hitting', 'Under Who Is Hitting, tap the player before you record. The scoreboard on the video marks that player and counts the shot for them. Extra is for anything that is not a golf shot.', 'film'],
+      ['Type the distance, if you like', 'The box under the players takes the distance to the pin, in yards or feet. It shows on the scoreboard for that one shot, then clears. Leave it empty to skip it.'],
+      ['Record', 'Tap the yellow button to start and again to stop. The line beside it says which shot is next and for whom.'],
+      ['Check the saved clip', 'A green row shows what was saved. Under it are four icons, left to right. The ring is Redo: it deletes the take so you can film it again. The person is Swap Player: it moves the clip to someone else. The star is Highlight: it turns yellow and puts the shot in your highlight reel. The notebook is Note: a few words kept with the clip, never shown on the video.', 'saved'],
+      ['Score the hole', 'Each player starts on par. Set what they made with \u2212 and +, then tap Finish Hole. The scorecard plays, and you go on to the next hole.', 'scores'],
+    ],
+    tips: ['Par and yards for the hole, and the camera settings, sit under Finish Hole. With a course picked they fill themselves in.', 'A club can be added to any shot afterwards in the Studio, under Shot Details.'],
     qa: [
-      ['How do I film for the right player?', ['Under Who Is Hitting, tap the player before you record. The scoreboard on the video marks that player and counts the shot for them.', 'If a clip went under the wrong name, tap Wrong Player on the Saved card right after it and pick the right one. It can also be changed later in the Studio.']],
+      ['How do I film for the right player?', ['Under Who Is Hitting, tap the player before you record. The scoreboard on the video marks that player and counts the shot for them.', 'If a clip went under the wrong name, tap the person icon on the saved clip right after it and pick the right one. It can also be changed later in the Studio.']],
       ['How do I zoom?', ['1× is the phone\u2019s standard lens, and the camera starts there every time. Tap 2×, 3× or 5× on the picture, or spread two fingers on it. You can zoom before a clip or while it records.', 'The wider 0.5 lens is not used. There is a slider under Camera Settings as well.']],
       ['Which way do I hold the phone?', ['Either way works. For a landscape video, holding the phone sideways gives the widest and sharpest picture. Holding it upright also works: the app keeps the middle band of what the camera sees, so the view is narrower and a little softer. The picture on the filming page always shows exactly what will be in the video.', 'Held sideways, the picture fills the left of the screen and the buttons sit on the right.']],
-      ['What is the Saved card?', ['After each clip it shows what was saved and for whom. Redo deletes the take so you can film it again. Wrong Player moves it to someone else. Highlight marks it with a star. Add Note keeps a few words with the clip, such as Fairway or Long putt.']],
-      ['How do I show the distance and the club?', ['Open Shot Details before you record. Type the distance to the pin and tap the club. They show on the scoreboard for that shot only.', 'With your club distances filled in under Settings, Profile, the app points out the club for the distance.']],
+      ['What do the four icons on a saved clip do?', ['The ring is Redo, the person is Swap Player, the star is Highlight and the notebook is Note. They act on the clip you just filmed.']],
+      ['How do I show the distance and the club?', ['Type the distance to the pin in the box under the players before you record. It shows on the scoreboard for that shot only.', 'The club is added afterwards: open the shot in the Studio and pick it under Shot Details.']],
       ['What is an Extra?', ['A clip that is not a golf shot: a walk, a reaction, the view. Tap Extra under Who Is Hitting. It plays with no scoreboard and does not count as a shot.', 'After a hole\u2019s scorecard you can add more with Film an Extra.']],
-      ['How do I film myself?', ['Open Camera Settings and pick a Start Timer. Tap the red button, walk to the ball, and the clip starts after beep, beep, ding.']],
+      ['How do I film myself?', ['Open Camera Settings and pick a Start Timer. Tap the yellow button, walk to the ball, and the clip starts after beep, beep, ding.']],
       ['Can I use a video I already filmed?', ['Yes. Tap Upload Video at the bottom of the filming page and pick it from your phone. It goes on the hole and the player that are selected.']],
       ['Can I film an intro or a closing?', ['Yes. On the opening screen tap Film an Intro First. After the round tap Film a Closing, and the final scorecard plays over it. Both can be your voice only.']],
     ],
   },
   {
-    id: 'tracer', title: 'Shot Tracer Guide', blurb: 'Put a line on the ball\u2019s flight in five clear steps',
+    id: 'tracer', title: 'Shot Tracer Guide', blurb: 'Put a line on the ball\u2019s flight in five clear steps', pic: 'tracer',
     steps: [
       ['Open the shot', 'Open the round on the Studio tab and tap the shot in the timeline. In the Shot Tracer box, tap Add a Tracer. The tracer opens on its own screen.'],
       ['Set Impact', 'Step 1. Move the slider to the moment the club meets the ball. The arrows beside Play move one frame at a time. Tap the ball, and the dot snaps onto the middle of it. Tap again to move the dot, or tap Undo the Dot. Then tap Set Impact. The clip stays right where it is.'],
@@ -147,7 +156,7 @@ export const HELP = [
     ],
   },
   {
-    id: 'score', title: 'Scores, Games and Handicaps', blurb: 'Entering scores, the games it can score, and strokes',
+    id: 'score', title: 'Scores, Games and Handicaps', blurb: 'Entering scores, the games it can score, and strokes', pic: 'recap',
     qa: [
       ['How do I enter scores?', ['On the filming page, under Scores, each player starts on par. Use \u2212 and + to set what they made, then tap Finish Hole. The scoreboard for the next hole updates by itself.']],
       ['Can I fix a score after the round?', ['Yes. Open the round in the Studio, tap anything on that hole in the timeline, and change the score. Every scoreboard after it updates.']],
@@ -158,7 +167,7 @@ export const HELP = [
     ],
   },
   {
-    id: 'course', title: 'Courses', blurb: 'Finding your course, tees, and fixing a hole',
+    id: 'course', title: 'Courses', blurb: 'Finding your course, tees, and fixing a hole', pic: 'players',
     qa: [
       ['How do I find my course?', ['On the Format and Players page, type the course name and tap Search, or tap Find Courses Near Me. Tap your course, pick your tees and the hole you start on, and tap Use This Course.', 'The par and distance of each hole then show on the video scoreboard. You do not have to type them.']],
       ['My course does not come up', ['Search with one word from its name, such as Edgebrook, and leave out the town and words like golf club. Find Courses Near Me works when you are at the course.', 'If it is still missing, tap Enter Holes by Hand, or set par and yards for each hole as you film.']],
@@ -167,13 +176,32 @@ export const HELP = [
     ],
   },
   {
-    id: 'look', title: 'Video Layouts and Music', blurb: 'Scoreboard styles, colors, photos and music',
+    id: 'look', title: 'Video Layouts and Music', blurb: 'Scoreboard styles, colors, photos and music', pic: 'look',
     qa: [
-      ['How do I change how the video looks?', ['On the Video Layout page, when you set up a round: orientation, scoreboard style, scorecard style, position, colors, lettering, icon, and what shows on the video. The picture at the top changes as you tap, and the buttons under it show the opening, play, hole end, final and winner screens.']],
+      ['How do I change how the video looks?', ['On the Video Layout page, when you set up a round: orientation, scoreboard style, scorecard style, position, colors, lettering, icon, and what shows on the video. The picture at the top changes as you tap, and the buttons under it show the opening, play, hole end, final and winner screens.', 'The switches are in three groups: On the Scoreboard, Cards and Moments, and Tracer and Captions.']],
       ['What scoreboard and scorecard designs are there?', ['Six scoreboards: Broadcast, Ticker, Classic, Minimal, Pills and Blade. Three scorecards for the end of each hole and the final card: Grid, Color Marks and Paper Card. Tap each one and watch the picture at the top change.']],
       ['Can I save a look and use it again?', ['Yes. Name it under Save This Layout, or make one on the Layouts tab. Saved layouts show as buttons at the top of the Video Layout page.']],
-      ['How do I add music?', ['Turn on Background Music on the Video Layout page or in the Studio. Tap play to hear a track and Choose to use it, or tap Use My Own Music File. Music is added when the video is built, never while filming.', 'In the Studio, Music on This Part sets how loud it is for the part picked in the timeline. Songs from Spotify or Apple Music cannot be used, because those apps do not allow it.']],
+      ['Can I change the text color?', ['No. The app picks white or dark lettering to suit the board color you choose, so the scoreboard stays readable over grass, sky and shade. Use Accent Color for your own color on the highlights.']],
+      ['How do I add music?', ['Turn on Background Music on the Video Layout page or in the Studio. Tap play to hear a track and Choose to use it, or tap Use My Own Music File. Music is added when the video is built, never while filming.', 'In the Studio, Music on This Part sets how loud it is for the part picked in the timeline. Songs from Spotify or Apple Music cannot be used, because those apps do not allow it.', 'Lower When Someone Talks dips the music under voices and brings it back after. It is on unless you switch it off.']],
       ['How do I put player photos on the video?', ['On the Format and Players page, tap a player\u2019s circle to pick or take a photo, then move and zoom it to fit. Photos can show on the scoreboard and on the opening and final cards.']],
+    ],
+  },
+  {
+    id: 'extras', title: 'Cards, Pop-Ups and Highlights', blurb: 'Hole cards, stats, your channel name, a highlight reel and a thumbnail',
+    steps: [
+      ['Switch on the cards you want', 'On the Video Layout page, find Cards and Moments. Hole Intro Cards open each hole with its par, yards and who leads. Round Stats Card compares birdies, pars and bogeys before the winner card. Fade Between Holes adds a quick dip to black. Birdie and Eagle Pop-Ups are already on.', 'switches'],
+      ['See each one before you film', 'Every switch shows its card in the picture at the top as you turn it on. With hole cards on, a Tee button appears under the picture.', 'look-hole-card'],
+      ['Add your channel name', 'Under Your Channel, type your channel name and add a logo if you have one. They sit in the corner of every shot, and on your thumbnail.', 'channel'],
+      ['Star your best shots', 'While filming, tap the star on a saved clip. In the Studio, tap a shot and switch on Highlight. Starred shots and every birdie or better go into the highlight reel.', 'saved'],
+      ['Build the highlights', 'In the Studio, under Build the Video, tap Build Highlights. It makes a short video: the opening card, your best shots, and the final and winner cards. The button appears once there is something to leave out.', 'export'],
+      ['Make a thumbnail', 'In the Studio, tap a clip and pause it on a good frame. Under Thumbnail, type a few big words and tap Make a Thumbnail from This Frame. Save the picture and use it as the cover of your video.', 'thumbnail'],
+    ],
+    tips: ['Slow-Motion Replay of Best Shots plays a starred shot, or one that made a birdie or better, again at half speed. With a tracer on the shot it replays the hit and the flight. Without one it replays the last three seconds, so trim the clip to end where you want the replay to end.', 'Standings at Each Tee is a small bar over the first shot of each hole. It gives way to hole cards when those are on, since the card already says who leads.', 'Player Intro Cards introduce each player before hole 1. Fill them in with the About button beside each player.'],
+    qa: [
+      ['When does a pop-up appear?', ['When a score beats par: birdie, eagle, albatross or hole in one. It shows over the end of the last shot that player hit on the hole, once the hole is scored.']],
+      ['Which shots go into the highlight reel?', ['The ones you starred and the ones that made a birdie or better. If that is fewer than three, the last shot of every hole joins them.']],
+      ['What is on the stats card?', ['For each player or team: birdies or better, pars, bogeys or worse, their best hole and total strokes. The best figure in each row is lit. When everyone has the same, none is.']],
+      ['My thumbnail button says to tap a clip first', ['A thumbnail needs a frame from one of your clips. Tap a shot in the timeline, wait for it to show, then make the thumbnail.']],
     ],
   },
   {
@@ -185,18 +213,19 @@ export const HELP = [
     ],
   },
   {
-    id: 'save', title: 'Building the Video', blurb: 'Trim clips, build the video and save it to your phone',
+    id: 'save', title: 'Building the Video', blurb: 'Trim clips, build the video and save it to your phone', pic: 'studio',
     qa: [
       ['How do I build and save the video?', ['Open the round on the Studio tab and tap Build the Video. Keep Round Reel open and on screen while it works.', 'Then tap Save to This Phone and choose Save Video, which puts it in your Photos. On a computer, tap Download the File.']],
       ['How long does building take?', ['On a recent phone, about as long as the video runs, sometimes less. Smaller, Faster makes a 720p file in roughly half the time.']],
-      ['How do I trim or delete a clip?', ['Tap the clip in the Studio timeline. Drag Start and End to trim it, or tap Delete This Clip.']],
+      ['How do I trim or delete a clip?', ['Tap the clip in the Studio timeline. Drag Start and End to trim it, or tap Delete This Clip.', 'On a shot longer than six seconds, Trim Around the Hit does it for you: it listens for the hit and keeps three seconds before it and eight after.']],
+      ['How do I add a club or a distance after filming?', ['Tap the shot in the Studio timeline and open Shot Details. Pick the club and type the distance. They show on the scoreboard for that shot.']],
       ['Can I build the video again?', ['Yes, as often as you like while the round is on the phone. Change a score, a trim, the music or a tracer, and build again.']],
       ['Where are my clips kept?', ['On this phone only, inside Round Reel\u2019s own storage. Nothing is uploaded, and clips are not in your Photos until you build and save the video.', 'Build your video within a few days of filming, then delete the round on the Rounds tab to get the space back.']],
       ['What kind of file do I get?', ['Safari on iPhone makes an MP4, which plays everywhere. A few other browsers make a WebM file instead.']],
     ],
   },
   {
-    id: 'account', title: 'Account, Updates and Storage', blurb: 'Signing in, the newest version and free space',
+    id: 'account', title: 'Account, Updates and Storage', blurb: 'Signing in, the newest version and free space', pic: 'settings',
     qa: [
       ['How do I get the newest version?', ['Open Settings, Version History, and tap Update App. You need a signal for this. Your rounds and clips are not touched.']],
       ['What does signing out do?', ['It only signs you out. Your rounds and clips stay on this phone. You need a signal to sign back in. Sign Out is at the bottom of Settings, Profile.']],
@@ -210,7 +239,7 @@ export const HELP = [
       ['The camera will not turn on', ['The camera needs permission. In iPhone Settings, open Safari, then Camera, and choose Allow. Then reopen Round Reel.']],
       ['The picture looks zoomed in or cut off', ['Look at the zoom buttons on the picture. 1× is the standard lens, and that is where the camera starts.', 'If a yellow note says to turn the phone, the phone is held the other way from the video\u2019s shape, so the edges are being cut off.']],
       ['There is no sound on my clips', ['The phone asks for the microphone along with the camera. Allow it in iPhone Settings, under Safari, then Microphone. If you chose an external microphone, check it under Settings, Microphone.']],
-      ['A clip went under the wrong player', ['Right after filming, tap Wrong Player on the Saved card. Later, open the clip in the Studio and pick the player under Who Hit This Shot.']],
+      ['A clip went under the wrong player', ['Right after filming, tap the person icon on the saved clip. Later, open the clip in the Studio and pick the player under Who Hit This Shot.']],
       ['The app says it is out of room', ['Save any finished video, then delete rounds you no longer need on the Rounds tab. Clips are the big part.']],
       ['Building the video stops or fails', ['Keep Round Reel open and on screen until it finishes. If the phone is short on space or memory, close other apps, pick Smaller, Faster and build again.']],
     ],

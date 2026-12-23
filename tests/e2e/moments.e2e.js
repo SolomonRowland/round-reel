@@ -33,6 +33,7 @@ try {
   assert.equal(await page.locator('[data-preview=hole]').count(), 0);
   await page.click('[data-look-toggle=holeCards]'); await wait(300);
   assert.equal(await page.getAttribute('[data-preview=hole]', 'aria-pressed'), 'true'); assert.equal(await page.locator('[data-look-toggle=status]').count(), 0, 'the card carries the standings'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3-hole-card');
+  await page.click('[data-look-toggle=replay]'); await wait(200); assert.equal((await state()).look.replay, true); assert.equal(await page.getAttribute('[data-preview=play]', 'aria-pressed'), 'true');
   // a channel name sits in the corner of the Play picture; the stats card and the fade are switches
   await page.fill('[data-look-mark]', '@roundreelgolf'); await page.locator('[data-look-mark]').blur(); await wait(200); assert.equal((await state()).look.mark, '@roundreelgolf'); assert.equal(await page.getAttribute('[data-preview=play]', 'aria-pressed'), 'true'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3b-mark');
   await page.click('[data-look-toggle=stats]'); await wait(300); assert.equal((await state()).look.stats, true); assert.equal(await page.getAttribute('[data-preview=final]', 'aria-pressed'), 'true'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3c-stats');
@@ -72,6 +73,17 @@ try {
   await page.click('[data-act=trim-hit]'); await page.waitForFunction(() => /Trimmed to|could not be heard/.test(document.body.textContent), null, { timeout: 30000 });
   const said = await page.evaluate(() => (document.body.textContent.match(/Trimmed to [^.]*\.|The hit could not be heard[^.]*\./) || [''])[0]);
   const c3 = (await state()).clips[2]; assert.ok(c3.b > c3.a && c3.b <= c3.dur + 0.05 && c3.a >= 0, 'the trim stays inside the clip');
+  // starring that shot gives it a slow-motion replay: a Replay part follows it, and the built video is longer by it
+  assert.ok(!(await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim()))).includes('Replay'));
+  await page.click('[data-act=cd-star]'); await wait(500);
+  const parts = await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim())); assert.equal(parts[5], 'Replay', parts.join(', '));
+  await page.click('[data-sel="5"]'); await wait(800); await shot('6-replay');
+  await page.click('[data-act=export]'); await page.waitForFunction(() => !document.querySelector('#result'), null, { timeout: 5000 }).catch(() => {}); await page.waitForSelector('#result, .insp .warn', { timeout: 240000 });
+  assert.ok(await page.$('#result'), 'the video with a replay was built: ' + (await page.textContent('.insp')).slice(-300));
+  const rs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
+  const total = (await page.textContent('.bar .step')).match(/(\d+):(\d+)/); const want = +total[1] * 60 + +total[2];
+  assert.ok(Math.abs(rs - want) < 2.5 && rs > secs + 8, 'as long as the Studio says, replay included: ' + rs + ' against ' + want);
+  console.log('replay: video ' + rs.toFixed(1) + ' seconds, Studio says ' + want);
   assert.deepEqual(errors, []);
   console.log('trim: ' + said);
   console.log('moments: all checks passed, video ' + secs.toFixed(1) + ' seconds');

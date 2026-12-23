@@ -87,3 +87,23 @@ test('the highlight reel keeps the opening card, the best shots and the closing 
   assert.ok(!highlightReel(r, { ...DEFAULT_LOOK, pops: false }).some((x) => x.pop));
   assert.deepEqual(highlightReel(Object.assign(round(), { clips: [] }), { ...DEFAULT_LOOK }), [], 'nothing filmed, nothing to show');
 });
+
+test('a slow-motion replay follows each starred or scoring shot, at half speed, and only when asked for', async () => {
+  const { REPLAY_RATE } = await import('../js/engine.js');
+  const r = round(); r.clips[1].star = true; r.clips[3].tr = { t0: 4, dur: 3 };
+  assert.ok(!timeline(r, { ...DEFAULT_LOOK }).some((x) => x.replay));
+  const T = timeline(r, { ...DEFAULT_LOOK, replay: true }), C = T.filter((x) => x.k === 'clip');
+  assert.deepEqual(C.map((x) => (x.replay ? 'R' : '') + x.i), ['0', '1', 'R1', '2', 'R2', '3', 'R3', '4', '5'], 'after the starred shot, the birdie and the hole in one');
+  const plain = C.find((x) => x.replay && x.i === 1), traced = C.find((x) => x.replay && x.i === 3);
+  assert.deepEqual([plain.a, plain.b, plain.len, plain.rate], [7, 10, 6, REPLAY_RATE], 'with no tracer it is the last three seconds');
+  assert.deepEqual([traced.a, traced.b], [3.5, 6.5], 'with a tracer it starts just before the hit');
+  assert.ok(C.filter((x) => x.replay).every((x) => !x.pop && !x.star && !x.status), 'a replay carries no pop-up of its own');
+  assert.equal(T[T.indexOf(plain) - 1].i, 1, 'and sits right after its shot');
+});
+test('the highlight reel takes a replay along with its shot', async () => {
+  const { highlightReel } = await import('../js/engine.js');
+  const r = Object.assign(round(), { done: true }); r.clips[0].star = true;
+  const C = highlightReel(r, { ...DEFAULT_LOOK, replay: true }).filter((x) => x.k === 'clip');
+  assert.deepEqual(C.map((x) => (x.replay ? 'R' : '') + x.i), ['0', 'R0', '2', 'R2', '3', 'R3']);
+  assert.ok(!highlightReel(r, { ...DEFAULT_LOOK }).some((x) => x.replay));
+});

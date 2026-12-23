@@ -6,7 +6,7 @@ import {
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
 import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
+import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { ducker } from './music.js';
 import { captionAt } from './captions.js';
@@ -240,9 +240,10 @@ export async function exportRound(r, look, opts) {
       const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
       // the spoken words, when the layout has captions on and this clip has some
       const capClip = look.captions ? r.clips[it.i] : null, capBox = capClip && bm ? boardRect(W, H, bm, look) : null;
-      const caption = (ts) => { if (capClip && capClip.cap && capClip.cap.length) drawCaption(ctx, W, H, captionAt(capClip, it.a + ts), look, capBox, im && (it.au || ts < INTRO_SECONDS) ? CARD_CAPTION : wm && ts >= winAt ? CARD_CAPTION : 0); };
+      const caption = (ts) => { if (it.replay) return; if (capClip && capClip.cap && capClip.cap.length) drawCaption(ctx, W, H, captionAt(capClip, it.a + ts), look, capBox, im && (it.au || ts < INTRO_SECONDS) ? CARD_CAPTION : wm && ts >= winAt ? CARD_CAPTION : 0); };
       const overlay = (ts) => {
         if (!it.au) drawMark(ctx, W, H, look, opts.logo); // under the cards, so a card covers it
+        if (it.replay) drawReplayTag(ctx, W, H, look);
         if (im && it.au) drawCard(ctx, W, H, im, look, opts.photos); // a voice intro: the opening card stays up for as long as the talking lasts
         else if (im && ts < INTRO_SECONDS) drawCard(ctx, W, H, im, look, opts.photos, Math.min(1, (INTRO_SECONDS - ts) / 0.6));
         // the full scorecard first, then the winner card fades in for the last few seconds
@@ -263,22 +264,22 @@ export async function exportRound(r, look, opts) {
         // a tracer drawn in the studio, moved from the clip's own picture to where the clip sits in this frame
         const tr = !it.x && look.tracer ? (clip || {}).tr : null, tsh = tr && shapeOf(tr, vt.displayHeight > vt.displayWidth), tmap = tr && tracePlace(vt), moving = !!(clip && clip.zk);
         let tm = tr && tmap(zoomAt(clip, it.a));
-        let end = 0, prev = -1;
+        let end = 0, prev = -1; const rate = it.rate || 1;
         for await (const s of sink.samples(first + it.a, first + it.b)) {
           let ts = s.timestamp - first - it.a;
           if (ts < -0.0005) { s.close(); continue; }
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
-          const d = s.duration || 1 / 30;
+          const d = (s.duration || 1 / 30) / rate, out = ts / rate; // a replay plays the same frames, each held longer
           put(s, it.a + ts); s.close();
           if (tr && moving) tm = tmap(zoomAt(clip, it.a + ts)); // the line stays on the ball's path while the crop moves
-          ctx.drawImage(back, 0, 0); if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(ts); caption(ts); veil(ts, it.len);
-          await vs.add(base + ts, d); frames++; end = ts + d;
-          if (frames % 6 === 0) say((base + ts) / total, '');
+          ctx.drawImage(back, 0, 0); if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(out); caption(out); veil(out, it.len);
+          await vs.add(base + out, d); frames++; end = out + d;
+          if (frames % 6 === 0) say((base + out) / total, '');
         }
         return end;
       })();
       const ajob = (async () => {
-        if (!as || !at || !(await at.canDecode())) return;
+        if (!as || !at || it.rate || !(await at.canDecode())) return; // a replay is silent: slowed sound is a growl, and the music carries it
         const sink = new AudioSampleSink(at), first = await at.getFirstTimestamp();
         await silence(aEnd, Math.max(0, base - aEnd));
         for await (const s of sink.samples(first + it.a, first + it.b)) {
