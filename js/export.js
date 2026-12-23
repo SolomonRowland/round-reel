@@ -236,7 +236,7 @@ export async function exportRound(r, look, opts) {
       if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
       const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who, it);
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
-      const meets = it.meet ? it.meet.map((x) => ({ at: x.at, m: meetModel(r, x.pid) })) : null;
+      const meets = it.meet ? it.meet.map((x) => ({ at: x.at, dur: x.dur || MEET_SECONDS, m: meetModel(r, x.pid) })) : null;
       const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
       // the spoken words, when the layout has captions on and this clip has some
       const capClip = look.captions ? r.clips[it.i] : null, capBox = capClip && bm ? boardRect(W, H, bm, look) : null;
@@ -251,7 +251,7 @@ export async function exportRound(r, look, opts) {
         if (wm && ts >= winAt) drawCard(ctx, W, H, wm, look, opts.photos, Math.min(1, (ts - winAt) / 0.5));
         if (it.status && ts >= 0.3 && ts < 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3)) drawStatus(ctx, W, H, it.status, look, ts - 0.3, Math.min(STATUS_SECONDS, it.len - 0.3));
         if (it.pop && ts >= it.len - POP_SECONDS) drawPop(ctx, W, H, it.pop, look, ts - (it.len - POP_SECONDS), POP_SECONDS); // BIRDIE and the like, over the end of the shot that made it
-        if (meets) { const e = meets.find((x) => ts >= x.at && ts < x.at + MEET_SECONDS); if (e) drawMeet(ctx, W, H, e.m, look, opts.photos, ts - e.at, MEET_SECONDS); } // players introduced over the filmed intro
+        if (meets) { const e = meets.find((x) => ts >= x.at && ts < x.at + x.dur); if (e) drawMeet(ctx, W, H, e.m, look, opts.photos, ts - e.at, e.dur); } // players introduced over the filmed intro
       };
       const vjob = (async () => {
         if (it.au) { // no picture was recorded, so the card is drawn over the board colour while the voice plays
@@ -263,6 +263,8 @@ export async function exportRound(r, look, opts) {
         const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), clip = r.clips[it.i], put = zoomed(painter(vt), clip);
         // a tracer drawn in the studio, moved from the clip's own picture to where the clip sits in this frame
         const tr = !it.x && look.tracer ? (clip || {}).tr : null, tsh = tr && shapeOf(tr, vt.displayHeight > vt.displayWidth), tmap = tr && tracePlace(vt), moving = !!(clip && clip.zk);
+        // The line belongs to the course, not to the screen: when the picture is zoomed, the line is zoomed with it, so a
+        // part of the flight that the zoom has cut off is out of sight until the ball comes back into the picture.
         let tm = tr && tmap(zoomAt(clip, it.a));
         let end = 0, prev = -1; const rate = it.rate || 1;
         for await (const s of sink.samples(first + it.a, first + it.b)) {
@@ -271,7 +273,7 @@ export async function exportRound(r, look, opts) {
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
           const d = (s.duration || 1 / 30) / rate, out = ts / rate; // a replay plays the same frames, each held longer
           put(s, it.a + ts); s.close();
-          if (tr && moving) tm = tmap(zoomAt(clip, it.a + ts)); // the line stays on the ball's path while the crop moves
+          if (tr && moving) tm = tmap(zoomAt(clip, it.a + ts));
           ctx.drawImage(back, 0, 0); if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(out); caption(out); veil(out, it.len);
           await vs.add(base + out, d); frames++; end = out + d;
           if (frames % 6 === 0) say((base + out) / total, '');

@@ -107,3 +107,16 @@ test('the highlight reel takes a replay along with its shot', async () => {
   assert.deepEqual(C.map((x) => (x.replay ? 'R' : '') + x.i), ['0', 'R0', '2', 'R2', '3', 'R3']);
   assert.ok(!highlightReel(r, { ...DEFAULT_LOOK }).some((x) => x.replay));
 });
+
+test('a player\'s own filmed intro plays in the opening with their card on it, and they get no second card', async () => {
+  const E = await import('../js/engine.js');
+  const r = E.newRound({}); r.started = true; r.players = [{ id: 'p1', name: 'John Doe' }, { id: 'p2', name: 'Sam Lee' }]; r.hole = 0; r.stage = 'play';
+  r.clips = [{ id: 'b', h: -1, x: true, pid: 'p2', a: 0, b: 6, dur: 6 }, { id: 'a', h: -1, x: true, a: 0, b: 5, dur: 5 }, { id: 's', h: 0, who: 'p1', a: 0, b: 4, dur: 4 }];
+  const open = (look) => E.timeline(r, { ...E.DEFAULT_LOOK, ...look }).filter((x) => x.group === 'Open');
+  let T = open({});
+  assert.deepEqual(T.map((x) => x.label), ['Intro', 'Intro clip', 'Sam'], 'the round intro first, then the player');
+  assert.deepEqual(T[2].meet, [{ pid: 'p2', at: 0.3, dur: 5.7 }], 'the card stays for the whole clip'); assert.ok(!T[1].meet);
+  T = open({ meet: true });
+  assert.deepEqual(T[1].meet.map((x) => x.pid), ['p1'], 'only the player with no clip of their own is introduced over the round intro');
+  assert.equal(T.filter((x) => (x.meet || []).some((m) => m.pid === 'p2')).length, 1);
+});
