@@ -37,6 +37,11 @@ export const newCustom = () => ({ name: 'My Game', score: 'par', count: 'best', 
 
 /** The rules in force for a round. A custom round carries its own. */
 export function rules(r) {
+  const f = rulesOf(r);
+  // Holes won and skins need someone to beat. One player on their own is scored on strokes to par, whatever game was picked.
+  return (f.score === 'holes' || f.score === 'skins') && !r.teams && Array.isArray(r.players) && r.players.length === 1 ? { ...f, score: 'par' } : f;
+}
+function rulesOf(r) {
   const f = FORMATS.find((x) => x.id === r.format) || FORMATS[0];
   if (r.format !== 'custom') return f;
   const c = { ...newCustom(), ...(r.custom || {}) };
@@ -307,10 +312,26 @@ export function matchResult(r) {
   return null; // level, or stopped before it was decided
 }
 
+/** True when one side plays alone: nobody to beat, so nothing on the video speaks of a winner, a lead or a tie. */
+export const alone = (r) => sides(r).length < 2;
+const COUNT_WORDS = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six'];
 export function leadLine(r, S, final) {
   const R = ranked(r, S), m = final ? matchResult(r) : null;
+  if (R.length < 2) { // a round played alone ends on its total, and has no lead to speak of on the way
+    if (!final || !R.length) return '';
+    const k = rules(r).score, shown = display(r, S, R[0]);
+    if (k === 'points') return 'Round total: ' + (/pt/i.test(shown || '') ? shown.replace(/pts?/i, (x) => (x.length > 2 ? 'points' : 'point')) : (shown || '0') + ' points');
+    if (k !== 'par') return 'Round complete';
+    const u = stats(r)[0]; return u && played(r) ? 'Round total: ' + u.st + ' (' + fmtPar(u.toPar) + ')' : 'Round complete';
+  }
   if (m) return m.winner.name + ' wins ' + m.text;
-  if (R.length < 2 || rankKey(r, R[0]) === rankKey(r, R[1])) return final ? 'It ends in a tie' : rules(r).score === 'holes' ? 'All square' : 'All tied up';
+  const top = R.filter((s) => rankKey(r, s) === rankKey(r, R[0]));
+  if (top.length > 1) {
+    if (!final) return rules(r).score === 'holes' ? 'All square' : top.length === R.length ? 'All tied up' : 'Tied for the lead';
+    if (R.length === 2) return 'It ends in a tie';
+    if (top.length === R.length) return (COUNT_WORDS[top.length] || top.length) + '-way tie';
+    return top.length === 2 ? shortSide(r, top[0]) + ' and ' + shortSide(r, top[1]) + ' tie for the win' : (COUNT_WORDS[top.length] || top.length) + '-way tie for the win';
+  }
   return R[0].name + (final ? ' wins' : ' leads');
 }
 
@@ -353,7 +374,7 @@ export function stats(r) {
 
 export function awards(r) {
   const st = stats(r);
-  if (!st.length || !played(r)) return [];
+  if (st.length < 2 || !played(r)) return []; // awards compare players, so a round played alone has none
   // The best figure and who has it. Two who share it are both named; more than two is simply a tie.
   const top = (f) => { const m = Math.max(...st.map(f)), w = st.filter((x) => f(x) === m); return { m, n: w.length === 1 ? w[0].name : w.length === 2 ? w[0].name + ' & ' + w[1].name : 'Tied' }; };
   const mvp = top((x) => -x.st), birdie = top((x) => x.b), pars = top((x) => x.p);
@@ -480,9 +501,9 @@ function sideCards(r, S, value) {
 export function introModel(r, look) {
   const S = sides(r);
   return {
-    eye: (look.label ? look.label.toUpperCase() + ' \u00b7 ' : '') + formatName(r).toUpperCase() + ' \u00b7 ' + r.holes + ' HOLES',
-    title: (S.length === 2 ? S[0].name + ' vs ' + S[1].name : S.length + ' players, one winner').toUpperCase(),
-    sub: rules(r).note,
+    eye: (look.label ? look.label.toUpperCase() + ' \u00b7 ' : '') + formatName(r).toUpperCase() + ' \u00b7 ' + r.holes + (r.holes === 1 ? ' HOLE' : ' HOLES'),
+    title: (S.length === 2 ? S[0].name + ' vs ' + S[1].name : S.length < 2 ? (S[0] ? S[0].name : formatName(r)) : S.length + (r.teams ? ' teams' : ' players') + ', one winner').toUpperCase(),
+    sub: S.length < 2 ? 'A solo round. ' + r.holes + (r.holes === 1 ? ' hole' : ' holes') + ', every shot on camera.' : rules(r).note,
     sides: sideCards(r, S),
   };
 }
@@ -623,7 +644,7 @@ export function infoModel(r, look, kind) {
     const word = (d) => (d <= -3 ? 'ALBATROSS' : d === -2 ? 'EAGLE' : d === -1 ? 'BIRDIE' : d === 0 ? 'PAR' : d === 1 ? 'BOGEY' : '+' + d);
     const p = r.players.find((x) => x.id === u.id), face = p ? faceOf(r, p) : { id: u.id, initial: (u.name || '?')[0].toUpperCase(), color: u.color };
     return {
-      eye: 'PLAYER OF THE ROUND', title: upper(u.name), sub: '', people: [{ face, name: '', color: u.color, lines: [] }],
+      eye: S.length < 2 ? 'ROUND SUMMARY' : 'PLAYER OF THE ROUND', title: upper(u.name), sub: '', people: [{ face, name: '', color: u.color, lines: [] }],
       rows: [
         { label: 'SCORE', val: u.st + '  (' + fmtPar(u.toPar) + ')' },
         u.b ? { label: 'BIRDIES OR BETTER', val: String(u.b) } : null,
@@ -788,7 +809,7 @@ export function timeline(r, look) {
     const i = r.clips.findIndex((c) => c.end), c = r.clips[i];
     const potr = look.potr && infoModel(r, look, 'potr') ? [{ k: 'info', kind: 'potr', group: 'Close', label: 'Best', len: INFO_SECONDS }] : [];
     if (c && (look.finalBg === 'clip' || c.au)) out.push({ k: 'clip', x: true, au: !!c.au, card: 'final', group: 'Close', h: c.h, i, id: c.id, shot: 0, who: '', label: 'Final', z: c.z || 1, a: c.a, b: c.b, len: Math.max(FINAL_SECONDS + WINNER_SECONDS, c.b - c.a) });
-    else out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS }, ...(look.stats ? [{ k: 'stats', group: 'Close', label: 'Stats', len: STATS_SECONDS }] : []), ...potr, { k: 'winner', group: 'Close', label: 'Winner', len: WINNER_SECONDS });
+    else out.push({ k: 'final', group: 'Close', label: 'Final', len: FINAL_SECONDS }, ...(look.stats ? [{ k: 'stats', group: 'Close', label: 'Stats', len: STATS_SECONDS }] : []), ...potr, ...(alone(r) ? [] : [{ k: 'winner', group: 'Close', label: 'Winner', len: WINNER_SECONDS }])); // no winner card when one plays alone
     if (out[out.length - 1].k === 'clip') { if (look.stats) out.push({ k: 'stats', group: 'Close', label: 'Stats', len: STATS_SECONDS }); out.push(...potr); }
     info('outro', 'Close', 'Outro');
   }

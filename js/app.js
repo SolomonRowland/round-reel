@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 96; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 97; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -29,6 +29,9 @@ if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true,
 if (!S.proRev || S.proRev < 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.proRev = 2; }
 // Version 2.1 made Pro Layout's scoreboard the compact one, which covers about a third less of the picture.
 if (S.proRev < 3) { proTpl().look.full = false; S.proRev = 3; }
+// rounds are always landscape now: a layout or a round being set up that was upright is turned
+for (const t of S.templates) if (t.look && t.look.shape === 'tall') t.look.shape = 'wide';
+if (S.draft && S.draft.look) S.draft.look.shape = 'wide';
 // the hitter line is the name and the shot number: the hole line above it already gives the yardage
 if (S.proRev < 4) { proTpl().look.shotInfo = false; proTpl().look.bag = false; S.proRev = 4; } // and the bag card is his to switch on
 let keptVideo = null; // the Studio's loaded video, carried across a redraw
@@ -272,9 +275,9 @@ function roundCard(r, studio) {
   const n = r.clips.length, k = lookOf(r), course = (r.course && r.course.name) || '', label = (k.label || '').trim();
   const len = n ? timeline(r, k).reduce((a, x) => a + x.len, 0) : 0, holes = played(r);
   const title = course || label || formatName(r);
-  const game = [course || label ? formatName(r) : '', r.holes + ' holes', r.course && r.course.tee ? r.course.tee + ' tees' : ''].filter(Boolean).join(' · ');
+  const game = [course || label ? formatName(r) : '', r.holes + (r.holes === 1 ? ' hole' : ' holes'), r.course && r.course.tee ? r.course.tee + ' tees' : ''].filter(Boolean).join(' · ');
   const when = dayOf(r.created);
-  const result = r.done && holes ? finalModel(r).title.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : '';
+  const result = r.done && holes ? finalModel(r).title.toLowerCase().replace(/(^|\s|\()\S/g, (c) => c.toUpperCase()) : '';
   const pills = [r.done ? `<i class="pill on">Finished</i>` : `<i class="pill live">On hole ${holeNo(r, r.hole)}</i>`, result ? `<i class="pill">${esc(result)}</i>` : holes && !r.done ? `<i class="pill">${holes} ${holes === 1 ? 'hole' : 'holes'} scored</i>` : '', r.built ? '<i class="pill">Video built</i>' : ''].filter(Boolean).join('');
   const facts = [when, n + (n === 1 ? ' clip' : ' clips'), len ? 'about ' + time(len) + ' of video' : '', roundSize(r) ? mb(roundSize(r)) : ''].filter(Boolean).join(' · ');
   return `<div class="card pad col rcard"><div class="col" style="gap:3px"><b class="rt">${esc(title)}</b><span>${esc(game)}</span><span class="muted">${esc(r.players.map((p) => p.name).join(', '))}</span></div>
@@ -601,7 +604,7 @@ function newDraft() {
     if (me.hcp !== '' && me.hcp != null) d.players[0].hcp = Math.max(0, Math.min(54, Math.round(+me.hcp) || 0));
     for (const f of ['nick', 'from', 'known', 'fun']) if ((me[f] || '').trim()) d.players[0][f] = me[f].trim(); // About Me, from the Profile
   }
-  d.look = lastLook(); d.photos = {}; if (me.fill !== false && me.photo) d.photos[d.players[0].id] = me.photo; return d;
+  d.look = lastLook(); d.look.shape = 'wide'; d.photos = {}; if (me.fill !== false && me.photo) d.photos[d.players[0].id] = me.photo; return d;
 }
 const lookLine = (k) => [k.style, k.shape === 'tall' ? 'Portrait' : 'Landscape', k.theme + ' board', musicOf(k).on ? 'Music on' : 'No music'].join(' · ');
 
@@ -660,7 +663,7 @@ function players() {
   freshen(r);
   const f = rules(r), c = r.custom;
   return `${head('Format and Players', 'home', 'Step 1 of 2')}
-  <div class="col"><h2>Format</h2>${dropdown('format', 'Format', (FORMATS.find((x) => x.id === r.format) || f).name, chips('format', FORMATS, r.format))}<p class="muted">${esc(f.note)}</p></div>
+  <div class="col"><h2>Format</h2>${dropdown('format', 'Format', (FORMATS.find((x) => x.id === r.format) || f).name, chips('format', FORMATS, r.format))}<p class="muted">${r.players.length === 1 && !r.teams ? 'With one player this is a solo round: your strokes and your score to par, with no winner or versus cards.' : esc(f.note)}</p></div>
   ${r.format === 'custom' && c ? `<div class="card pad col"><h2>Design Your Game</h2>
     <label class="col" style="gap:4px">Name<input type="text" data-custom-name maxlength="22" value="${esc(c.name)}"></label>
     <div class="col" style="gap:6px"><span>How it is scored</span><div class="opts">${chips('cscore', SCORINGS, c.score)}</div><p class="muted">${SCORINGS.find((x) => x.id === c.score).note}</p></div>
@@ -700,7 +703,7 @@ function players() {
       <button class="prow pick" data-act="add-blank"><span class="av" style="width:40px;height:40px;background-color:var(--paper)">${PERSON_SVG}</span><span class="grow"><b>Guest</b><br><span class="muted">Name only, not saved</span></span></button></div>` : ''}
     
     ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
-  ${hcpPanel(r)}
+  ${r.players.length > 1 ? hcpPanel(r) : ''}
   ${r.teams && r.teamDefs.some((t, i) => !r.players.some((p) => p.team === i)) ? `<p class="warn">${esc(r.teamDefs.filter((t, i) => !r.players.some((p) => p.team === i)).map(tName).join(' and '))} ${r.teamDefs.filter((t, i) => !r.players.some((p) => p.team === i)).length > 1 ? 'have' : 'has'} no player yet. Tap Add a Player.</p>` : ''}
   <button class="btn primary big" data-go="look">Next: Video Layout</button>`;
 }
@@ -785,7 +788,6 @@ function lookScreen() {
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
     : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
   ${lookSect('video', 'Video', true, true)}
-  <div class="col"><h2>Video Orientation</h2><div class="seg"><button data-look-shape="wide" aria-pressed="${k.shape !== 'tall'}">Landscape 16:9</button><button data-look-shape="tall" aria-pressed="${k.shape === 'tall'}">Portrait 9:16</button></div></div>
   <div class="col"><h2>Clips Filmed the Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill the Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div></div>
   ${lookSect('board', 'Scoreboard', true, false)}
   <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade'], k.style)}</div></div>
@@ -1375,6 +1377,7 @@ function render() {
   }
   if (v === 'studio') { if (ui.trx) openTracer(); else loadClipPreview(); captionsAhead(); }
   { const on = document.querySelector('.clubrow [aria-pressed=true]') || document.querySelector('.clubrow .tip'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - (on.parentNode.clientWidth - on.offsetWidth) / 2; } // the chosen club stays in view when the page redraws
+  { const tl = document.querySelector('.tl'), on = tl && tl.querySelector(`[data-sel="${ui.sel}"]`); if (on) { const a = tl.getBoundingClientRect(), b = on.getBoundingClientRect(); tl.scrollLeft += b.left - a.left - (a.width - b.width) / 2; } } // the Studio's strip stays on the part being worked on
   paint(); paintMinis();
   if (ui.exp && ui.exp.running) progress(ui.exp.p, ui.exp.label);
   window.scrollTo(0, ui.keepScroll ? y : 0); ui.keepScroll = false;
@@ -1436,6 +1439,8 @@ function hearHit(c) {
   })().catch(() => -1);
   return heard[key];
 }
+/** Leaving the tracer lands on the clip that was being traced, even when the tracer added or moved parts of the video. */
+function backToClip(r, c) { const i = timeline(r, lookOf(r)).findIndex((x) => x.k === 'clip' && x.id === c.id); if (i >= 0) ui.sel = i; ui.keepScroll = true; }
 async function openTracer() {
   const root = document.getElementById('trx'), r = round(), c = selClip(), t = ui.trx;
   if (!root || !c || !t) return;
@@ -1445,8 +1450,8 @@ async function openTracer() {
   const k = lookOf(r), [W, H] = size(k);
   t.kill = tracerEditor(root, {
     url, clip: c, look: r.look, W, H, contain: whole(c, k), state: t.s, heard: c.tr ? null : hearHit(c),
-    onDone(tr) { c.tr = tr; r.look.tracer = true; ui.trx = null; ui.msg = ''; ui.vt = { id: c.id, t: Math.max(c.a, tr.t0 - 0.6) }; save(); render(); }, // back in the Studio, ready to play from just before the hit
-    onCancel(changed) { if (changed) ask('Leave without saving?', 'The tracer you were working on will be lost.', async () => { ui.trx = null; }, 'Leave'); else { ui.trx = null; redraw(); } },
+    onDone(tr) { c.tr = tr; r.look.tracer = true; ui.trx = null; ui.msg = ''; backToClip(r, c); ui.vt = { id: c.id, t: Math.max(c.a, tr.t0 - 0.6) }; save(); render(); }, // back in the Studio, ready to play from just before the hit
+    onCancel(changed) { if (changed) ask('Leave without saving?', 'The tracer you were working on will be lost.', async () => { ui.trx = null; backToClip(r, c); }, 'Leave'); else { ui.trx = null; backToClip(r, c); redraw(); } },
     onLook(change) { Object.assign(r.look, change); save(); },
   });
 }
@@ -1599,7 +1604,7 @@ function timeLeft(p) {
 let exportLock = null; // the phone drops the keep-awake when the page is hidden, so it is asked for again on return
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && exportLock) exportLock(); else if (ui.exp && ui.exp.running) ui.exp.hid = true; });
 /** The words on the thumbnail: what you typed, or who won, or the course, or the format. */
-const thumbTitle = (r) => (r.thumb != null ? r.thumb : r.done ? finalModel(r).title.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : (lookOf(r).label || '').trim() || formatName(r));
+const thumbTitle = (r) => (r.thumb != null ? r.thumb : r.done ? finalModel(r).title.toLowerCase().replace(/(^|\s|\()\S/g, (c) => c.toUpperCase()) : (lookOf(r).label || '').trim() || formatName(r));
 async function makeThumb() {
   const r = round(), k = lookOf(r), tall = k.shape === 'tall', W = tall ? 1080 : 1280, H = tall ? 1920 : 720;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'); await loadFonts([k.font]);
@@ -1744,7 +1749,7 @@ const ACT = {
   'tpl-save'() { const d = S.tdraft; if (!d) return; keepTpl(d.tplName, d.look, d.tplId); S.tdraft = null; save(); go('layouts'); },
   'tpl-keep'() { const t = keepTpl(ui.saveName, S.draft.look); ui.saveName = ''; ui.msg = 'Saved as “' + t.name + '”. It is on the Layouts tab.'; change(); },
   'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
-  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
+  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
   'tpl-pro-reset'() { const t = proTpl(); if (t) { t.look = JSON.parse(JSON.stringify(PRO_LOOK)); t.name = 'Pro Layout'; } ui.msg = 'Pro Layout is back to how it came.'; change(); },
   'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = 'studios'; save(); go('studio'); },
   open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
