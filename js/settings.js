@@ -6,6 +6,7 @@ export const FIRST = 79;
 /** The name people see for release number `n`: 79 is 1.0, 80 is 1.1, 89 is 2.0. Earlier ones are builds and keep their number. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [89, 'December 23, 2026', ['Saved Players: keep the people you play with under Settings, Players, each with a photo and About. Tap a name on the Format and Players page to bring them into a round. Your own profile comes in the same way.', 'Home course in your Profile searches real courses, and a new round offers it with one tap.', 'The Studio is shorter: Build the Video sits right under the timeline, with Music, Captions and Thumbnail folded below it.', 'The Studio no longer loads a clip again each time something is tapped.', 'The Quick Note only lists what is truly missing.', 'Pages open faster.']],
   [88, 'December 23, 2026', ['Every clip is filmed in 4K now, at the highest quality the browser allows. Full HD is still there under Settings, Camera and Microphone, for a phone that is short on room.', 'The finished video is sharper, with better sound, and can be built in 4K.', 'A zoomed shot keeps the detail it was filmed with.', 'Shots build faster: the scoreboard is drawn once for each shot.', 'Music samples play on an iPhone, with the silent switch on too.', 'On a player\u2019s own intro clip, the card slides out after twelve seconds, or a second before a shorter clip ends.', 'A new par three photo behind the previews.']],
   [87, 'December 23, 2026', ['Film in 4K: a new Filming Quality choice under Settings, Camera and Microphone. Sharper, most of all when zoomed, for about three times the storage.', 'Pro Layout now has the new cards: the name tag that slides in, Head to Head, the Turn, Player of the Round and the Outro. Flyovers, the stakes, a shot challenge and the bag join in once there is something to show.', 'A Hole Flyover needs a course photo. Without one the plain hole card is shown.']],
   [86, 'December 23, 2026', ['Sound is recorded as it is, without the phone-call processing that made it thin and uneven.', 'Filming and the finished video are both kept at a higher quality.', 'Cards build several times faster.', 'The tracer editor has one second steps on long clips, and its camera check is quicker.']],
@@ -92,7 +93,7 @@ export const HELP = [
     id: 'start', title: 'Make Your First Video', blurb: 'From the first tee to a video saved on your phone',
     steps: [
       ['Start a round', 'On the Rounds tab, tap Create a Video, then pick Full Round. After your first video the button reads Start a New Video. For one quick shot, pick Reel instead: see the guide called Make a Reel.', 'new'],
-      ['Pick the game and the players', 'Choose the format and type each player\u2019s name. To have par and distance fill in by themselves, find your course on the same page. Then tap Next: Video Layout.', 'players'],
+      ['Pick the game and the players', 'Choose the format and type each player\u2019s name, or tap a name under Saved Players to bring in someone you saved, with their photo and About. Save people under Settings, Players. To have par and distance fill in by themselves, find your course on the same page. Then tap Next: Video Layout.', 'players'],
       ['Pick the look', 'Choose landscape or portrait, a scoreboard style and your colors. The picture at the top shows what you will get. Tap Start Filming.', 'look'],
       ['Film each shot', 'Tap Turn On Camera. Tap the player who is hitting, then the yellow button to start and again to stop. Each clip is saved under that player.', 'film'],
       ['Score the hole', 'Under Scores, set each score with \u2212 and +, then tap Finish Hole. The scorecard for that hole plays in your video.', 'scores'],
@@ -245,7 +246,9 @@ export const HELP = [
     id: 'save', title: 'Building the Video', blurb: 'Trim clips, build the video and save it to your phone', pic: 'studio',
     qa: [
       ['How do I build and save the video?', ['Open the round on the Studio tab and tap Build the Video. Keep Round Reel open and on screen while it works.', 'Then tap Save to This Phone and choose Save Video, which puts it in your Photos. On a computer, tap Download the File.']],
-      ['How long does building take?', ['On a recent phone, about as long as the video runs, sometimes less. Smaller, Faster makes a 720p file in roughly half the time.']],
+      ['Where did Music, Captions and Thumbnail go in the Studio?', ['They are folded under Build the Video. Tap Music, Captions or Thumbnail to open one. Each shows whether it is on without opening it.']],
+      ['How do I film and build in 4K?', ['Every clip is filmed in 4K when the phone allows it. The filming page shows the size next to Camera Is On. To build a 4K video, pick 4K above Build the Video. To save room, choose Full HD under Settings, Camera and Microphone.']],
+      ['How long does building take?', ['On a recent phone, about as long as the video runs, sometimes less. Smaller makes a 720p file in roughly half the time. 4K is the sharpest and takes the longest.']],
       ['How do I trim or delete a clip?', ['Tap the clip in the Studio timeline. Drag Start and End to trim it, or tap Delete This Clip.', 'On a shot longer than six seconds, Trim Around the Hit does it for you: it listens for the hit and keeps three seconds before it and eight after.']],
       ['How do I add a club or a distance after filming?', ['Tap the shot in the Studio timeline and open Shot Details. Pick the club and type the distance. They show on the scoreboard for that shot.']],
       ['Can I build the video again?', ['Yes, as often as you like while the round is on the phone. Change a score, a trim, the music or a tracer, and build again.']],
@@ -271,7 +274,7 @@ export const HELP = [
       ['There is no sound on my clips', ['The phone asks for the microphone along with the camera. Allow it in iPhone Settings, under Safari, then Microphone. If you chose an external microphone, check it under Settings, Camera and Microphone.']],
       ['A clip went under the wrong player', ['Right after filming, tap the person icon on the saved clip. Later, open the clip in the Studio and pick the player under Who Hit This Shot.']],
       ['The app says it is out of room', ['Save any finished video, then delete rounds you no longer need on the Rounds tab. Clips are the big part.']],
-      ['Building the video stops or fails', ['Keep Round Reel open and on screen until it finishes. If the phone is short on space or memory, close other apps, pick Smaller, Faster and build again.']],
+      ['Building the video stops or fails', ['Keep Round Reel open and on screen until it finishes. If the phone is short on space or memory, close other apps, pick Smaller and build again.']],
     ],
   },
 ];

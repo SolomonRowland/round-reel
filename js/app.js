@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 88; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 89; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -27,6 +27,7 @@ const proTpl = () => S.templates.find((t) => t.pro);
 if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 2; }
 // Version 1.8 added the best of the new cards to Pro Layout. A phone that already had it gets them once; what was changed by hand is kept.
 if (S.proRev !== 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.proRev = 2; }
+let keptVideo = null; // the Studio's loaded video, carried across a redraw
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -186,10 +187,7 @@ function missing(r) {
   if (noPhoto.length && (k.photoBoard || k.photoCards || (k.meet && k.meetPhoto !== false))) out.push({ t: 'Player photos', x: 'No photo yet for ' + names(noPhoto) + '.', go: 'players' });
   const noAbout = r.players.filter((p) => !(p.nick || p.from || p.known || p.fun));
   if (k.meet && noAbout.length) out.push({ t: 'Player intro cards', x: 'Nothing under About yet for ' + names(noAbout) + '.', go: 'players' });
-  if (k.stakes && !(r.stakes || '').trim()) out.push({ t: 'Match Stakes card', x: 'Nothing typed for what is at stake.', go: 'look' });
-  if (k.contest && contestHole(r) < 0) out.push({ t: 'Shot Challenge card', x: 'No hole chosen for the challenge.', go: 'look' });
-  if (k.bag && Object.values(profile().clubs || {}).filter((v) => +v > 0).length < 3) out.push({ t: "What's in the Bag card", x: 'Fewer than three club distances are saved in Settings, Profile.', go: 'look' });
-  if (k.h2h && sides(r).length !== 2) out.push({ t: 'Head to Head card', x: 'It needs exactly two players or two teams.', go: 'look' });
+  // The stakes, a shot challenge, the bag and head to head are not listed: those cards wait quietly and show once there is something for them.
   if (k.recap && k.between === 'photo' && !(r.bgs || []).length) out.push({ t: 'Photos behind the scorecard', x: 'Your Photos is chosen, and no photos are added.', go: 'look' });
   return out;
 }
@@ -250,11 +248,13 @@ function home() {
   <p class="muted" style="text-align:center">Version ${VNAME}</p>${tabs('home')}`;
 }
 
+let dayFmt = null; // made once: building it is the slow part of writing a date
+const dayOf = (t) => (dayFmt = dayFmt || new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })).format(new Date(t));
 /** One round as a card: the course, the game and who played, when, and where it stands. */
 function roundCard(r, studio) {
   if (r.reel) {
     const t = r.tag || {}, c = r.clips[0], m = reelModel(r, c);
-    const when = new Date(r.created).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    const when = dayOf(r.created);
     const pills = [c ? `<i class="pill on">Filmed</i>` : `<i class="pill live">Not filmed yet</i>`, c && c.tr ? '<i class="pill">Tracer added</i>' : '', r.built ? '<i class="pill">Video built</i>' : ''].filter(Boolean).join('');
     const facts = [when, c ? time(c.b - c.a) + ' of video' : '', roundSize(r) ? mb(roundSize(r)) : ''].filter(Boolean).join(' · ');
     return `<div class="card pad col rcard"><div class="col" style="gap:3px"><b class="rt">Reel${t.course ? ' · ' + esc(t.course) : ''}</b><span>${esc([m.facts, m.shot].filter(Boolean).join(' · ').toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase()) || 'One shot')}</span><span class="muted">${esc(t.name || '')}</span></div>
@@ -265,7 +265,7 @@ function roundCard(r, studio) {
   const len = n ? timeline(r, k).reduce((a, x) => a + x.len, 0) : 0, holes = played(r);
   const title = course || label || formatName(r);
   const game = [course || label ? formatName(r) : '', r.holes + ' holes', r.course && r.course.tee ? r.course.tee + ' tees' : ''].filter(Boolean).join(' · ');
-  const when = new Date(r.created).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const when = dayOf(r.created);
   const result = r.done && holes ? finalModel(r).title.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : '';
   const pills = [r.done ? `<i class="pill on">Finished</i>` : `<i class="pill live">On hole ${holeNo(r, r.hole)}</i>`, result ? `<i class="pill">${esc(result)}</i>` : holes && !r.done ? `<i class="pill">${holes} ${holes === 1 ? 'hole' : 'holes'} scored</i>` : '', r.built ? '<i class="pill">Video built</i>' : ''].filter(Boolean).join('');
   const facts = [when, n + (n === 1 ? ' clip' : ' clips'), len ? 'about ' + time(len) + ' of video' : '', roundSize(r) ? mb(roundSize(r)) : ''].filter(Boolean).join(' · ');
@@ -329,6 +329,16 @@ async function checkVersion() {
 }
 /* Settings is a short list of rows, one per section, and each row opens its own page. */
 const CHEV = ['M9.3 5.3 8 6.6l5.3 5.4L8 17.4l1.3 1.3L16 12z'];
+const PERSON_SVG = svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z']);
+/** The people saved under Settings, Players: each with a name, a photo and what goes on their intro card. */
+const friends = () => (S.friends = S.friends || []);
+/** Everything a saved player, or the phone's owner, brings into a round. */
+function seat(r, p, src, photo) {
+  p.name = (src.name || '').trim().slice(0, 16);
+  for (const f of ['nick', 'from', 'known', 'fun']) { if ((src[f] || '').trim()) p[f] = src[f].trim(); else delete p[f]; }
+  delete p.hcp; delete p.hcpx; if (src.hcp !== '' && src.hcp != null) { p.hcpx = Math.round(+src.hcp * 10) / 10 || 0; p.hcp = Math.max(0, Math.min(54, Math.round(+src.hcp) || 0)); }
+  r.photos = r.photos || {}; if (photo) r.photos[p.id] = photo; else delete r.photos[p.id];
+}
 const SET_ICONS = {
   profile: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z'],
   golf: ['M6.5 20V4h2v1l10 3.5-10 3.5v8z'],
@@ -382,7 +392,11 @@ function settings() {
     <p class="muted">New rounds put you in as Player 1 under this name.</p></div>
   <div class="col"><h2>My Golf</h2><div class="card pad col">
     <label class="row"><span class="grow">Handicap<br><span class="muted">Whole number, 0 to 54. Leave empty if you do not have one.</span></span><input type="number" inputmode="numeric" min="0" max="54" data-prof="hcp" value="${esc(p.hcp)}" placeholder="None" style="width:96px;text-align:center"></label>
-    <label class="col" style="gap:4px">Home course<input type="text" data-prof="course" maxlength="40" autocapitalize="words" value="${esc(p.course || '')}" placeholder="Where you play most"></label>
+    <div class="col" style="gap:4px"><label for="homeq">Home course</label>
+      <div class="row"><input id="homeq" type="text" data-prof="course" maxlength="40" autocapitalize="words" enterkeyhint="search" value="${esc(p.course || '')}" placeholder="Where you play most"><button class="btn" data-act="home-search" ${ui.hc && ui.hc.busy ? 'disabled' : ''}>Search</button></div>
+      ${p.courseId && p.courseWhere ? `<span class="muted">${esc(p.courseWhere)}</span>` : ''}
+      ${ui.hc && ui.hc.busy ? '<p class="muted">Searching\u2026</p>' : ''}${ui.hc && ui.hc.err ? `<p class="warn">${esc(ui.hc.err)}</p>` : ''}
+      ${ui.hc && ui.hc.results ? (ui.hc.results.length ? `<div class="card">${ui.hc.results.slice(0, 8).map((x) => `<button class="prow pick" data-act="home-pick" data-id="${esc(x.id)}"><span class="grow"><b>${esc(x.name)}</b><br><span class="muted">${esc([[x.city, x.state].filter(Boolean).join(', '), x.holes ? x.holes + ' holes' : ''].filter(Boolean).join(' \u00b7 '))}</span></span></button>`).join('')}</div>` : '<p class="muted">No courses were found with that name. What you typed is kept as it is.</p>') : ''}</div>
     <p class="muted">Your handicap goes with you into every new round and is used in games that play with handicaps.</p></div></div>
   <div class="col"><h2>About Me</h2><div class="card pad col">
     <div class="row"><label class="av photo ${p.photo ? 'has' : ''}" style="box-shadow:0 0 0 3px var(--pine);${p.photo ? `background-image:url(${p.photo})` : ''}" title="Add a photo">${p.photo ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="@me" aria-label="Your photo"></label>
@@ -404,6 +418,28 @@ function settings() {
   <div class="col"><h2>New Rounds Start With</h2><div class="seg">${[9, 18].map((n) => `<button data-prof-holes="${n}" aria-pressed="${(p.holes === 9 ? 9 : 18) === n}">${n} Holes</button>`).join('')}</div>
     <p class="muted">You can still change the holes and the players for each round.</p></div>
   ${saveBtn}`;
+  if (page === 'players') {
+    ui.fedit = topicId || ''; // the saved player being edited is part of the address, so the back arrow leaves it
+    const f = friends().find((x) => x.id === ui.fedit);
+    if (f) return `${head(f.name.trim() || 'New Player', 'settings/players')}${message()}
+  <div class="card pad col">
+    <div class="row"><label class="av photo ${f.photo ? 'has' : ''}" style="width:72px;height:72px;box-shadow:0 0 0 3px var(--pine);${f.photo ? `background-image:url(${f.photo})` : ''}" title="Add a photo">${f.photo ? '' : PERSON_SVG}<input type="file" accept="image/*" data-photo="@f:${f.id}" aria-label="Photo"></label>
+      <label class="col grow" style="gap:4px">Name<input type="text" data-fr="name" maxlength="16" autocapitalize="words" value="${esc(f.name)}" placeholder="Name on the scoreboard"></label></div>
+    ${f.photo ? '<button class="btn ghost danger" data-act="fr-photo-del">Remove Photo</button>' : ''}
+    <label class="col" style="gap:4px">Nickname<input type="text" data-fr="nick" maxlength="28" value="${esc(f.nick || '')}" placeholder="The California King"></label>
+    <div class="row"><label class="col grow" style="gap:4px">From<input type="text" data-fr="from" maxlength="28" value="${esc(f.from || '')}" placeholder="San Diego, California"></label><label class="col" style="gap:4px;width:92px">Handicap<input type="number" inputmode="decimal" min="0" max="54" step="0.1" data-fr="hcp" value="${f.hcp != null ? f.hcp : ''}" placeholder="10.5"></label></div>
+    <label class="col" style="gap:4px">Known for<input type="text" data-fr="known" maxlength="40" value="${esc(f.known || '')}" placeholder="Long drives, short putts"></label>
+    <label class="col" style="gap:4px">Fun line<input type="text" data-fr="fun" maxlength="40" value="${esc(f.fun || '')}" placeholder="Allergic to fairways"></label></div>
+  <button class="btn primary big" data-act="fr-done">Save</button>
+  <button class="btn ghost danger" data-act="fr-del">Delete This Player</button>`;
+    S.friends = friends().filter((x) => (x.name || '').trim() || x.photo || x.nick); // one that was added and left empty is dropped
+    return `${head('Players', 'settings')}${message()}
+  <div class="card">
+    <button class="prow pick" data-go="settings/profile"><span class="av" style="width:40px;height:40px;background-color:var(--paper);${p.photo ? `background-image:url(${p.photo})` : ''}">${p.photo ? '' : PERSON_SVG}</span><span class="grow"><b>${esc(p.name.trim() || 'You')}</b><br><span class="muted">You \u00b7 from your Profile</span></span></button>
+    ${friends().map((x) => `<button class="prow pick" data-act="fr-edit" data-id="${x.id}"><span class="av" style="width:40px;height:40px;background-color:var(--paper);${x.photo ? `background-image:url(${x.photo})` : ''}">${x.photo ? '' : PERSON_SVG}</span><span class="grow"><b>${esc(x.name.trim() || 'No name yet')}</b><br><span class="muted">${esc([x.nick, x.from, x.hcp != null && x.hcp !== '' ? 'Handicap ' + x.hcp : ''].filter(Boolean).join(' \u00b7 ') || 'Tap to fill in')}</span></span></button>`).join('')}
+  </div>
+  <button class="btn primary big" data-act="fr-add">Add a Player</button>`;
+  }
   if (page === 'mic') return `${head('Camera and Microphone', 'settings')}${message()}
   <div class="card pad col"><b>Filming Quality</b>
     <div class="seg"><button data-big="1" aria-pressed="${p.big !== false}">4K</button><button data-big="" aria-pressed="${p.big === false}">Full HD</button></div>
@@ -451,6 +487,7 @@ function settings() {
   <div class="card">
     ${srow('settings/profile', SET_ICONS.profile, 'Profile', esc([p.name || 'No name yet', p.hcp !== '' && p.hcp != null ? 'Handicap ' + p.hcp : 'No handicap', a ? a.email || a.name : nclubs ? nclubs + (nclubs === 1 ? ' club' : ' clubs') + ' with distances' : 'no club distances yet'].join(' · ')))}
     ${srow('settings/rounds', SET_ICONS.rounds, 'New Rounds', (p.holes === 9 ? 9 : 18) + ' holes · ' + (p.fill !== false ? 'you are Player 1' : 'Player 1 is left empty'))}
+    ${srow('settings/players', SET_ICONS.profile, 'Players', friends().length ? friends().length + (friends().length === 1 ? ' saved player' : ' saved players') : 'Save the people you play with')}
     ${srow('settings/mic', SET_ICONS.mic, 'Camera and Microphone', (p.big !== false ? '4K, ' : 'Full HD, ') + (p.micId ? esc(p.micName || 'chosen microphone') : 'phone\u2019s microphone'))}
     ${srow('settings/look', SET_ICONS.look, 'Appearance', themeName)}
   </div>
@@ -611,7 +648,9 @@ function players() {
     ${r.teamDefs.length > 2 ? `<button class="btn ghost danger" data-act="del-team" data-i="${i}">Remove</button>` : ''}</div>
     ${swatches('team-color-' + i, t.color)}</div>`).join('')}
     ${r.teamDefs.length < 6 ? '<button class="btn" data-act="add-team">Add a Team</button>' : ''}</div>` : ''}
-  <div class="col"><h2>Players, ${r.players.length} of 12</h2><div class="card">${r.players.map((p, i) => `<div class="prow">
+  <div class="col"><h2>Players, ${r.players.length} of 12</h2>
+    <div class="col" style="gap:6px"><span class="muted">Saved Players</span><div class="opts">${profile().name.trim() ? `<button class="chip" style="width:auto" data-seat="@me" aria-pressed="${!!r.me && r.players.some((x) => x.id === r.me)}">${esc(profile().name.trim())}</button>` : ''}${friends().filter((x) => x.name.trim()).map((x) => `<button class="chip" style="width:auto" data-seat="${x.id}" aria-pressed="${r.players.some((q) => q.fid === x.id)}">${esc(x.name.trim())}</button>`).join('')}<button class="chip" style="width:auto" data-go="settings/players">Edit Saved Players</button></div></div>
+    <div class="card">${r.players.map((p, i) => `<div class="prow">
     <label class="av photo ${r.photos && r.photos[p.id] ? 'has' : ''}" style="box-shadow:0 0 0 3px ${sideColor(r, p, i)};${r.photos && r.photos[p.id] ? `background-image:url(${r.photos[p.id]})` : ''}" title="Add a photo">
       ${r.photos && r.photos[p.id] ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(pName(p, i))}"></label>
     <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" placeholder="Player ${i + 1}" autocapitalize="words" data-player-name="${i}" maxlength="16">
@@ -623,7 +662,8 @@ function players() {
       <label class="col" style="gap:4px">Nickname<input type="text" data-pnick="${i}" maxlength="28" value="${esc(p.nick || '')}" placeholder="The California King"></label>
       <div class="row"><label class="col grow" style="gap:4px">From<input type="text" data-pfrom="${i}" maxlength="28" value="${esc(p.from || '')}" placeholder="San Diego, California"></label><label class="col" style="gap:4px;width:92px">Handicap<input type="number" inputmode="decimal" min="0" max="54" step="0.1" data-hcpx="${i}" value="${p.hcpx != null ? p.hcpx : p.hcp != null ? p.hcp : ''}" placeholder="10.5"></label></div>
       <label class="col" style="gap:4px">Known for<input type="text" data-pknown="${i}" maxlength="40" value="${esc(p.known || '')}" placeholder="Long drives, short putts"></label>
-      <label class="col" style="gap:4px">Fun line<input type="text" data-pfun="${i}" maxlength="40" value="${esc(p.fun || '')}" placeholder="Allergic to fairways"></label></div>` : ''}
+      <label class="col" style="gap:4px">Fun line<input type="text" data-pfun="${i}" maxlength="40" value="${esc(p.fun || '')}" placeholder="Allergic to fairways"></label>
+      ${!p.fid && p.id !== r.me && p.name.trim() ? `<button class="btn" data-act="fr-keep" data-i="${i}">Save ${esc(p.name.trim())} to My Players</button>` : ''}</div>` : ''}
     ${!r.teams && ui.pcolor === i ? `<div class="pad col" style="gap:8px;border-top:1px solid var(--line)"><span class="muted">Color for ${esc(pName(p, i))}</span>${swatches('player-color-' + i, p.color || SOLO_COLORS[i % SOLO_COLORS.length])}</div>` : ''}`).join('')}</div>
     ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a Player</button>' : ''}
     
@@ -677,6 +717,7 @@ function coursePanel(r) {
   }
   return `<div class="col"><h2>Course</h2><div class="card pad col">
     <div class="row"><input type="text" data-course-q value="${esc(c.q || '')}" placeholder="Course name" aria-label="Course name" enterkeyhint="search" autocapitalize="words"><button class="btn" data-act="course-search" ${c.busy ? 'disabled' : ''}>Search</button></div>
+    ${!r.course && profile().courseId && !c.results ? `<button class="btn" data-act="course-home" ${c.busy ? 'disabled' : ''}>Use ${esc(profile().course)}</button>` : ''}
     <button class="btn" data-act="course-near" ${c.busy ? 'disabled' : ''}>Find Courses Near Me</button>
     ${c.busy ? `<p class="muted">${esc(c.busy)}</p>` : ''}${c.err ? `<p class="warn">${esc(c.err)}</p>` : ''}
     ${c.results ? (c.results.length ? `<div class="card">${c.results.map((x) => `<button class="prow pick" data-act="course-view" data-id="${esc(x.id)}" ${c.busy ? 'disabled' : ''}><span class="grow"><b>${esc(x.name)}</b><br><span class="muted">${esc([where(x), x.kind, x.holes ? x.holes + ' holes' : '', x.par ? 'Par ' + x.par : '', x.miles != null ? x.miles.toFixed(1) + ' mi away' : ''].filter(Boolean).join(' · '))}</span></span><span class="chev" aria-hidden="true">›</span></button>`).join('')}</div><p class="muted">Tap your course, then pick your tees.</p>` : '<p class="note">No courses found. Try part of the name, or skip this and enter each hole by hand.</p>') : ''}
@@ -1086,29 +1127,29 @@ function studio() {
     ${k.flyover && it && it.k === 'hole' ? `<div class="card pad col"><h2>Hole Note</h2><input type="text" data-hnote="${it.h}" maxlength="44" value="${esc((r.hnotes || {})[it.h] || '')}" placeholder="Water Left, Bunker Short" aria-label="Note for hole ${holeNo(r, it.h)}"></div>` : ''}
     ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${holeNo(r, it.h)}</h2>${scoreEntry(r, it.h)}</div>` : ''}
     ${musicOf(k).on && it ? `<div class="col"><h2>Music on This Part</h2><div class="seg">${LEVELS.map(([v, n]) => `<button data-mlev="${v}" aria-pressed="${((r.mlev || {})[partKey(it)] ?? 1) === v}">${n}</button>`).join('')}</div></div>` : ''}
-    ${drop('mus', `Music<br><span class="muted">${musicOf(k).on ? 'On' : 'Off'}</span>`, musicPanel(r, k).replace(/<p class="muted">[^<]*<\/p>/g, ''), musicOf(k).on || ui.musOpen)}
-    <div class="card pad col"><h2>Captions</h2>
-      <div class="card"><button class="toggle" data-act="cap-on" aria-pressed="${!!k.captions}"><span>Show captions on the video</span><span class="track"><i></i></span></button></div>
-      ${k.captions ? `<div class="col"><h2>Caption Text</h2><div class="seg"><button data-capcolor="white" aria-pressed="${k.capColor !== 'black'}">White</button><button data-capcolor="black" aria-pressed="${k.capColor === 'black'}">Black</button></div></div>
-      <div class="col"><h2>Caption Style</h2><div class="seg"><button data-capcard="1" aria-pressed="${k.capCard !== false}">On a Card</button><button data-capcard="0" aria-pressed="${k.capCard === false}">Text Only</button></div></div>` : ''}
-      ${k.captions ? (ui.cap ? `<p class="note" id="capmsg">${esc(ui.cap.label)}</p>` : `${(() => { const done = r.clips.filter((c) => c.cap).length, all = r.clips.length; return `<button class="btn ${done < all ? 'primary' : ''}" data-act="cap-write" ${all ? '' : 'disabled'}>${done && done >= all ? 'Write Them Again' : done ? 'Write Captions for the Other ' + (all - done) : 'Write Captions'}</button>
-        <p class="muted">${done ? done + ' of ' + all + (all === 1 ? ' clip' : ' clips') + ' written.' : 'The first time downloads about 45 MB. Use Wi-Fi.'}</p>`; })()}`) : ''}
-      ${k.captions && clip && !ui.cap ? `<label class="col" style="gap:4px">Captions for this clip<textarea data-cap rows="${Math.max(2, Math.min(6, (clip.cap || []).length + 1))}" placeholder="${clip.cap ? 'No words were heard in this clip. Type some here if you like.' : 'Not written yet. Tap the button above, or type here.'}">${esc((clip.cap || []).map((x) => x.t).join('\n'))}</textarea></label>` : ''}</div>
-    ${r.reel ? '' : `<div class="card pad col"><h2>Thumbnail</h2>
-      <input type="text" data-thumb maxlength="40" value="${esc(thumbTitle(r))}" placeholder="Big words for the picture" aria-label="Thumbnail words">
-      <button class="btn" data-act="thumb">Make a Thumbnail from This Frame</button>
-      ${ui.thumb ? `<img class="result" id="thumb" src="${ui.thumb.url}" alt="Your thumbnail">${ui.thumb.file && navigator.canShare && navigator.canShare({ files: [ui.thumb.file] }) ? '<button class="btn primary" data-act="thumb-save">Save to This Phone</button>' : `<a class="btn primary" href="${ui.thumb.url}" download="${ui.thumb.name}">Download</a>`}` : ''}</div>`}
     <div class="card pad col"><h2>Export</h2>
-      <div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller, Faster']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
+      <div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
       ${e && e.running ? `<p class="muted">Building your video.</p>`
     : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}
       ${(() => { const hl = r.reel ? [] : highlightReel(r, k), n = hl.filter((x) => x.k === 'clip').length; return n && n < T.filter((x) => x.k === 'clip' && !x.x).length ? `<button class="btn" data-act="export-hl">Build Highlights \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(hl.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}`}
-      ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && ui.size !== 720 ? '<button class="btn" data-act="export-small">Try Smaller, Faster</button>' : ''}` : ''}
+      ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && ui.size !== 720 ? '<button class="btn" data-act="export-small">Try Smaller</button>' : ''}` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
         <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · ${e.kept && e.at ? 'built ' + new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. Changes made since then are not in it until you build again.' : 'built in ' + Math.round(e.took) + ' seconds. ' + esc(e.note)}</p>
         ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to This Phone</button>' : ''}
         <a class="btn" href="${e.url}" download="${e.name}">Download the File</a>
         ${e.mp4 ? '' : '<p class="muted">This browser made a WebM file. Safari on iPhone makes MP4.</p>'}` : ''}</div>
+    ${drop('mus', `Music<br><span class="muted">${musicOf(k).on ? 'On \u00b7 ' + esc(musicOf(k).track === 'own' ? 'your own file' : (TRACKS.find((t) => t.id === musicOf(k).track) || {}).name || '') : 'Off'}</span>`, musicPanel(r, k).replace(/<p class="muted">[^<]*<\/p>/g, ''), ui.musOpen || !!window.RR_FOLDS_OPEN)}
+    <details class="drop" data-fold="caps" ${(ui.folds.caps ?? !!window.RR_FOLDS_OPEN) ? 'open' : ''}><summary><span class="grow">Captions<br><span class="muted">${k.captions ? (ui.cap ? esc(ui.cap.label) : 'On') : 'Off'}</span></span></summary><div class="col">
+      <div class="card"><button class="toggle" data-act="cap-on" aria-pressed="${!!k.captions}"><span>Show captions on the video</span><span class="track"><i></i></span></button></div>
+      ${k.captions ? `<div class="col"><h2>Caption Text</h2><div class="seg"><button data-capcolor="white" aria-pressed="${k.capColor !== 'black'}">White</button><button data-capcolor="black" aria-pressed="${k.capColor === 'black'}">Black</button></div></div>
+      <div class="col"><h2>Caption Style</h2><div class="seg"><button data-capcard="1" aria-pressed="${k.capCard !== false}">On a Card</button><button data-capcard="0" aria-pressed="${k.capCard === false}">Text Only</button></div></div>` : ''}
+      ${k.captions ? (ui.cap ? `<p class="note" id="capmsg">${esc(ui.cap.label)}</p>` : `${(() => { const done = r.clips.filter((c) => c.cap).length, all = r.clips.length; return `<button class="btn ${done < all ? 'primary' : ''}" data-act="cap-write" ${all ? '' : 'disabled'}>${done && done >= all ? 'Write Them Again' : done ? 'Write Captions for the Other ' + (all - done) : 'Write Captions'}</button>
+        <p class="muted">${done ? done + ' of ' + all + (all === 1 ? ' clip' : ' clips') + ' written.' : 'The first time downloads about 45 MB. Use Wi-Fi.'}</p>`; })()}`) : ''}
+      ${k.captions && clip && !ui.cap ? `<label class="col" style="gap:4px">Captions for this clip<textarea data-cap rows="${Math.max(2, Math.min(6, (clip.cap || []).length + 1))}" placeholder="${clip.cap ? 'No words were heard in this clip. Type some here if you like.' : 'Not written yet. Tap the button above, or type here.'}">${esc((clip.cap || []).map((x) => x.t).join('\n'))}</textarea></label>` : ''}</div></details>
+    ${r.reel ? '' : `<details class="drop" data-fold="thumb" ${(ui.folds.thumb ?? (!!ui.thumb || !!window.RR_FOLDS_OPEN)) ? 'open' : ''}><summary><span class="grow">Thumbnail</span></summary><div class="col">
+      <input type="text" data-thumb maxlength="40" value="${esc(thumbTitle(r))}" placeholder="Big words for the picture" aria-label="Thumbnail words">
+      <button class="btn" data-act="thumb">Make a Thumbnail from This Frame</button>
+      ${ui.thumb ? `<img class="result" id="thumb" src="${ui.thumb.url}" alt="Your thumbnail">${ui.thumb.file && navigator.canShare && navigator.canShare({ files: [ui.thumb.file] }) ? '<button class="btn primary" data-act="thumb-save">Save to This Phone</button>' : `<a class="btn primary" href="${ui.thumb.url}" download="${ui.thumb.name}">Download</a>`}` : ''}</div></details>`}
     ${r.reel ? '' : '<button class="btn" data-act="roster" data-from="studio">Edit Players</button>'}
     <p class="note">${r.clips.length} ${r.clips.length === 1 ? 'clip is' : 'clips are'} stored on this device${r.backed ? ', backed up ' + new Date(r.backed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}.</p>
     ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}
@@ -1276,6 +1317,7 @@ function render() {
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
   const ov = document.getElementById('clipv'); if (ov && clipFor && ov.readyState) ui.vt = { id: clipFor, t: ov.currentTime }; // a redraw keeps the clip where it was
+  keptVideo = ov && ov.dataset.clip && ov.readyState ? ov : null; // and the loaded video itself, so a tap in the Studio does not load the clip again
   if (v !== 'studio') ui.trx = null;
   if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
   app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel'].includes(v) ? '' : 'tabbed';
@@ -1311,16 +1353,24 @@ async function clipSource(id) {
 }
 let shownAt = null; // the clip picture on screen in the Studio, and its moment
 const clipTime = (vid) => (shownAt && shownAt.el === vid && Math.abs(shownAt.t - vid.currentTime) < 0.2 ? shownAt.t : vid.currentTime);
+
 async function loadClipPreview() {
   const r = round(), it = timeline(r, lookOf(r))[ui.sel], el = document.getElementById('clipv');
-  if (!el || !it || it.k !== 'clip') return;
+  if (!el || !it || it.k !== 'clip') { keptVideo = null; return; }
+  if (keptVideo && keptVideo !== el && keptVideo.dataset.clip === it.id && clipFor === it.id && clipUrl) { // the same clip as before the redraw: its video is put back as it was
+    const c = r.clips[it.i], kv = keptVideo; keptVideo = null;
+    kv.setAttribute('style', el.getAttribute('style') || ''); el.replaceWith(kv);
+    if (c && (kv.currentTime < c.a - 0.05 || kv.currentTime > c.b + 0.05)) kv.currentTime = c.a || 0.001; // the trim moved past where it stood
+    paint(); return;
+  }
+  keptVideo = null;
   await clipSource(it.id);
   if (clipFor !== it.id) return;
   const now = document.getElementById('clipv');
   if (!now) return;
   if (!clipUrl) { ui.msg = 'This clip is missing from this device.'; return; }
   const c0 = r.clips[it.i], keep = ui.vt && ui.vt.id === it.id && c0 && ui.vt.t >= c0.a && ui.vt.t <= c0.b ? ui.vt.t : 0;
-  now.src = clipUrl + '#t=' + (keep || it.a || 0.001);
+  now.dataset.clip = it.id; now.src = clipUrl + '#t=' + (keep || it.a || 0.001);
   // The line is drawn for the picture that is really on screen. A video's clock can run a picture ahead of what is shown,
   // which on a moving camera would put the line a little off the course, so each picture reports its own moment.
   now.onplay = () => {
@@ -1673,6 +1723,18 @@ const ACT = {
   'trace-next'() { const r = round(), T = timeline(r, lookOf(r)), i = T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.x && !(r.clips[x.i] || {}).tr); if (i < 0) return; ui.sel = i; ui.trx = { id: T[i].id, s: {} }; render(); },
   'trace-del'() { const c = selClip(); if (!c || !c.tr) return; ask('Remove this tracer?', 'The line on this shot is deleted. The clip itself is not touched.', async () => { delete c.tr; save(); }, 'Remove'); },
   'trace-on'() { round().look.tracer = true; change(); },
+  async 'home-search'() {
+    const q = (profile().course || '').trim(), h = (ui.hc = { busy: true, err: '', results: null });
+    if (q.length < 3) { h.busy = false; h.err = 'Type at least three letters of the course name.'; return redraw(); }
+    redraw();
+    try { h.results = await searchCourses(q); } catch (e) { h.err = navigator.onLine === false ? 'There is no signal. Try again when you are connected.' : e.message || 'The search did not work.'; }
+    h.busy = false; if (where() === 'settings/profile') redraw();
+  },
+  'home-pick'(d) {
+    const x = ((ui.hc || {}).results || []).find((c) => String(c.id) === String(d.id)), p = profile(); if (!x) return;
+    p.course = x.name.slice(0, 40); p.courseId = x.id; p.courseWhere = [x.city, x.state].filter(Boolean).join(', '); ui.hc = null; ui.msg = 'Home course saved.'; change();
+  },
+  'course-home'() { const p = profile(); if (p.courseId) return ACT['course-view']({ id: p.courseId }); },
   async 'course-search'() {
     const c = (ui.course = ui.course || {}), q = (c.q || '').trim(); if (q.length < 3) { c.err = 'Type at least three letters of the course name.'; return redraw(); }
     c.busy = 'Searching…'; c.err = ''; redraw();
@@ -1749,9 +1811,20 @@ const ACT = {
   'del-logo'() { const r = subject(); if (r && r.look) r.look.logo = ''; save(); redraw(); },
   'del-bg'(d) { ask('Remove this photo?', 'The photo is taken out of the cards between holes and deleted from Round Reel. It stays in your phone\u2019s own photo library.', async () => { const r = S.draft; r.bgs = (r.bgs || []).filter((x) => x !== d.id); await deleteClip(d.id).catch(() => {}); save(); }, 'Remove'); },
   'crop-cancel'() { ui.crop = null; redraw(); },
-  'crop-save'() { if (ui.crop.id === '@me') profile().photo = saveCrop(); else { const r = subject(); r.photos = r.photos || {}; r.photos[ui.crop.id] = saveCrop(); } ui.crop = null; change(); },
+  'crop-save'() { if (ui.crop.id === '@me') profile().photo = saveCrop(); else if (ui.crop.id.startsWith('@f:')) { const f = friends().find((x) => x.id === ui.crop.id.slice(3)); if (f) f.photo = saveCrop(); } else { const r = subject(); r.photos = r.photos || {}; r.photos[ui.crop.id] = saveCrop(); } ui.crop = null; change(); },
   'prof-photo-del'() { delete profile().photo; change(); },
   'del-photo'(d) { const r = subject(), i = r.players.findIndex((p) => p.id === d.id); ask('Remove this photo?', 'The photo of ' + (i >= 0 ? pName(r.players[i], i) : 'this player') + ' is taken off this round. It stays in your phone\u2019s own photo library.', async () => { delete r.photos[d.id]; save(); }, 'Remove'); },
+  'fr-add'() { const f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: '' }; friends().push(f); save(); go('settings/players/' + f.id); },
+  'fr-edit'(d) { go('settings/players/' + d.id); },
+  'fr-done'() { const f = friends().find((x) => x.id === ui.fedit); if (f && !f.name.trim() && !f.photo && !f.nick) S.friends = friends().filter((x) => x !== f); save(); go('settings/players'); },
+  'fr-photo-del'() { const f = friends().find((x) => x.id === ui.fedit); if (f) delete f.photo; change(); },
+  'fr-del'() { const f = friends().find((x) => x.id === ui.fedit); if (!f) return; ask('Delete this player?', (f.name.trim() || 'This player') + ' is removed from your saved players. Rounds already made keep them.', async () => { S.friends = friends().filter((x) => x !== f); save(); go('settings/players'); }, 'Delete'); },
+  'fr-keep'(d) { // a player typed in for one round, saved for the next
+    const r = S.draft, p = r && r.players[+d.i]; if (!p || !p.name.trim()) return;
+    const f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: p.name.trim() }; for (const k of ['nick', 'from', 'known', 'fun']) if (p[k]) f[k] = p[k];
+    if (p.hcpx != null) f.hcp = p.hcpx; else if (p.hcp != null) f.hcp = p.hcp; if (r.photos && r.photos[p.id]) f.photo = r.photos[p.id];
+    friends().push(f); p.fid = f.id; ui.msg = f.name + ' is saved to your players.'; change();
+  },
   'add-player'() { const r = S.draft, n = r.players.length; r.players.push({ id: 'p' + Date.now().toString(36) + n, name: '', team: n % r.teamDefs.length }); change(); },
   'del-player'(d) {
     const r = S.draft, i = +d.i, p = r.players[i]; if (!p) return;
@@ -1943,6 +2016,16 @@ app.addEventListener('click', (ev) => {
   if (d.clipwho) { const it = timeline(r, lookOf(r))[ui.sel]; const c = it && r.clips[it.i]; if (c) { c.x = d.clipwho === 'extra'; if (!c.x) { c.who = d.clipwho; delete c.after; if (c.h < 0) c.h = 0; } } return change(); }
   if (d.par) { r.pars[r.hole] = +d.par; return change(); }
   if (d.score) { setScore(r, +d.h, d.score, +d.d); return change(); }
+  if (d.seat) { // a saved player, or the phone's owner, tapped into or out of the round being set up
+    const r = S.draft; if (!r) return;
+    const me = d.seat === '@me', src = me ? profile() : friends().find((x) => x.id === d.seat); if (!src) return;
+    const at = r.players.findIndex((p) => (me ? p.id === r.me : p.fid === d.seat));
+    if (at >= 0) { if (r.players.length < 2) return; const p = r.players[at]; r.players.splice(at, 1); delete r.photos[p.id]; if (me) delete r.me; return change(); }
+    let p = r.players.find((x) => !x.name.trim() && !x.fid && x.id !== r.me && !(r.photos || {})[x.id]);
+    if (!p) { if (r.players.length >= 12) { ui.msg = 'A round holds 12 players.'; return redraw(); } p = { id: 'p' + Date.now().toString(36) + r.players.length, name: '', team: r.players.length % r.teamDefs.length }; r.players.push(p); }
+    seat(r, p, src, src.photo); if (me) r.me = p.id; else p.fid = d.seat;
+    return change();
+  }
   if (d.sel) { ui.sel = +d.sel; return redraw(); }
   if (d.size) { ui.size = +d.size; return redraw(); }
 });
@@ -1955,7 +2038,9 @@ app.addEventListener('input', (ev) => {
     if (d.rtag === 'name' && view() !== 'reel' && round().players[0]) round().players[0].name = t.name.trim() || 'Player';
     save(); paint();
   }
-  else if (d.prof) { const p = profile(); if (d.prof === 'name') p.named = true; p[d.prof] = d.prof === 'hcp' ? (el.value === '' ? '' : Math.max(0, Math.min(54, Math.round(+el.value) || 0))) : el.value; save(); }
+  else if (d.prof) { const p = profile(); if (d.prof === 'name') p.named = true; if (d.prof === 'course' && el.value !== p.course) { delete p.courseId; delete p.courseWhere; } // typed over: no longer the course that was picked
+    p[d.prof] = d.prof === 'hcp' ? (el.value === '' ? '' : Math.max(0, Math.min(54, Math.round(+el.value) || 0))) : el.value; save(); }
+  else if (d.fr) { const f = friends().find((x) => x.id === ui.fedit); if (f) { f[d.fr] = d.fr === 'hcp' ? (el.value === '' ? '' : Math.max(0, Math.min(54, Math.round(+el.value * 10) / 10 || 0))) : el.value; save(); } }
   else if (d.club) { const p = profile(), n = parseInt(el.value, 10); if (n > 0) p.clubs[d.club] = Math.min(400, n); else delete p.clubs[d.club]; save(); }
   else if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
   else if (d.pknown != null) { r.players[+d.pknown].known = el.value; save(); }
@@ -2045,6 +2130,7 @@ app.addEventListener('change', async (ev) => {
 app.addEventListener('toggle', (ev) => { const id = ev.target.dataset && ev.target.dataset.fold; if (id) ui.folds[id] = ev.target.open; }, true);
 app.addEventListener('submit', (ev) => { if ('auth' in ev.target.dataset) { ev.preventDefault(); submitAuth(); } });
 app.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset && 'courseQ' in ev.target.dataset) { ev.preventDefault(); ev.target.blur(); ACT['course-search'](); } });
+app.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'homeq') { ev.preventDefault(); profile().course = ev.target.value; ev.target.blur(); ACT['home-search'](); } });
 // drag to move the photo in the cropper
 let dragAt = null;
 app.addEventListener('pointerdown', (ev) => { if (ev.target.id === 'cropcv') { dragAt = [ev.clientX, ev.clientY]; ev.target.setPointerCapture(ev.pointerId); } });

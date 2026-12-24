@@ -921,7 +921,8 @@ export function drawCover(ctx, img, W, H) {
 let scenePhoto = null;
 export const sceneReady = typeof Image === 'undefined' ? Promise.resolve() : new Promise((done) => {
   // a weak signal can drop the photo, so it is asked for up to three times before the drawn hole stands in
-  const load = (left) => { const img = new Image(); img.onload = () => { scenePhoto = img; done(); }; img.onerror = () => (left > 1 ? setTimeout(() => load(left - 1), 1500) : done()); img.src = new URL('../assets/par3.jpg', import.meta.url).href; };
+  // the photo is unpacked ahead of time, so the first preview does not stall while it is read
+  const load = (left) => { const img = new Image(); img.onload = () => { const ok = () => { scenePhoto = img; done(); }; if (img.decode) img.decode().then(ok, ok); else ok(); }; img.onerror = () => (left > 1 ? setTimeout(() => load(left - 1), 1500) : done()); img.src = new URL('../assets/par3.jpg', import.meta.url).href; };
   load(3);
 });
 export function drawScene(ctx, W, H) {
