@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 100; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 101; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -486,8 +486,7 @@ function settings() {
     <div><b>Version ${VNAME}</b><br><span class="muted">${versionLine()}</span></div>
     <button class="btn ${newer ? 'primary' : ''}" data-act="update-app" ${ui.updating ? 'disabled' : ''}>Update App</button>
     <p class="muted">Updating reloads the app with the newest version. Your rounds, clips and settings are not touched.</p></div>
-  <div class="col"><h2>What Changed</h2><div class="card">${CHANGES.filter(([v]) => v >= FIRST).map(([v, when, lines], i) => fold('Version ' + versionName(v) + (v === VERSION ? ' (this one)' : ''), `<p class="muted">${esc(when)}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`, i === 0)).join('')}</div></div>
-  <div class="col"><h2>Before Version 1.0</h2><div class="card">${CHANGES.filter(([v]) => v < FIRST).map(([v, when, lines]) => fold('Build ' + v, `<p class="muted">${esc(when)}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`, false)).join('')}</div></div>`;
+  <div class="col"><h2>What Changed</h2><div class="card">${CHANGES.filter(([v]) => v >= FIRST).map(([v, when, lines], i) => fold('Version ' + versionName(v) + (v === VERSION ? ' (this one)' : ''), `<p class="muted">${esc(when)}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`, i === 0)).join('')}</div></div>`;
   if (page === 'storage') return `${head('Storage', 'settings')}${message()}
   <div class="card pad col">${ui.store ? `<div><b>${mb(ui.store.usage)} used</b><br><span class="muted">${ui.store.quota ? 'of about ' + mb(ui.store.quota) + ' this browser allows Round Reel' : 'on this phone'}</span></div>` : ''}
     <span>${S.rounds.length} ${S.rounds.length === 1 ? 'round' : 'rounds'} and ${S.templates.length} ${S.templates.length === 1 ? 'layout' : 'layouts'} are saved on this phone.</span>
@@ -760,7 +759,6 @@ function coursePanel(r) {
   }
   return `<div class="col"><h2>Course</h2><div class="card pad col">
     <div class="row"><input type="text" data-course-q value="${esc(c.q || '')}" placeholder="Course name" aria-label="Course name" enterkeyhint="search" autocapitalize="words"><button class="btn" data-act="course-search" ${c.busy ? 'disabled' : ''}>Search</button></div>
-    ${!r.course && profile().courseId && !c.results ? `<button class="btn" data-act="course-home" ${c.busy ? 'disabled' : ''}>Use ${esc(profile().course)}</button>` : ''}
     <button class="btn" data-act="course-near" ${c.busy ? 'disabled' : ''}>Find Courses Near Me</button>
     ${c.busy ? `<p class="muted">${esc(c.busy)}</p>` : ''}${c.err ? `<p class="warn">${esc(c.err)}</p>` : ''}
     ${c.results ? (c.results.length ? `<div class="card">${c.results.map((x) => `<button class="prow pick" data-act="course-view" data-id="${esc(x.id)}" ${c.busy ? 'disabled' : ''}><span class="grow"><b>${esc(x.name)}</b><br><span class="muted">${esc([where(x), x.kind, x.holes ? x.holes + ' holes' : '', x.par ? 'Par ' + x.par : '', x.miles != null ? x.miles.toFixed(1) + ' mi away' : ''].filter(Boolean).join(' · '))}</span></span><span class="chev" aria-hidden="true">›</span></button>`).join('')}</div><p class="muted">Tap your course, then pick your tees.</p>` : '<p class="note">No courses found. Try part of the name, or skip this and enter each hole by hand.</p>') : ''}
@@ -1654,7 +1652,7 @@ async function writeCaptionsNow(missingOnly) {
     try {
       const C = await import('./captions.js');
       // a model that downloads and then never starts is given up on after a minute of silence, so nothing waits on it for ever
-      await Promise.race([C.loadSpeech((f) => tell('Downloading the speech model, ' + Math.round(f * 100) + '%. This only happens once.')),
+      await Promise.race([C.loadSpeech((f) => tell(f >= 0.995 ? 'Starting the speech model. This can take a minute the first time.' : 'Downloading the speech model, ' + Math.round(f * 100) + '%. This only happens once.')),
         new Promise((ok, no) => { const iv = setInterval(() => { if (!ui.cap) clearInterval(iv); else if (Date.now() - (ui.capAt || 0) > 60000) { clearInterval(iv); no(new Error('the speech model did not start on this phone. Close other apps and try again')); } }, 2000); })]);
       let n = 0, heard = 0;
       for (const c of todo) {
@@ -1815,7 +1813,6 @@ const ACT = {
     const x = ((ui.hc || {}).results || []).find((c) => String(c.id) === String(d.id)), p = profile(); if (!x) return;
     p.course = x.name.slice(0, 40); p.courseId = x.id; p.courseWhere = [x.city, x.state].filter(Boolean).join(', '); ui.hc = null; ui.msg = 'Home course saved.'; change();
   },
-  'course-home'() { const p = profile(); if (p.courseId) return ACT['course-view']({ id: p.courseId }); },
   async 'course-search'() {
     const c = (ui.course = ui.course || {}), q = (c.q || '').trim(); if (q.length < 3) { c.err = 'Type at least three letters of the course name.'; return redraw(); }
     c.busy = 'Searching…'; c.err = ''; redraw();

@@ -14,12 +14,29 @@ export const TRACKS = [
   { id: 'dew', name: 'Dew on the Grass', mood: '2:32', file: 'audio/dew-on-the-grass.m4a' },
 ];
 
+/**
+ * Makes a recording fit to go round under a long video: the quiet before the first note and after the last is cut
+ * off, and the last second and a half fades away, so the song ends softly and starts again cleanly, with no gap and no click.
+ */
+export function loopable(t) {
+  const n = t.L.length, loud = (i) => Math.abs(t.L[i]) > 0.004 || Math.abs(t.R[i]) > 0.004;
+  let a = 0, b = n - 1;
+  while (a < n && !loud(a)) a++;
+  while (b > a && !loud(b)) b--;
+  if (b - a < SR * 5) return t; // next to nothing in it: leave it as it is
+  a = Math.max(0, a - Math.round(0.02 * SR)); b = Math.min(n - 1, b + Math.round(0.15 * SR));
+  const L = t.L.slice(a, b + 1), R = t.R.slice(a, b + 1), m = L.length, up = Math.round(0.02 * SR), down = Math.round(1.5 * SR);
+  for (let i = 0; i < up; i++) { const k = i / up; L[i] *= k; R[i] *= k; }
+  for (let i = 0; i < down; i++) { const k = i / down, j = m - 1 - i; L[j] *= k; R[j] *= k; }
+  return { L, R };
+}
+
 const cache = new Map(); // id -> a promise of the decoded track. A decoded track is large, so only the last two are kept.
 /** A built-in track, decoded: { L, R } at 48 kHz. An id that is no longer in the list gives the default track. */
 export function loadTrack(id) {
   const t = TRACKS.find((x) => x.id === id) || TRACKS[0];
   if (!cache.has(t.id)) {
-    const job = fetch(t.file).then((res) => { if (!res.ok) throw new Error('The music file could not be read.'); return res.blob(); }).then(decodeFile);
+    const job = fetch(t.file).then((res) => { if (!res.ok) throw new Error('The music file could not be read.'); return res.blob(); }).then(decodeFile).then(loopable);
     job.catch(() => cache.delete(t.id)); // a failed read is tried again next time
     if (cache.size >= 2) cache.delete(cache.keys().next().value);
     cache.set(t.id, job);

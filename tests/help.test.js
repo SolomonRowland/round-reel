@@ -25,8 +25,8 @@ test('the guides no longer mention buttons that have gone', () => {
 
 test('releases are named 1.0, 1.1 through 1.9, then 2.0', async () => {
   const { versionName, CHANGES, FIRST } = await import('../js/settings.js');
-  assert.deepEqual([79, 80, 88, 89, 99, 109].map(versionName), ['1.0', '1.1', '1.9', '2.0', '3.0', '4.0']);
-  assert.equal(versionName(78), '78'); assert.equal(FIRST, 79);
+  assert.deepEqual([1, 2, 10, 11, 79, 100, 101].map(versionName), ['1.0', '1.1', '1.9', '2.0', '8.8', '10.9', '11.0']);
+  assert.equal(FIRST, 1);
   assert.ok(CHANGES[0][0] >= FIRST, 'the newest release has a version name');
   for (let i = 1; i < CHANGES.length; i++) assert.ok(CHANGES[i][0] < CHANGES[i - 1][0], 'newest first, no number twice');
 });
