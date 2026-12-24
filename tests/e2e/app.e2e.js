@@ -60,7 +60,7 @@ try {
   await page.click('[data-go="settings/storage"]'); await title('Storage'); assert.match(await page.textContent('#app'), /0 rounds and 1 layout /); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/rounds"]'); assert.equal(await page.getAttribute('[data-act=prof-fill]', 'aria-pressed'), 'true'); await page.click('[data-go=settings]');
   await page.click('[data-go=home]');
-  await page.click('[data-act=create]'); await page.click('[data-act=create-round]');
+  await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]');
   assert.equal(await page.inputValue('[data-player-name="1"]'), '', 'other name fields start empty');
   assert.equal(await page.inputValue('[data-player-name="0"]'), 'Solo', 'Player 1 comes from the profile'); // player 2 is left empty and should become Player 2
   assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).draft.players[0].hcp)), 12, 'with the profile handicap');
@@ -73,7 +73,7 @@ try {
   await shot('02a-crop'); await page.click('[data-act=crop-save]');
   const dims = await page.evaluate(async () => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); const im = new Image(); im.src = Object.values(s.draft.photos)[0]; await im.decode(); return [im.naturalWidth, im.naturalHeight]; });
   assert.deepEqual(dims, [256, 256], 'photo is saved as a square');
-  await page.click('[data-act=add-player]'); await page.click('[data-teams="1"]');
+  await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.click('[data-teams="1"]');
   await shot('02-players'); await noSideScroll('players');
   await page.click('[data-dd=format] summary'); await page.click('[data-format=custom]'); await page.fill('[data-custom-name]', 'Birdie hunt');
   await page.click('[data-cscore=points]'); await page.click('[data-cpoint=birdie][data-d="1"]'); await page.click('[data-ccount=total]');

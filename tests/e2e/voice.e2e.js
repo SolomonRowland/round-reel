@@ -29,7 +29,7 @@ try {
   await page.click('[data-act=mic-find]'); await page.waitForSelector('[data-mic]:nth-child(2)');
   const micLabel = await page.textContent('[data-mic] >> nth=-1'); await page.click('[data-mic] >> nth=-1');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).profile.micName), micLabel, 'the chosen microphone is remembered'); await shot('v0-microphones');
-  await page.click('[data-go=settings]'); assert.ok((await page.textContent('[data-go="settings/mic"]')).includes(micLabel), 'the Settings row names the microphone'); await page.click('[data-go=home]'); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]');
+  await page.click('[data-go=settings]'); assert.ok((await page.textContent('[data-go="settings/mic"]')).includes(micLabel), 'the Settings row names the microphone'); await page.click('[data-go=home]'); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.click('[data-holes="9"]');
   await page.click('[data-go=look]'); await page.click('[data-act=start]');
   // a voice intro: the microphone alone, no camera
   await page.click('[data-act=side]'); await page.click('[data-act=mic]'); await page.waitForSelector('#rec');

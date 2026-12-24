@@ -38,7 +38,7 @@ try {
   const tap = async (fx, fy) => { const b = await page.locator('#trxcv').boundingBox(); await page.touchscreen.tap(b.x + b.width * fx, b.y + b.height * fy); await wait(400); };
   const scrubTo = async (t) => { await page.evaluate((v) => { const s = document.getElementById('trxscrub'); s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); }, t); await wait(500); };
 
-  await page.goto(URL); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]'); await page.click('[data-go=look]'); await page.click('[data-act=start]');
+  await page.goto(URL); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.click('[data-holes="9"]'); await page.click('[data-go=look]'); await page.click('[data-act=start]');
   await page.click('[data-act=tee]'); await page.setInputFiles('[data-import]', film);
   await page.waitForFunction(() => document.body.textContent.includes('Shot 1'), null, { timeout: 30000 });
   await page.click('[data-act=hole-done]'); await wait(600); await page.click('[data-act=finish]'); await page.waitForSelector('[data-go=studio]');

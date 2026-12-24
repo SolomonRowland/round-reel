@@ -23,7 +23,7 @@ try {
   const shot = (n) => page.screenshot({ path: path.join(out, `meet-${n}.png`) });
   const state = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); return s.draft || s.rounds.find((x) => x.id === s.current) || s.rounds[0]; });
 
-  await page.goto(`http://localhost:${PORT}/`); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]');
+  await page.goto(`http://localhost:${PORT}/`); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.click('[data-holes="9"]');
   // each player has an About panel for the card
   await page.fill('[data-player-name="0"]', 'Dod King'); await page.click('[data-act=pabout][data-i="0"]');
   await page.fill('[data-pknown="0"]', 'Charity scrambles'); await page.fill('[data-pfun="0"]', 'Allergic to golf tees'); await page.fill('[data-pnick="0"]', 'The California King'); await page.fill('[data-pfrom="0"]', 'San Diego, California'); await page.fill('[data-hcpx="0"]', '10.5'); await page.locator('[data-hcpx="0"]').blur(); await wait(200); await shot('1-about');

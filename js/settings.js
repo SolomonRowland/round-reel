@@ -6,6 +6,7 @@ export const FIRST = 79;
 /** The name people see for release number `n`: 79 is 1.0, 80 is 1.1, 89 is 2.0. Earlier ones are builds and keep their number. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [92, 'December 24, 2026', ['A new round starts with one player: you. Add a Player opens a list of your saved players to tap in.', 'Create New Player in that list opens a profile for them. Save it and they join the round, and they are in your list from then on. Guest adds a name-only player who is not saved.', 'The first choice when you create a video now says Round where it said Full Round.']],
   [91, 'December 24, 2026', ['The scoreboard and the scorecards show first names, where room is short. Two players with the same first name get a last initial. Intro cards, Head to Head and the winner card keep the full name.', 'Who Is Hitting is a row of photo circles when three or more are playing: the photo, or initials when there is none, with the first name under it.', 'In Pro Layout the scoreboard says who is hitting and the shot number, and no longer repeats the distance and club. The switch is still in the layout if you want it back.', "The What's in the Bag card is no longer on in Pro Layout. Switch it on in the layout when you want it.", 'A round filmed in 4K builds in 4K unless you pick another size, and each frame takes less work to build.']],
   [90, 'December 24, 2026', ['A round being set up now follows your Profile and saved players: change a photo or About, and the round has it too, even one started earlier.', 'Full names fit on the Format and Players page in team rounds.', 'Pro Layout uses the compact scoreboard, which covers about a third less of the picture. Full Size Scoreboard is still a switch in Video Layout.']],
   [89, 'December 23, 2026', ['Saved Players: keep the people you play with under Settings, Players, each with a photo and About. Tap a name on the Format and Players page to bring them into a round. Your own profile comes in the same way.', 'Home course in your Profile searches real courses, and a new round offers it with one tap.', 'The Studio is shorter: Build the Video sits right under the timeline, with Music, Captions and Thumbnail folded below it.', 'The Studio no longer loads a clip again each time something is tapped.', 'The Quick Note only lists what is truly missing.', 'Pages open faster.']],
@@ -94,8 +95,8 @@ export const HELP = [
   {
     id: 'start', title: 'Make Your First Video', blurb: 'From the first tee to a video saved on your phone',
     steps: [
-      ['Start a round', 'On the Rounds tab, tap Create a Video, then pick Full Round. After your first video the button reads Start a New Video. For one quick shot, pick Reel instead: see the guide called Make a Reel.', 'new'],
-      ['Pick the game and the players', 'Choose the format and type each player\u2019s name, or tap a name under Saved Players to bring in someone you saved, with their photo and About. Save people under Settings, Players. To have par and distance fill in by themselves, find your course on the same page. Then tap Next: Video Layout.', 'players'],
+      ['Start a round', 'On the Rounds tab, tap Create a Video, then pick Round. After your first video the button reads Start a New Video. For one quick shot, pick Reel instead: see the guide called Make a Reel.', 'new'],
+      ['Pick the game and the players', 'Choose the format. The round starts with you. Tap Add a Player and pick someone you saved, with their photo and About, or tap Create New Player to make their profile. Guest adds a name only. To have par and distance fill in by themselves, find your course on the same page. Then tap Next: Video Layout.', 'players'],
       ['Pick the look', 'Choose landscape or portrait, a scoreboard style and your colors. The picture at the top shows what you will get. Tap Start Filming.', 'look'],
       ['Film each shot', 'Tap Turn On Camera. Tap the player who is hitting, then the yellow button to start and again to stop. Each clip is saved under that player.', 'film'],
       ['Score the hole', 'Under Scores, set each score with \u2212 and +, then tap Finish Hole. The scorecard for that hole plays in your video.', 'scores'],
@@ -119,7 +120,7 @@ export const HELP = [
     tips: ['A Reel is listed on the Rounds tab with your rounds. Delete it there once the video is saved.', 'To film a different shot, start a new Reel. Each Reel holds one recording.'],
     qa: [
       ['What is the difference between a Round and a Reel?', ['A Round is the whole game: every shot, every score, a scoreboard, scorecards and a winner. A Reel is a single shot with a small label and a tracer, made to be filmed and saved in about a minute.']],
-      ['Can a Reel have more than one clip?', ['No. A Reel is one recording of up to two minutes. Recording again replaces the take you have. For more than one shot, start a Full Round.']],
+      ['Can a Reel have more than one clip?', ['No. A Reel is one recording of up to two minutes. Recording again replaces the take you have. For more than one shot, start a Round.']],
       ['Can I make a Reel from a video already on my phone?', ['Yes. On the Reel\u2019s filming page, tap Upload a Video Instead and pick the video.']],
       ['Can I change the label after filming?', ['Yes. In the Studio, open Label and change any line. Clear a line to leave it off the video.']],
     ],

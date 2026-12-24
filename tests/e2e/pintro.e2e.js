@@ -30,7 +30,7 @@ try {
   await page.fill('[data-prof=name]', 'John Doe'); await page.fill('[data-prof=nick]', 'The King'); await page.fill('[data-prof=from]', 'San Diego'); await page.fill('[data-prof=known]', 'Long drives'); await page.fill('[data-prof=fun]', 'Allergic to fairways'); await page.locator('[data-prof=fun]').blur();
   await page.setInputFiles('[data-photo="@me"]', path.join(root, 'assets/par3.jpg')); await page.waitForSelector('[data-act=crop-save]'); await page.click('[data-act=crop-save]'); await wait(400);
   assert.ok((await state()).s.profile.photo, 'the profile keeps a photo'); await shot('1-profile');
-  await page.evaluate(() => { location.hash = 'home'; }); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.waitForSelector('[data-player-name="1"]');
+  await page.evaluate(() => { location.hash = 'home'; }); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.waitForSelector('[data-player-name="1"]');
   let { r } = await state(); const p1 = r.players[0];
   assert.deepEqual([p1.name, p1.nick, p1.from, p1.known, p1.fun], ['John Doe', 'The King', 'San Diego', 'Long drives', 'Allergic to fairways']); assert.ok(r.photos[p1.id], 'and the photo');
   await page.click('[data-holes="9"]'); await page.fill('[data-player-name="1"]', 'Sam Lee'); await page.click('[data-go=look]'); await page.waitForSelector('[data-act=start]');
