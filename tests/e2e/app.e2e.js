@@ -122,9 +122,9 @@ try {
   await shot('06f-tracer-notice'); await page.click('[data-act=note-ok]'); await page.click('[data-look-toggle=tracer]'); assert.equal(await page.locator('.modal').count(), 0, 'turning it off shows nothing');
   // music: off by default, turn it on, play a sample, choose a track
   assert.equal(await page.getAttribute('[data-act=music-on]', 'aria-pressed'), 'false', 'music is off by default');
-  await page.click('[data-act=music-on]'); await page.click('[data-act=sample][data-id=bounce]'); await wait(900);
+  await page.click('[data-act=music-on]'); await page.click('[data-act=sample][data-id=sunny]'); await wait(900);
   assert.match(await page.textContent('.prow.playing'), /Playing now/, 'the song being sampled is marked as playing'); await shot('06e-look-music-playing');
-  await page.click('[data-act=sample][data-id=bounce]'); assert.equal(await page.locator('.prow.playing').count(), 0, 'tapping again stops it'); await page.click('[data-track=bounce]'); await shot('06d-look-music');
+  await page.click('[data-act=sample][data-id=sunny]'); assert.equal(await page.locator('.prow.playing').count(), 0, 'tapping again stops it'); await page.click('[data-track=sunny]'); await shot('06d-look-music');
   await page.fill('[data-look-label]', 'Sunday skins'); await noSideScroll('look');
   await page.click('[data-act=start]');
   await shot('07-film-intro');
@@ -217,7 +217,7 @@ try {
   await page.click('[data-sel="2"]'); await wait(500); await shot('11-studio-clip');
   // music can be set part by part, and the song can be switched in the studio
   await page.click('[data-mlev="2"]'); assert.equal(await page.getAttribute('[data-mlev="2"]', 'aria-pressed'), 'true', 'this part is set to loud');
-  await page.click('[data-track=turn]'); assert.equal(await page.getAttribute('[data-track=turn]', 'aria-pressed'), 'true', 'song switched in the studio');
+  await page.click('[data-track=topdown]'); assert.equal(await page.getAttribute('[data-track=topdown]', 'aria-pressed'), 'true', 'song switched in the studio');
   // shot tracer: three taps in its own screen put a line on a shot, and the video is then built with it
   for (let i = 0; i < await page.locator('[data-sel]').count(); i++) { await page.click(`[data-sel="${i}"]`); await wait(250); if (await page.locator('[data-act=trace-edit]').count()) break; } // the first part that is a golf shot
   await page.click('[data-act=trace-edit]'); await page.waitForSelector('#trxcv'); await page.waitForFunction(() => document.getElementById('trxv').readyState >= 2, null, { timeout: 15000 }); await wait(500);

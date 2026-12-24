@@ -16,15 +16,15 @@ import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
 import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
 import { CHANGES, HELP, versionName, FIRST } from './settings.js';
-import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
+import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 99; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 100; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
 const proTpl = () => S.templates.find((t) => t.pro);
-if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 4; }
+if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 5; }
 // Version 1.8 added the best of the new cards to Pro Layout. A phone that already had it gets them once; what was changed by hand is kept.
 if (!S.proRev || S.proRev < 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.proRev = 2; }
 // Version 2.1 made Pro Layout's scoreboard the compact one, which covers about a third less of the picture.
@@ -34,6 +34,7 @@ for (const t of S.templates) if (t.look) { if (t.look.shape === 'tall') t.look.s
 if (S.draft && S.draft.look) { S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; } // and every clip fills the frame, however the phone was held
 // the hitter line is the name and the shot number: the hole line above it already gives the yardage
 if (S.proRev < 4) { proTpl().look.shotInfo = false; proTpl().look.bag = false; S.proRev = 4; } // and the bag card is his to switch on
+if (S.proRev < 5) { const k = proTpl().look; k.music = { ...(k.music || {}), on: true, track: 'sunny' }; if (k.music.vol == null) k.music.vol = 0.4; S.proRev = 5; } // the Pro Layout plays Sunny Afternoon Groove
 let keptVideo = null; // the Studio's loaded video, carried across a redraw
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 0, folds: {} };
 /** The size the finished video is built at: the one picked, or the best the clips hold. A round filmed in 4K builds in 4K. */
@@ -139,11 +140,11 @@ function saveCrop() {
   return c.toDataURL('image/jpeg', 0.85);
 }
 /* ---------- music ---------- */
-const musicOf = (k) => ({ ...DEFAULT_MUSIC, ...(k.music || {}) });
+const musicOf = (k) => { const m = { ...DEFAULT_MUSIC, ...(k.music || {}) }; if (m.track !== 'own' && !TRACKS.some((t) => t.id === m.track)) m.track = DEFAULT_MUSIC.track; return m; }; // a song that has left the list gives the default one
 let ownTrack = null, ownFor = ''; // the user's own file, decoded once
 async function trackFor(r, m) {
-  if (m.track !== 'own') return renderTrack(m.track);
-  if (!r.musicFile) return renderTrack(DEFAULT_MUSIC.track);
+  if (m.track !== 'own') return loadTrack(m.track);
+  if (!r.musicFile) return loadTrack(DEFAULT_MUSIC.track);
   if (ownFor !== r.musicFile.id) { const blob = await getClip(r.musicFile.id); ownTrack = await decodeFile(blob); ownFor = r.musicFile.id; }
   return ownTrack;
 }
@@ -1175,7 +1176,8 @@ function studio() {
       ${clip.x ? '' : `<div class="row" style="align-items:flex-end"><label class="grow col" style="gap:4px">Yards to the pin<input type="number" inputmode="numeric" min="1" max="700" data-cdyd value="${clip.yd || ''}" placeholder="Yards" aria-label="Yards to the pin"></label></div>
       <label class="col" style="gap:4px">Club<select data-cdclub aria-label="Club"><option value="">Not noted</option>${CLUBS.map(([id, n]) => `<option value="${id}" ${clip.club === id ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       ${k.shotInfo === false ? '<p class="muted">Switched off in this layout.</p>' : ''}`}
-      <div class="card"><button class="toggle" data-act="cd-star" aria-pressed="${!!clip.star}"><span>Highlight</span><span class="track"><i></i></span></button></div>
+      <div class="card"><button class="toggle" data-act="cd-star" aria-pressed="${!!clip.star}"><span>Highlight</span><span class="track"><i></i></span></button>
+        <button class="toggle" data-act="cd-steady" aria-pressed="${!!clip.steady}"><span>Steady This Clip</span><span class="track"><i></i></span></button></div>
       <label class="col" style="gap:4px">Note to yourself<input type="text" data-cdnote maxlength="80" value="${esc(clip.note || '')}" placeholder="Not shown on the video" aria-label="Note for this clip"></label></div>` : ''}
     ${it && it.k === 'info' && it.kind === 'stakes' ? `<div class="card pad col"><h2>Match Stakes</h2><input type="text" data-rx="stakes" maxlength="40" value="${esc(r.stakes || '')}" placeholder="Loser Buys Lunch" aria-label="What is at stake"></div>` : ''}
     ${k.contest && contestHole(r) >= 0 && it && it.h === contestHole(r) ? `<div class="card pad col"><h2>${(CONTESTS.find((c) => c[0] === r.contest.type) || CONTESTS[0])[1]}</h2>
@@ -1207,6 +1209,7 @@ function studio() {
       <button class="btn" data-act="thumb">Make a Thumbnail from This Frame</button>
       ${ui.thumb ? `<img class="result" id="thumb" src="${ui.thumb.url}" alt="Your thumbnail">${ui.thumb.file && navigator.canShare && navigator.canShare({ files: [ui.thumb.file] }) ? '<button class="btn primary" data-act="thumb-save">Save to This Phone</button>' : `<a class="btn primary" href="${ui.thumb.url}" download="${ui.thumb.name}">Download</a>`}` : ''}</div></details>`}
     ${drop('more', `Round and Clips<br><span class="muted">${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'} on this phone${r.backed ? ' \u00b7 backed up ' + new Date(r.backed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>`, `${r.reel ? '' : '<button class="btn" data-act="roster" data-from="studio">Edit Players</button>'}
+      ${r.clips.length ? `<div class="card"><button class="toggle" data-act="steady-all" aria-pressed="${r.clips.every((c) => c.steady)}"><span>Steady Every Clip</span><span class="track"><i></i></span></button></div>` : ''}
     ${!r.reel && k.theme === 'Black' && k.accent === 'White' && k.meet && k.holeCards && !sameLook(latestPro(r), r.look) ? '<button class="btn" data-act="pro-latest">Use the Latest Pro Layout</button>' : ''}
     ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}`, !!ui.backing || !!window.RR_FOLDS_OPEN)}
   </div></div>`;
@@ -1710,7 +1713,7 @@ async function runExport(hl) {
   try {
     const { exportRound } = await import('./export.js');
     const out = await exportRound(r, k, {
-      size: sizeFor(r), getClip, photos: photosOf(r), logo: logoOf(k), items: hl ? highlightReel(r, k) : null, music: await musicForExport(r, k),
+      size: sizeFor(r), getClip, putClip, photos: photosOf(r), logo: logoOf(k), items: hl ? highlightReel(r, k) : null, music: await musicForExport(r, k),
       onProgress: (p, label) => { ui.exp.p = p; if (label) ui.exp.label = label; progress(p, ui.exp.label); },
     });
     if (capNote) out.note = [out.note, capNote].filter(Boolean).join(' ');
@@ -1786,6 +1789,8 @@ const ACT = {
       ui.msg = 'That take was deleted. Tap record to film it again.'; save();
     });
   },
+  'cd-steady'() { const c = selClip(); if (c) { if (c.steady) delete c.steady; else c.steady = true; } change(); },
+  'steady-all'() { const r = round(); if (!r) return; const on = !r.clips.every((c) => c.steady); r.clips.forEach((c) => { if (on) c.steady = true; else delete c.steady; }); change(); },
   'cd-star'() { const c = selClip(); if (c) { if (c.star) delete c.star; else c.star = true; } change(); },
   'lc-star'() { const c = lastClip(); if (c) { if (c.star) delete c.star; else c.star = true; } change(); },
   'lc-who'() { ui.fixWho = !ui.fixWho; ui.noteOpen = false; redraw(); },

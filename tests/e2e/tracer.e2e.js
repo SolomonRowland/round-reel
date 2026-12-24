@@ -124,12 +124,12 @@ try {
   await page.click('summary >> text=Line Color and Style'); await page.click('[data-txcolor=Yellow]'); await page.click('[data-txstyle=comet]'); await page.click('[data-txwidth="1.5"]');
   assert.equal(await page.getAttribute('[data-txcolor=Yellow]', 'aria-pressed'), 'true'); assert.equal(await page.getAttribute('[data-txstyle=comet]', 'aria-pressed'), 'true'); await shot('10-look');
   // distance on the line
-  await page.click('summary >> text=Distance and Height'); await page.fill('[data-txyd]', '152'); await wait(200); await shot('11-distance');
+  await page.click('summary >> text=Apex Height'); assert.equal(await page.$('[data-txyd]'), null, 'no distance field: the distance lives on the scoreboard'); await wait(200); await shot('11-distance');
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(400);
   s = await saved(); const third = s.clip.tr;
   assert.equal(third.sync.length, 1, 'the match is saved'); near(third.sync[0][0], sec, 0.03, 'at the moment it was made'); near(third.sync[0][1], at.tAhead, 0.03, 'at the place the dot was dragged to');
   assert.ok(third.sync[0][1] < at.t - 0.05, 'which is behind where the line was');
-  assert.equal(third.yd, 152); assert.ok(!third.ft); assert.deepEqual([s.look.traceColor, s.look.traceStyle, s.look.traceWidth], ['Yellow', 'comet', 1.5], 'the look of the line belongs to the video');
+  assert.deepEqual([s.look.traceColor, s.look.traceStyle, s.look.traceWidth], ['Yellow', 'comet', 1.5], 'the look of the line belongs to the video');
   await shot('12-studio-comet');
 
   // undo the matching, switch to feet, and cancel: nothing is saved without Done
