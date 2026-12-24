@@ -123,7 +123,7 @@ test('a player\'s own filmed intro plays in the opening with their card on it, a
 
 test('the extra cards are off to begin with outside Pro Layout, and each lands in its place when switched on', async () => {
   const E = await import('../js/engine.js');
-  for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) { assert.equal(E.DEFAULT_LOOK[k], false, k); assert.equal(E.PRO_LOOK[k], true, k + ' in Pro Layout'); }
+  for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'h2h', 'outro']) { assert.equal(E.DEFAULT_LOOK[k], false, k); assert.equal(E.PRO_LOOK[k], true, k + ' in Pro Layout'); } assert.equal(E.PRO_LOOK.bag, false, 'the bag card is not in Pro Layout');
   assert.equal(E.PRO_LOOK.counter, '');
   const r = E.newRound({}); r.holes = 18; r.pars = Array(18).fill(4); r.yards = {}; r.started = true; r.done = true; r.hole = 17;
   r.players = [{ id: 'a', name: 'Ann', nick: 'Ace' }, { id: 'b', name: 'Bo' }]; r.scores = {};

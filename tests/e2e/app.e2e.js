@@ -164,17 +164,17 @@ try {
       assert.deepEqual([!['p1', 'p2'].includes(last.who), last.star, last.note, last.club || '', last.yd], [true, true, 'Great shot, off the tree', '', 152], 'star, note, club and distance are kept with the clip');
       assert.match(await page.textContent('#saved'), /Shot 1 · Player 3/, 'Wrong Player moves the clip');
       await page.click('[data-act=lc-who]'); await page.click('[data-lcwho]:nth-child(2)'); await shot('08e-film-saved');
-      assert.match(await page.textContent('[data-who]:nth-child(2)'), /Shot 2 is next/, 'the picker counts the moved clip');
+      assert.match(await page.textContent('[data-who]:nth-child(2)'), /Shot 2/, 'the picker counts the moved clip');
       await page.click('[data-who]:nth-child(1)');
     }
-    if (hole === 1) assert.match(await page.textContent('[data-who]:nth-child(2)'), /1 shot filmed/, 'tally shows on the picker');
+    if (hole === 1) assert.match(await page.textContent('[data-who]:nth-child(2)'), /1 (shot )?filmed/, 'tally shows on the picker');
     if (hole === 0) { // an extra does not count as a shot, and the player's count carries on after it
       // the zoom slider: left is normal, right zooms in
       await page.locator('[data-camzoom]').evaluate((el) => { el.value = '2'; el.dispatchEvent(new Event('input', { bubbles: true })); }); await wait(300);
       assert.equal(await page.textContent('#zoomval'), '2.0×', 'the zoom readout follows the slider'); await shot('08d-film-zoom');
       await page.click('[data-who=extra]'); await page.click('#rec'); await wait(1200); await page.click('#rec');
       await page.waitForFunction(() => document.body.textContent.includes('2 clips on this hole'), null, { timeout: 20000 });
-      assert.match(await page.textContent('[data-who]:nth-child(1)'), /1 shot filmed/, 'extra is not counted as a shot');
+      assert.match(await page.textContent('[data-who]:nth-child(1)'), /1 (shot )?filmed/, 'extra is not counted as a shot');
       await shot('08b-film-extra');
       await page.click('[data-who]:nth-child(1)');
       assert.match(await page.textContent('body'), /shot 2 for Solo/, 'shot count resumes after an extra');

@@ -326,6 +326,14 @@ textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8
 .hit:active,.hit.lit{box-shadow:0 0 0 4px var(--glow);border-color:var(--pine)}
 .face{width:38px;height:38px;border-radius:19px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-family:var(--display);font-weight:700;font-size:20px;background-size:cover;background-position:center;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
 .face.plain{background:var(--soft);color:var(--muted)}
+/* who is hitting, as a row of faces: it holds four players and Extra on one line of a phone */
+.hitters.c{display:grid;gap:4px}
+.hitters.c .hit.x:nth-child(odd){grid-column:auto}
+.hit.c{flex-direction:column;gap:3px;padding:8px 2px 5px;min-height:0;text-align:center;border-color:transparent;background:none}
+.hit.c .face{display:flex!important;width:46px;height:46px;border-radius:23px;font-size:18px}
+.hit.c .nm{font-size:13px;width:100%;text-align:center}
+.hit.c .tally{font-size:11px;line-height:1.1}
+.hit.c[aria-pressed=true]{border-color:var(--pine);background:var(--sel);box-shadow:none}
 .recrow{display:flex;align-items:center;gap:12px;min-height:84px;padding:6px 6px 6px 14px;border-radius:14px;background:var(--soft)}
 .recrow .next{font-size:18px;line-height:1.2}
 .recrow .recbtn{width:76px;height:76px;border-radius:38px}
