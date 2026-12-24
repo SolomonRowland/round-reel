@@ -5,7 +5,7 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, infoModel, LOWER_SECONDS, COUNT_SECONDS, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
+import { alone, holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, infoModel, LOWER_SECONDS, COUNT_SECONDS, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
 import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { ducker } from './music.js';
@@ -195,7 +195,8 @@ export async function exportRound(r, look, opts) {
     level(it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k === 'info' ? 'info-' + it.kind : it.k, it.k !== 'clip' || !!it.card);
     // the music fades out under the last card: the winner card, or an extra card that follows it
     const tail = items[items.length - 1];
-    if (tail.k === 'info' ? it === tail : it.k === 'winner' || it.card === 'final') fadeAt = t + it.len - 1.8;
+    // a round played alone has no winner card, so there the music fades under whatever card comes last
+    if (tail.k === 'info' ? it === tail : it.k === 'winner' || it.card === 'final' || (it === tail && !items.some((x) => x.k === 'winner' || x.card === 'final'))) fadeAt = t + it.len - 1.8;
     if (it.k === 'intro') {
       say(t / total, 'Opening card');
       await drawn(it.len, 10, () => drawCard(ctx, W, H, introModel(r, look), look, opts.photos));
@@ -268,7 +269,7 @@ export async function exportRound(r, look, opts) {
       if (bm) { lctx.clearRect(0, 0, W, H); drawBoard(lctx, W, H, bm, look, opts.photos); }
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
       const meets = it.meet ? it.meet.map((x) => ({ at: x.at, dur: x.dur || MEET_SECONDS, m: meetModel(r, x.pid) })) : null;
-      const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
+      const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 && !alone(r) ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
       // the spoken words, when the layout has captions on and this clip has some
       const capClip = look.captions ? r.clips[it.i] : null, capBox = capClip && bm ? boardRect(W, H, bm, look) : null;
       const caption = (ts) => { if (it.replay) return; if (fm2 || (im && (it.au || ts < INTRO_SECONDS))) return; /* no captions while the opening card or the final scorecard is up: those are full of words already */ if (capClip && capClip.cap && capClip.cap.length) drawCaption(ctx, W, H, captionAt(capClip, it.a + ts), look, capBox, im && (it.au || ts < INTRO_SECONDS) ? CARD_CAPTION : wm && ts >= winAt ? CARD_CAPTION : 0, !!(it.status && ts >= 0.3 && ts < 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3))); };
@@ -278,7 +279,7 @@ export async function exportRound(r, look, opts) {
         if (im && it.au) drawCard(ctx, W, H, im, look, opts.photos); // a voice intro: the opening card stays up for as long as the talking lasts
         else if (im && ts < INTRO_SECONDS) drawCard(ctx, W, H, im, look, opts.photos, Math.min(1, (INTRO_SECONDS - ts) / 0.6));
         // the full scorecard first, then the winner card fades in for the last few seconds
-        if (fm2 && ts < winAt + 0.5) drawFull(ctx, W, H, fm2, look, opts.photos, ts / RECAP_GROW_SECONDS, null);
+        if (fm2 && (!wm || ts < winAt + 0.5)) drawFull(ctx, W, H, fm2, look, opts.photos, ts / RECAP_GROW_SECONDS, null);
         if (wm && ts >= winAt) drawCard(ctx, W, H, wm, look, opts.photos, Math.min(1, (ts - winAt) / 0.5));
         if (it.status && ts >= 0.3 && ts < 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3)) drawStatus(ctx, W, H, it.status, look, ts - 0.3, Math.min(STATUS_SECONDS, it.len - 0.3));
         if (it.lower) { const at = it.status ? 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3) : 0.4, n = Math.min(LOWER_SECONDS, it.len - at); if (n >= 1.2 && ts >= at && ts < at + n) drawLower(ctx, W, H, it.lower, look, ts - at, n); } // the name tag waits for the standings bar, which uses the same spot
