@@ -6,6 +6,7 @@ export const FIRST = 79;
 /** The name people see for release number `n`: 79 is 1.0, 80 is 1.1, 89 is 2.0. Earlier ones are builds and keep their number. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [96, 'December 24, 2026', ['Fixed a build that could hang on "Downloading the speech model, 100%". If the captions say nothing new for 40 seconds, the video is now built without the missing words and tells you so.', '4K filming uses about a third less storage: about 190 MB a minute where it was 300, with little visible change. The finished video is built at the same quality as before.', 'Home shows a round in progress once, in the card at the top, which now has its own Delete.', 'A round made earlier can switch to the Pro Layout as it is today: open Round and Clips in the Studio and tap Use the Latest Pro Layout.']],
   [95, 'December 24, 2026', ['In a team game, the Format and Players page now says which team has no player yet, where it used to wait until Start Filming to tell you.']],
   [94, 'December 24, 2026', ['Who Is Hitting is the row of photo circles for two players as well, so Extra sits on the same line and the filming page is shorter.', 'The Studio ends with one folded section, Round and Clips, which holds Edit Players and Back Up Clips.', 'The Next Clip line uses first names.']],
   [93, 'December 24, 2026', ['Fixed the Players list on a new round, which showed stray text and two Add a Player buttons in Version 2.3.']],
