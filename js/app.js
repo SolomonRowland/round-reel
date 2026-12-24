@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 93; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 94; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -500,7 +500,7 @@ function settings() {
   if (page) return go('settings'), '';
   return `${head('Settings', 'home')}${message()}${Date.now() - (ui.savedAt || 0) < 4000 ? '<p class="note" role="status">Saved.</p>' : ''}
   <div class="card">
-    ${srow('settings/profile', SET_ICONS.profile, 'Profile', esc([p.name || 'No name yet', p.hcp !== '' && p.hcp != null ? 'Handicap ' + p.hcp : 'No handicap', a ? a.email || a.name : nclubs ? nclubs + (nclubs === 1 ? ' club' : ' clubs') + ' with distances' : 'no club distances yet'].join(' · ')))}
+    ${srow('settings/profile', SET_ICONS.profile, 'Profile', esc([p.name || 'No name yet', p.hcp !== '' && p.hcp != null ? 'Handicap ' + p.hcp : 'no handicap', a ? a.email || a.name : nclubs ? nclubs + (nclubs === 1 ? ' club' : ' clubs') + ' with distances' : 'no club distances yet'].join(' · ')))}
     ${srow('settings/rounds', SET_ICONS.rounds, 'New Rounds', (p.holes === 9 ? 9 : 18) + ' holes · ' + (p.fill !== false ? 'you are Player 1' : 'Player 1 is left empty'))}
     ${srow('settings/players', SET_ICONS.profile, 'Players', friends().length ? friends().length + (friends().length === 1 ? ' saved player' : ' saved players') : 'Save the people you play with')}
     ${srow('settings/mic', SET_ICONS.mic, 'Camera and Microphone', (p.big !== false ? '4K, ' : 'Full HD, ') + (p.micId ? esc(p.micName || 'chosen microphone') : 'phone\u2019s microphone'))}
@@ -907,7 +907,7 @@ const whoPicker = (r, cur, attr, hole) => {
     const tally = !film ? '' : tries ? (n ? n + (n === 1 ? ' hit' : ' hits') : '') : p.id === cur ? 'Shot ' + (n + 1) : n ? n + ' filmed' : '';
     return `<button class="hit c" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}" aria-label="${esc(p.name)}">${dot(p)}<span class="nm">${esc(one && film ? 'Shot' : shortName(r, p) || p.name)}</span><span class="tally">${tally || '\u00a0'}</span></button>`;
   };
-  if (r.players.length > 2 || r.teams) return `<div class="hitters c" style="grid-template-columns:repeat(${Math.min(5, r.players.length + 1)},minmax(0,1fr))">${(r.teams ? r.teamDefs.flatMap((t, i) => r.players.filter((p) => p.team === i)) : r.players).map(small).join('')}<button class="hit c x" data-${attr}="extra" aria-pressed="${cur === 'extra'}"><span class="face plain">${svg(CAMERA)}</span><span class="nm">Extra</span><span class="tally">${film && nx ? nx + ' filmed' : '\u00a0'}</span></button></div>`;
+  if (r.players.length > 1 || r.teams) return `<div class="hitters c" style="grid-template-columns:repeat(${Math.min(5, r.players.length + 1)},minmax(0,1fr))">${(r.teams ? r.teamDefs.flatMap((t, i) => r.players.filter((p) => p.team === i)) : r.players).map(small).join('')}<button class="hit c x" data-${attr}="extra" aria-pressed="${cur === 'extra'}"><span class="face plain">${svg(CAMERA)}</span><span class="nm">Extra</span><span class="tally">${film && nx ? nx + ' filmed' : '\u00a0'}</span></button></div>`;
   const extra = `<button class="hit x" data-${attr}="extra" aria-pressed="${cur === 'extra'}"><span class="face plain">${svg(CAMERA)}</span><span class="grow"><span class="nm">Extra</span><span class="tally">${film && nx ? nx + ' filmed · ' : ''}No scoreboard</span></span></button>`;
   // in a team game each team gets its own column, under its name and color
   if (r.teams) return `<div class="col" style="gap:8px"><div class="opts teamcols">${r.teamDefs.map((t, i) => { const ms = r.players.filter((p) => p.team === i); return ms.length ? `<div class="col" style="gap:6px"><span class="tname"><i style="background:${COLORS[t.color]}"></i>${esc(tName(t))}</span>${ms.map(btn).join('')}</div>` : ''; }).join('')}</div>${extra}</div>`;
@@ -1082,7 +1082,7 @@ function filmPage() {
   }
   const shared = sharedStrokes(r), w = who(r), shot = nextShot(r, h, w), hitSide = sides(r).find((s) => s.members.some((p) => p.id === w)) || sides(r)[0];
   const one = r.players.length === 1, n = r.clips.filter((c) => c.h === h && !c.after).length;
-  const nextLabel = r.extra ? 'Next clip: an extra' : (shared ? 'Next clip: stroke ' : 'Next clip: shot ') + shot + (one ? '' : ' for ' + esc(shared ? hitSide.name : whoName(r, w)));
+  const nextLabel = r.extra ? 'Next clip: an extra' : (shared ? 'Next clip: stroke ' : 'Next clip: shot ') + shot + (one ? '' : ' for ' + esc(shared ? hitSide.name : shortName(r, r.players.find((x) => x.id === w) || {}) || whoName(r, w)));
   const si = (r.si || {})[h], holeSum = ['Par ' + parOf(r, h), yd ? yd + ' yards' : 'no distance yet', hcpMode(r) === 'holes' ? 'handicap ' + (si || 'not set') : ''].filter(Boolean).join(' · ');
   return deck(`<div class="col" style="gap:8px"><h2>${one ? 'What you are filming' : 'Who is hitting'}</h2>${whoPicker(r, r.extra ? 'extra' : w, 'who', h)}</div>
   ${shared && !r.extra ? `<div class="card"><div class="prow"><span class="dot" style="background:${hitSide.color}"></span><div class="grow"><b>${esc(hitSide.name)}</b><br><span class="muted">Next clip is</span></div>
@@ -1188,9 +1188,8 @@ function studio() {
       <input type="text" data-thumb maxlength="40" value="${esc(thumbTitle(r))}" placeholder="Big words for the picture" aria-label="Thumbnail words">
       <button class="btn" data-act="thumb">Make a Thumbnail from This Frame</button>
       ${ui.thumb ? `<img class="result" id="thumb" src="${ui.thumb.url}" alt="Your thumbnail">${ui.thumb.file && navigator.canShare && navigator.canShare({ files: [ui.thumb.file] }) ? '<button class="btn primary" data-act="thumb-save">Save to This Phone</button>' : `<a class="btn primary" href="${ui.thumb.url}" download="${ui.thumb.name}">Download</a>`}` : ''}</div></details>`}
-    ${r.reel ? '' : '<button class="btn" data-act="roster" data-from="studio">Edit Players</button>'}
-    <p class="note">${r.clips.length} ${r.clips.length === 1 ? 'clip is' : 'clips are'} stored on this device${r.backed ? ', backed up ' + new Date(r.backed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}.</p>
-    ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}
+    ${drop('more', `Round and Clips<br><span class="muted">${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'} on this phone${r.backed ? ' \u00b7 backed up ' + new Date(r.backed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>`, `${r.reel ? '' : '<button class="btn" data-act="roster" data-from="studio">Edit Players</button>'}
+    ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}`, !!ui.backing || !!window.RR_FOLDS_OPEN)}
   </div></div>`;
 }
 
