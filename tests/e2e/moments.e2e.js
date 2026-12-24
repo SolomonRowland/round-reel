@@ -36,7 +36,7 @@ try {
   await page.click('[data-look-toggle=replay]'); await wait(200); assert.equal((await state()).look.replay, true); assert.equal(await page.getAttribute('[data-preview=play]', 'aria-pressed'), 'true');
   // no channel name box any more, only a logo; the stats card and the fade are switches
   assert.equal(await page.locator('[data-look-mark]').count(), 0, 'there is no channel name box'); assert.ok(await page.locator('summary:has-text("Your Logo")').count(), 'the logo section is there');
-  await page.click('[data-look-toggle=stats]'); await wait(300); assert.equal((await state()).look.stats, true); assert.equal(await page.getAttribute('[data-preview=final]', 'aria-pressed'), 'true'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3c-stats');
+  await page.click('[data-look-toggle=stats]'); await wait(300); assert.equal((await state()).look.stats, true); assert.equal(await page.getAttribute('[data-preview=recap]', 'aria-pressed'), 'true'); await page.evaluate(() => window.scrollTo(0, 0)); await shot('3c-stats');
   await page.click('[data-look-toggle=fade]'); await wait(200); assert.equal((await state()).look.fade, true);
   // film one shot: the Studio has the card ahead of it, and the video is longer by it
   await page.click('[data-act=start]'); await page.waitForSelector('[data-act=tee]'); await page.click('[data-act=tee]'); await page.waitForSelector('[data-act=camera]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');

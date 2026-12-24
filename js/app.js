@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 98; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 99; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -30,8 +30,8 @@ if (!S.proRev || S.proRev < 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.pro
 // Version 2.1 made Pro Layout's scoreboard the compact one, which covers about a third less of the picture.
 if (S.proRev < 3) { proTpl().look.full = false; S.proRev = 3; }
 // rounds are always landscape now: a layout or a round being set up that was upright is turned
-for (const t of S.templates) if (t.look && t.look.shape === 'tall') t.look.shape = 'wide';
-if (S.draft && S.draft.look) S.draft.look.shape = 'wide';
+for (const t of S.templates) if (t.look) { if (t.look.shape === 'tall') t.look.shape = 'wide'; t.look.fit = 'fill'; }
+if (S.draft && S.draft.look) { S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; } // and every clip fills the frame, however the phone was held
 // the hitter line is the name and the shot number: the hole line above it already gives the yardage
 if (S.proRev < 4) { proTpl().look.shotInfo = false; proTpl().look.bag = false; S.proRev = 4; } // and the bag card is his to switch on
 let keptVideo = null; // the Studio's loaded video, carried across a redraw
@@ -610,7 +610,7 @@ function newDraft() {
     if (me.hcp !== '' && me.hcp != null) d.players[0].hcp = Math.max(0, Math.min(54, Math.round(+me.hcp) || 0));
     for (const f of ['nick', 'from', 'known', 'fun']) if ((me[f] || '').trim()) d.players[0][f] = me[f].trim(); // About Me, from the Profile
   }
-  d.look = lastLook(); d.look.shape = 'wide'; d.photos = {}; if (me.fill !== false && me.photo) d.photos[d.players[0].id] = me.photo; return d;
+  d.look = lastLook(); d.look.shape = 'wide'; d.look.fit = 'fill'; d.photos = {}; if (me.fill !== false && me.photo) d.photos[d.players[0].id] = me.photo; return d;
 }
 const lookLine = (k) => [k.style, k.shape === 'tall' ? 'Portrait' : 'Landscape', k.theme + ' board', musicOf(k).on ? 'Music on' : 'No music'].join(' · ');
 
@@ -790,13 +790,18 @@ function lookScreen() {
   const k = r.look;
   return `${tpl ? head(r.tplId ? 'Edit Layout' : 'New Layout', 'layouts', 'Layouts') : head('Video Layout', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
-  <div class="seg">${[['intro', 'Opening'], ...(k.meet ? [['meet', 'Players']] : []), ...(k.holeCards ? [['hole', 'Tee']] : []), ['play', 'Play'], ['recap', k.meet || k.holeCards ? 'Hole' : 'Hole End'], ['final', 'Final'], ['winner', 'Winner']].map(([id, n]) => `<button style="font-size:${k.meet && k.holeCards ? 12 : k.meet || k.holeCards ? 13 : 14}px;padding:0 2px;white-space:nowrap" data-preview="${id}" aria-pressed="${ui.preview === id || (id === 'play' && ['pop', 'status', 'replay', 'caption'].includes(ui.preview)) || (id === 'final' && ui.preview === 'stats')}">${n}</button>`).join('')}</div></div>
+  ${(() => {
+    // Two rows of cards to look at: the round's own, then the ones about a player. A card shows here once it is switched on,
+    // and the scorecard is listed once although it plays after every hole and again at the end.
+    const on = (id) => ui.preview === id || (id === 'play' && ['pop', 'status', 'replay', 'caption', 'count'].includes(ui.preview)) || (id === 'recap' && ['final', 'stats'].includes(ui.preview));
+    const row = (name, list) => (list.length ? `<div class="prow2"><span>${name}</span><div class="seg strip">${list.map(([id, n]) => `<button data-preview="${id}" aria-pressed="${on(id)}">${n}</button>`).join('')}</div></div>` : '');
+    return row('Round', [['intro', 'Intro'], ...(k.stakes ? [['x-stakes', 'Stakes']] : []), ...(k.holeCards ? [['hole', 'Hole']] : []), ['play', 'Play'], ['recap', 'Scorecard'], ...(k.contest ? [['x-contest', 'Challenge']] : []), ...(k.turn ? [['x-turn', 'Turn']] : []), ...(r.players.length > 1 || tpl ? [['winner', 'Winner']] : []), ...(k.outro ? [['x-outro', 'Outro']] : [])])
+      + row('Players', [...(k.meet ? [['meet', 'Player Intro']] : []), ...(k.lower ? [['lower', 'Name Tag']] : []), ...(k.h2h && (tpl || sides(r).length === 2) ? [['x-h2h', 'Head to Head']] : []), ...(k.bag ? [['x-bag', 'Bag']] : []), ...(k.potr ? [['x-potr', r.players.length > 1 || tpl ? 'Best Player' : 'Summary']] : [])]);
+  })()}</div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
     : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
-  ${lookSect('video', 'Video', true, true)}
-  <div class="col"><h2>Clips Filmed the Other Way</h2><div class="seg"><button data-fit="fill" aria-pressed="${k.fit !== 'fit'}">Fill the Screen</button><button data-fit="fit" aria-pressed="${k.fit === 'fit'}">Show Whole Clip</button></div></div>
-  ${lookSect('board', 'Scoreboard', true, false)}
-  <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade'], k.style)}</div></div>
+  ${lookSect('board', 'Scoreboard', true, true)}
+  <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Tour', 'Marquee'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
   <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div></div>
   <div class="col"><h2>Label</h2><input type="text" data-look-label maxlength="22" value="${esc(k.label)}" placeholder="Course or event name, optional" aria-label="Label"></div>
@@ -805,6 +810,19 @@ function lookScreen() {
   <div class="col"><h2>Scorecard Style</h2><div class="opts">${chips('look-card', CARD_STYLES.map(([id, name]) => ({ id, name })), k.card || 'Grid')}</div></div>
   <div class="col"><h2>Opening Card</h2><div class="seg"><button data-intro-bg="card" aria-pressed="${k.introBg !== 'clip'}">Plain Card</button><button data-intro-bg="clip" aria-pressed="${k.introBg === 'clip'}">Over Your Intro Video</button></div></div>
   <div class="col"><h2>Final Scorecard</h2><div class="seg"><button data-final-bg="color" aria-pressed="${k.finalBg !== 'clip'}">Plain Color</button><button data-final-bg="clip" aria-pressed="${k.finalBg === 'clip'}">Over a Closing Video</button></div></div>
+  <div class="col"><h2>Before the First Tee</h2><div class="card">
+    ${tgl('h2h', 'Head to Head card', k.h2h)}${tgl('bag', "What's in the Bag card", k.bag)}${tgl('stakes', 'Match Stakes card', k.stakes)}</div>
+    ${k.stakes && !tpl ? `<input type="text" data-rx="stakes" maxlength="40" value="${esc(r.stakes || '')}" placeholder="Loser Buys Lunch" aria-label="What is at stake">` : ''}</div>
+  <div class="col"><h2>During the Round</h2><div class="card">
+    ${tgl('flyover', 'Hole Flyover cards', k.flyover)}${tgl('lower', 'Name tag on first shot', k.lower)}${tgl('contest', 'Shot Challenge card', k.contest)}${tgl('turn', 'Turn card after hole 9', k.turn)}</div>
+    ${k.flyover && !tpl && !(k.recap && k.between === 'photo') ? `<div class="thumbs">${(r.bgs || []).map((id, i) => `<button class="thumb" data-act="del-bg" data-id="${id}" aria-label="Remove photo ${i + 1}" style="background-image:url(${bgOf(id).url})"><span>✕</span></button>`).join('')}
+      <label class="btn">Add Course Photos<input type="file" accept="image/*" multiple data-bgs></label></div>` : ''}
+    ${k.contest && !tpl ? `<div class="seg">${CONTESTS.map(([id, n]) => `<button data-ctype="${id}" aria-pressed="${((r.contest || {}).type || 'ctp') === id}">${n}</button>`).join('')}</div>
+    <label class="row between"><span>Challenge Hole</span><select data-rx="contestH" aria-label="Challenge hole" style="width:auto"><option value="-1">Not Set</option>${Array.from({ length: r.holes }, (_, h) => `<option value="${h}" ${contestHole(r) === h ? 'selected' : ''}>Hole ${holeNo(r, h)}</option>`).join('')}</select></label>` : ''}</div>
+  <div class="col"><h2>Running Counter</h2><div class="seg">${COUNTERS.map(([id, n]) => `<button style="font-size:13px" data-counter="${id}" aria-pressed="${(k.counter || '') === id}">${n}</button>`).join('')}</div></div>
+  <div class="col"><h2>At the End</h2><div class="card">
+    ${tgl('potr', 'Player of the Round card', k.potr)}${tgl('outro', 'Outro card', k.outro)}</div>
+    ${k.outro ? `<input type="text" data-look-text="outroText" maxlength="44" value="${esc(k.outroText || '')}" placeholder="Next Round: Saturday at Pine Hills" aria-label="Line on the outro card">` : ''}</div>
   ${lookSect('colors', 'Colors and Lettering', false, false)}
   <div class="col"><h2>Board Color</h2>${swatches('look-theme', k.theme)}</div>
   <div class="col"><h2>Accent Color</h2>${swatches('look-accent', k.accent)}</div>
@@ -838,23 +856,10 @@ function lookScreen() {
   <div class="col"><h2>Tracer Line</h2><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_STYLES.map(([id, n]) => `<button data-trstyle="${id}" aria-pressed="${(k.traceStyle || 'line') === id}">${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div></div>
-  ${lookSect('more', 'More Cards', false, false)}
-  <div class="col"><h2>Before the First Tee</h2><div class="card">
-    ${tgl('h2h', 'Head to Head card', k.h2h)}${tgl('bag', "What's in the Bag card", k.bag)}${tgl('stakes', 'Match Stakes card', k.stakes)}</div>
-    ${k.stakes && !tpl ? `<input type="text" data-rx="stakes" maxlength="40" value="${esc(r.stakes || '')}" placeholder="Loser Buys Lunch" aria-label="What is at stake">` : ''}</div>
-  <div class="col"><h2>During the Round</h2><div class="card">
-    ${tgl('flyover', 'Hole Flyover cards', k.flyover)}${tgl('lower', 'Name tag on first shot', k.lower)}${tgl('contest', 'Shot Challenge card', k.contest)}${tgl('turn', 'Turn card after hole 9', k.turn)}</div>
-    ${k.flyover && !tpl && !(k.recap && k.between === 'photo') ? `<div class="thumbs">${(r.bgs || []).map((id, i) => `<button class="thumb" data-act="del-bg" data-id="${id}" aria-label="Remove photo ${i + 1}" style="background-image:url(${bgOf(id).url})"><span>✕</span></button>`).join('')}
-      <label class="btn">Add Course Photos<input type="file" accept="image/*" multiple data-bgs></label></div>` : ''}
-    ${k.contest && !tpl ? `<div class="seg">${CONTESTS.map(([id, n]) => `<button data-ctype="${id}" aria-pressed="${((r.contest || {}).type || 'ctp') === id}">${n}</button>`).join('')}</div>
-    <label class="row between"><span>Challenge Hole</span><select data-rx="contestH" aria-label="Challenge hole" style="width:auto"><option value="-1">Not Set</option>${Array.from({ length: r.holes }, (_, h) => `<option value="${h}" ${contestHole(r) === h ? 'selected' : ''}>Hole ${holeNo(r, h)}</option>`).join('')}</select></label>` : ''}</div>
-  <div class="col"><h2>Running Counter</h2><div class="seg">${COUNTERS.map(([id, n]) => `<button style="font-size:13px" data-counter="${id}" aria-pressed="${(k.counter || '') === id}">${n}</button>`).join('')}</div></div>
-  <div class="col"><h2>At the End</h2><div class="card">
-    ${tgl('potr', 'Player of the Round card', k.potr)}${tgl('outro', 'Outro card', k.outro)}</div>
-    ${k.outro ? `<input type="text" data-look-text="outroText" maxlength="44" value="${esc(k.outroText || '')}" placeholder="Next Round: Saturday at Pine Hills" aria-label="Line on the outro card">` : ''}</div>
   ${lookSect('logo', 'Your Logo', false, false)}
   <div class="col">
-    <div class="row wrap">${k.logo ? `<img src="${k.logo}" alt="Your logo" style="height:44px;max-width:132px;border-radius:6px;background:#0002"><button class="btn ghost danger" data-act="del-logo">Remove Logo</button>` : '<label class="btn ghost">Add a Logo<input type="file" accept="image/*" data-logo></label>'}</div></div>
+    ${k.logo ? `<div class="logobox"><img src="${k.logo}" alt="Your logo"></div><div class="row"><label class="btn grow">Replace Logo<input type="file" accept="image/*" data-logo></label><button class="btn ghost danger" data-act="del-logo">Remove</button></div>`
+      : `<label class="upload">${svg(['M12 3l5 5h-3.2v6h-3.6V8H7zM5 18h14v2.5H5z'])}<b>Upload Logo</b><input type="file" accept="image/*" data-logo></label>`}</div>
   ${lookSect('music', 'Music', false, false)}
   <div class="col">${musicPanel(r, k, tpl).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div></div></details>
   ${tpl ? `${message()}<button class="btn primary big" data-act="tpl-save">Save Layout</button>`
@@ -1209,7 +1214,7 @@ function studio() {
 
 /* ---------- drawing the canvases ---------- */
 let raf = 0;
-const SAMPLE_TRACE = { a: [0.47, 0.9], m: [0.53, 0.2], b: [0.57, 0.5], t0: 0, dur: 5 }; // the line shown on the layout preview
+const SAMPLE_TRACE = { a: [0.53, 0.9], m: [0.505, 0.17], b: [0.478, 0.452], t0: 0, dur: 5, ap: 92, yd: 148 }; // the line shown on the layout preview
 /** True when a clip filmed the other way round is shown whole inside the frame, instead of filling it. */
 const whole = (c, k) => k.fit === 'fit' && !!c.w && !!c.vh && (c.w >= c.vh) !== (k.shape !== 'tall');
 /** Things the extra cards read that are worked out from outside the round: the user's own bag and the record against this opponent. */
@@ -1265,6 +1270,7 @@ function paint(animate) {
   const backdrop = (rr, kk) => drawPlain(ctx, W, H, kk); // behind the closing scorecard
   if (v === 'look' || v === 'layout') {
     const s = sampleFor(r, ui.preview === 'final' || ui.preview === 'winner'), pic = bgFor(r, k, 2), scene = () => (ui.preview === 'recap' && pic ? drawCover(ctx, pic, W, H) : drawScene(ctx, W, H));
+    if (!['final', 'winner', 'recap', 'stats'].includes(ui.preview)) { s.pars[s.hole] = 3; s.yards[s.hole] = 148; } // the hole in the sample picture: a par three over water
     if (ui.preview === 'meet' && !k.meet) ui.preview = 'play';
     if (ui.preview.startsWith('x-') && !k[ui.preview.slice(2)]) ui.preview = 'play'; if (ui.preview === 'lower' && !k.lower) ui.preview = 'play'; if (ui.preview === 'count' && !k.counter) ui.preview = 'play';
     if (ui.preview === 'intro') { if (k.introBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, introModel(s, k), k, ph, 1); } else drawCard(ctx, W, H, introModel(s, k), k, ph); }
@@ -1279,7 +1285,7 @@ function paint(animate) {
     else if (ui.preview === 'winner') { s.done = true; if (k.finalBg === 'clip') { drawScene(ctx, W, H); drawCard(ctx, W, H, finalModel(s), k, ph, 1); } else drawCard(ctx, W, H, finalModel(s), k, ph); }
     else if (ui.preview === 'final') { s.done = true; if (k.finalBg === 'clip') drawScene(ctx, W, H); else drawPlain(ctx, W, H, k); drawFull(ctx, W, H, finalCardModel(s), k, ph, 1, null); }
     else if (ui.preview === 'recap') { if (animate) animateFull(ctx, W, H, s, k, s.sampleLast, scene); else { scene(); drawFull(ctx, W, H, fullModel(s, s.sampleLast), k, ph, 1, null); } }
-    else { scene(); if (k.tracer) drawTrace(ctx, W, H, SAMPLE_TRACE, Infinity, traceMap(W, H, W, H, false), k); drawBoard(ctx, W, H, boardModel(s, s.hole, k, 2, (s.players[1] || s.players[0]).id, { yd: 152, club: '7i' }), k, ph); }
+    else { scene(); if (k.tracer) drawTrace(ctx, W, H, SAMPLE_TRACE, Infinity, traceMap(W, H, W, H, false), k); drawBoard(ctx, W, H, boardModel(s, s.hole, k, 1, (s.players[1] || s.players[0]).id, { yd: 148, club: '8i' }), k, ph); }
     if (ui.preview === 'replay') drawReplayTag(ctx, W, H, k);
     if (ui.preview === 'caption') drawCaption(ctx, W, H, 'right at the flag', k);
     if (['play', 'pop', 'status', 'replay', 'caption', 'lower', 'count'].includes(ui.preview)) drawMark(ctx, W, H, k, logoOf(k));
@@ -1757,7 +1763,7 @@ const ACT = {
   'tpl-save'() { const d = S.tdraft; if (!d) return; keepTpl(d.tplName, d.look, d.tplId); S.tdraft = null; save(); go('layouts'); },
   'tpl-keep'() { const t = keepTpl(ui.saveName, S.draft.look); ui.saveName = ''; ui.msg = 'Saved as “' + t.name + '”. It is on the Layouts tab.'; change(); },
   'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
-  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
+  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
   'tpl-pro-reset'() { const t = proTpl(); if (t) { t.look = JSON.parse(JSON.stringify(PRO_LOOK)); t.name = 'Pro Layout'; } ui.msg = 'Pro Layout is back to how it came.'; change(); },
   'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = 'studios'; save(); go('studio'); },
   open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
@@ -1825,10 +1831,13 @@ const ACT = {
     try {
       const det = await getCourse(d.id);
       if (!det.holes.length) throw new Error('That course has no scorecard in the database yet. Pick another, or enter the holes by hand.');
-      c.view = det; c.viewTee = ''; c.open = true;
+      // picking a course puts it on the round at once: the tees and the starting hole are changed on the course's own card
+      const r = S.draft;
+      if (r) { applyCourse(r, det, ''); c.view = null; c.open = false; c.results = null; c.edit = false; c.q = ''; if (!r.look.label || r.look.label === r.courseLabel) r.look.label = r.courseLabel = shortCourse(det.name); save(); }
+      else { c.view = det; c.viewTee = ''; c.open = true; }
     } catch (e) { c.err = navigator.onLine === false ? 'There is no signal. Try again when you are connected.' : e.message || 'The scorecard could not be loaded.'; }
     c.busy = ''; redraw();
-    const h = [...app.querySelectorAll('h2')].find((x) => x.textContent === 'Course'); if (h && c.view) h.scrollIntoView({ block: 'start' });
+    const h = [...app.querySelectorAll('h2')].find((x) => x.textContent === 'Course'); if (h && (c.view || (S.draft && S.draft.course))) h.scrollIntoView({ block: 'start' });
   },
   'course-use'() {
     const c = ui.course, r = S.draft, det = c && c.view; if (!det) return;

@@ -87,13 +87,12 @@ try {
     body: JSON.stringify(route.request().url().includes('/search') ? { courses: [fakeCourse], total: 1 } : fakeCourse) }));
   await page.fill('[data-course-q]', 'test links'); await page.click('[data-act=course-search]');
   await page.waitForSelector('[data-act=course-view]'); assert.match(await page.textContent('[data-act=course-view]'), /Test Links Golf Club.*Austin, TX/s, 'a result shows the course name and where it is');
-  await page.click('[data-act=course-view]'); await page.waitForSelector('[data-act=course-use]');
-  const detail = await page.textContent('.card:has([data-act=course-use])');
+  await page.click('[data-act=course-view]'); await page.waitForSelector('[data-act=course-open]'); // picking a course applies it at once
+  const detail = await page.textContent('.card:has([data-act=course-open])');
   assert.match(detail, /1 Fairway Dr/, 'the course page shows the address');
-  assert.equal(await page.locator('[data-vtee]').count(), 2, 'a set of tees listed twice shows once');
+  assert.equal(await page.locator('[data-tee]').count(), 2, 'a set of tees listed twice shows once');
   assert.equal(await page.locator('table').count(), 0, 'no scorecard is shown up front');
-  await page.click('[data-vtee=white]'); await page.selectOption('[data-start]', { value: '8' }); await shot('02c-course'); await noSideScroll('course page');
-  await page.click('[data-act=course-use]');
+  await page.click('[data-tee=white]'); await page.selectOption('[data-start]', { value: '8' }); await shot('02c-course'); await noSideScroll('course page');
   const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).draft);
   let dr = await draft(); assert.deepEqual([dr.course.tee, dr.start, dr.pars[0], dr.yards[0], dr.yards[1], dr.look.label], ['White', 8, 3, 358, 350, 'Test Links'], 'the round takes the course, the tees and the starting hole');
   assert.match(await page.textContent('.card:has([data-act=course-open]) .note'), /hole 9, par 3, 358 yards from the White tees/, 'it says what the video will open on');
@@ -105,11 +104,11 @@ try {
   await page.click('[data-act=card-edit]'); await page.click('[data-act=course-reset]'); dr = await draft(); assert.deepEqual([dr.pars[0], dr.si[3], dr.course.tee], [4, 4, 'Blue'], 'the course numbers can be put back');
   await page.click('[data-act=course-clear]'); assert.match(await page.textContent('.modal'), /Remove this course\?.*Cancel.*Remove/s, 'removing a course asks first'); await page.click('[data-act=ask-yes]'); assert.equal((await draft()).course, undefined, 'the course can be removed');
   await page.click('[data-go=look]');
-  for (const s of ['Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Broadcast']) { await page.click(`[data-look-style=${s}]`); await wait(150); await shot('03-look-' + s); }
+  for (const s of ['Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Tour', 'Marquee', 'Broadcast']) { await page.click(`[data-look-style=${s}]`); await wait(150); await shot('03-look-' + s); }
   await page.click('[data-preview=recap]'); await wait(1300); await shot('04-look-recap');
   for (const c of ['Marks', 'Paper', 'Grid']) { await page.click(`[data-look-card=${c}]`); await wait(200); assert.equal((await draft()).look.card, c, 'the scorecard style is kept'); await shot('04-look-card-' + c); }
   await page.click('[data-preview=intro]'); await shot('05-look-intro');
-  await page.click('[data-preview=final]'); await shot('06-look-final');
+  await page.click('[data-preview=winner]'); await shot('06-look-final');
   await page.click('[data-preview=play]'); await page.click('[data-glass="1"]'); await page.click('[data-look-toggle=photoBoard]'); await wait(150); await shot('06b-look-glass');
   // between holes: add a transition photo, then go back to the replay for the export below
   await page.click('[data-between=photo]'); await page.setInputFiles('[data-bgs]', path.join(out, 'face.png'));

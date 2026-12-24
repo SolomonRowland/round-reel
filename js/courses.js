@@ -4,8 +4,16 @@ import { holeNo } from './engine.js';
 
 const API = 'https://api.opengolfapi.org/api/v1';
 
+const SLOW = 'The course database is slow or not answering right now. Try again in a little while, or enter the holes by hand.';
 async function ask(path) {
-  const res = await fetch(API + path, { headers: { Accept: 'application/json' } });
+  // The database is a free service and has slow spells. Nothing waits on it for more than twelve seconds.
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12000);
+  let res;
+  try { res = await fetch(API + path, { headers: { Accept: 'application/json' }, signal: stop.signal }); }
+  catch (e) { if (typeof navigator !== 'undefined' && navigator.onLine === false) throw e; throw new Error(SLOW); }
+  finally { clearTimeout(timer); }
+  if (res.status >= 500) throw new Error(SLOW);
+  if (res.status === 404) throw new Error('That course is no longer in the course database. Search for it again, or enter the holes by hand.');
   if (res.status === 429) throw new Error('The course database has had too many lookups from this connection today. Try again tomorrow, or enter the holes by hand.');
   if (!res.ok) throw new Error('The course database did not answer (' + res.status + ').');
   return res.json();
@@ -87,7 +95,16 @@ export function shapeCourse(d) {
     .filter((t) => t.yards > 0).sort((a, b) => b.yards - a.yards);
   return { ...brief(d), address: d.address || '', phone: d.phone || '', holes, tees };
 }
-export const getCourse = async (id) => shapeCourse(await ask('/courses/' + encodeURIComponent(id)));
+// A scorecard that was fetched once is kept on the phone, so a course you have used comes back at once and works with no signal.
+const KEPT = 'round-reel-courses';
+const kept = () => { try { return JSON.parse(localStorage.getItem(KEPT)) || []; } catch (e) { return []; } };
+export const getCourse = async (id) => {
+  const have = kept().find((x) => String(x.id) === String(id));
+  if (have && have.c && have.c.holes && have.c.holes.length) return have.c;
+  const c = shapeCourse(await ask('/courses/' + encodeURIComponent(id)));
+  try { if (c.holes.length) localStorage.setItem(KEPT, JSON.stringify([{ id, c }, ...kept().filter((x) => String(x.id) !== String(id))].slice(0, 8))); } catch (e) { /* no room: it is fetched again next time */ }
+  return c;
+};
 
 /**
  * Fills a round's pars, yardages and hole handicaps from a course and one of its tees, in the order
