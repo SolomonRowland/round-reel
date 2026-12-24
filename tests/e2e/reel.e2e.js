@@ -41,7 +41,7 @@ try {
   await page.goto(URL); await page.click('[data-act=create]'); await page.waitForSelector('[data-act=create-reel]');
   assert.ok(await page.isVisible('[data-act=create-round]') && await page.isVisible('[data-act=create-reel]'), 'a new video asks: Full Round or Reel'); await shot('1-choice');
   await page.click('[data-act=create-round]'); await page.waitForSelector('[data-dd=format]'); // Full Round opens the round setup
-  await page.goBack(); await page.waitForSelector('[data-act=create-reel]');
+  await page.goBack(); await page.waitForSelector('[data-act=create]'); await page.click('[data-act=create]'); await page.waitForSelector('[data-act=create-reel]'); // back is Home, and the choice is a sheet over it
   await page.click('[data-act=create-reel]'); await page.waitForSelector('[data-rtag=name]');
   assert.ok(await page.locator('#frame.tall').count(), 'a Reel starts upright');
   await page.fill('[data-rtag=name]', 'Sam Player'); await page.fill('[data-rtag=course]', 'Edgebrook, Sandwich IL'); await page.fill('[data-rtag=hole]', '3'); await page.fill('[data-rtag=yards]', '140'); await page.click('[data-rpar="5"]'); await page.selectOption('[data-rtag=club]', '8i');
