@@ -115,7 +115,7 @@ test('a player\'s own filmed intro plays in the opening with their card on it, a
   const open = (look) => E.timeline(r, { ...E.DEFAULT_LOOK, ...look }).filter((x) => x.group === 'Open');
   let T = open({});
   assert.deepEqual(T.map((x) => x.label), ['Intro', 'Intro clip', 'Sam'], 'the round intro first, then the player');
-  assert.deepEqual(T[2].meet, [{ pid: 'p2', at: 0.3, dur: 5.7 }], 'the card stays for the whole clip'); assert.ok(!T[1].meet);
+  assert.deepEqual(T[2].meet, [{ pid: 'p2', at: 0.3, dur: 4.7 }], 'the card slides out a second before a short clip ends'); assert.ok(!T[1].meet);
   T = open({ meet: true });
   assert.deepEqual(T[1].meet.map((x) => x.pid), ['p1'], 'only the player with no clip of their own is introduced over the round intro');
   assert.equal(T.filter((x) => (x.meet || []).some((m) => m.pid === 'p2')).length, 1);

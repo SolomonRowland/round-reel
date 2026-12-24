@@ -16,10 +16,10 @@ import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
 import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
 import { CHANGES, HELP, versionName, FIRST } from './settings.js';
-import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
+import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 87; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 88; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -146,6 +146,7 @@ async function musicForExport(r, k) {
 }
 async function playSample(r, id) {
   if (ui.playing === id) { preview(null); ui.playing = ''; return redraw(); }
+  unlock(); // inside the tap, or a phone keeps the speaker shut
   ui.playing = id; ui.busyTrack = id; redraw();
   await new Promise((res) => setTimeout(res, 30)); // let the button show before the track is built
   try {
@@ -405,8 +406,8 @@ function settings() {
   ${saveBtn}`;
   if (page === 'mic') return `${head('Camera and Microphone', 'settings')}${message()}
   <div class="card pad col"><b>Filming Quality</b>
-    <div class="seg"><button data-big="" aria-pressed="${!p.big}">Full HD</button><button data-big="1" aria-pressed="${!!p.big}">4K</button></div>
-    <p class="muted">4K is sharper, most of all when zoomed in. It takes about three times the storage and the video takes longer to build. A phone that cannot film 4K here uses Full HD.</p></div>
+    <div class="seg"><button data-big="1" aria-pressed="${p.big !== false}">4K</button><button data-big="" aria-pressed="${p.big === false}">Full HD</button></div>
+    <p class="muted">4K is the sharpest, and uses about 300 MB for each minute filmed. Full HD uses about 120 MB. A phone that cannot film 4K here uses Full HD.</p></div>
   <div class="card pad col">
     <div><b>${p.micId ? esc(p.micName || 'Chosen microphone') : 'Phone\u2019s Choice'}</b><br><span class="muted">${p.micId ? 'Used for every clip and voice recording. If it is not connected, the phone\u2019s own microphone is used.' : 'The phone picks. With an external microphone plugged in or paired, most phones switch to it by themselves.'}</span></div>
     ${ui.mics ? `<div class="opts"><button class="chip" data-mic="" aria-pressed="${!p.micId}">Phone\u2019s Choice</button>${ui.mics.map((m) => `<button class="chip" data-mic="${esc(m.id)}" aria-pressed="${p.micId === m.id}">${esc(m.name)}</button>`).join('')}</div>${ui.mics.length ? '' : '<p class="muted">No microphones were found.</p>'}` : ''}
@@ -450,7 +451,7 @@ function settings() {
   <div class="card">
     ${srow('settings/profile', SET_ICONS.profile, 'Profile', esc([p.name || 'No name yet', p.hcp !== '' && p.hcp != null ? 'Handicap ' + p.hcp : 'No handicap', a ? a.email || a.name : nclubs ? nclubs + (nclubs === 1 ? ' club' : ' clubs') + ' with distances' : 'no club distances yet'].join(' · ')))}
     ${srow('settings/rounds', SET_ICONS.rounds, 'New Rounds', (p.holes === 9 ? 9 : 18) + ' holes · ' + (p.fill !== false ? 'you are Player 1' : 'Player 1 is left empty'))}
-    ${srow('settings/mic', SET_ICONS.mic, 'Camera and Microphone', (p.big ? '4K, ' : 'Full HD, ') + (p.micId ? esc(p.micName || 'chosen microphone') : 'phone\u2019s microphone'))}
+    ${srow('settings/mic', SET_ICONS.mic, 'Camera and Microphone', (p.big !== false ? '4K, ' : 'Full HD, ') + (p.micId ? esc(p.micName || 'chosen microphone') : 'phone\u2019s microphone'))}
     ${srow('settings/look', SET_ICONS.look, 'Appearance', themeName)}
   </div>
   <div class="card">
@@ -1098,7 +1099,7 @@ function studio() {
       <button class="btn" data-act="thumb">Make a Thumbnail from This Frame</button>
       ${ui.thumb ? `<img class="result" id="thumb" src="${ui.thumb.url}" alt="Your thumbnail">${ui.thumb.file && navigator.canShare && navigator.canShare({ files: [ui.thumb.file] }) ? '<button class="btn primary" data-act="thumb-save">Save to This Phone</button>' : `<a class="btn primary" href="${ui.thumb.url}" download="${ui.thumb.name}">Download</a>`}` : ''}</div>`}
     <div class="card pad col"><h2>Export</h2>
-      <div class="seg">${[[1080, 'Full HD'], [720, 'Smaller, Faster']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
+      <div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller, Faster']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
       ${e && e.running ? `<p class="muted">Building your video.</p>`
     : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}
       ${(() => { const hl = r.reel ? [] : highlightReel(r, k), n = hl.filter((x) => x.k === 'clip').length; return n && n < T.filter((x) => x.k === 'clip' && !x.x).length ? `<button class="btn" data-act="export-hl">Build Highlights \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(hl.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}`}
@@ -1917,7 +1918,7 @@ app.addEventListener('click', (ev) => {
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
   if (d.authmode) { ui.auth.mode = d.authmode; ui.auth.msg = ''; return redraw(); }
   if (d.tee) { const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, d.tee, true); return change(); } // only the distances move, so corrected pars stay
-  if ('big' in d && view() === 'settings') { profile().big = !!d.big; cam.setBig(profile().big); cam.closeCamera(); return change(); }
+  if ('big' in d && view() === 'settings') { profile().big = !!d.big; cam.setBig(profile().big !== false); cam.closeCamera(); return change(); }
   if ('mic' in d && view() === 'settings') { const p = profile(), m = (ui.mics || []).find((x) => x.id === d.mic); p.micId = m ? m.id : ''; p.micName = m ? m.name : ''; cam.setMic(p.micId); return change(); }
   if (d.themePick) { profile().theme = d.themePick; applyTheme(); return change(); }
   if (d.profHoles) { profile().holes = +d.profHoles; return change(); }
@@ -2073,7 +2074,7 @@ window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamer
 loadFonts().then(() => paint());
 sceneReady.then(() => paint());
 applyTheme();
-cam.setMic(profile().micId); cam.setBig(profile().big);
+cam.setMic(profile().micId); cam.setBig(profile().big !== false); // 4K unless Full HD was chosen
 try { if (!localStorage.getItem(TOUR_KEY)) ui.tour = 0; } catch (e) { /* private mode: no tour, nothing to remember it by */ }
 measureStorage();
 sweepParts().then((n) => { if (n) measureStorage(); }).catch(() => {}); // pieces of a recording that was cut off before it was saved

@@ -28,7 +28,7 @@ try {
   // About Me in the Profile goes into Player 1 of a new round
   await page.goto(URL + '#settings/profile'); await page.waitForSelector('[data-prof=nick]');
   await page.fill('[data-prof=name]', 'John Doe'); await page.fill('[data-prof=nick]', 'The King'); await page.fill('[data-prof=from]', 'San Diego'); await page.fill('[data-prof=known]', 'Long drives'); await page.fill('[data-prof=fun]', 'Allergic to fairways'); await page.locator('[data-prof=fun]').blur();
-  await page.setInputFiles('[data-photo="@me"]', path.join(root, 'assets/hole.jpg')); await page.waitForSelector('[data-act=crop-save]'); await page.click('[data-act=crop-save]'); await wait(400);
+  await page.setInputFiles('[data-photo="@me"]', path.join(root, 'assets/par3.jpg')); await page.waitForSelector('[data-act=crop-save]'); await page.click('[data-act=crop-save]'); await wait(400);
   assert.ok((await state()).s.profile.photo, 'the profile keeps a photo'); await shot('1-profile');
   await page.evaluate(() => { location.hash = 'home'; }); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.waitForSelector('[data-player-name="1"]');
   let { r } = await state(); const p1 = r.players[0];
@@ -63,7 +63,7 @@ try {
   await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   const secs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
-  assert.ok(secs > 4 + 6 && secs < 4 + 12, 'opening card, round intro and two player intros: ' + secs);
+  assert.ok(secs > 4 + 6 && secs < 4 + 12 + 4.5 + 1, 'opening card, round intro, two player intros and the head to head card: ' + secs);
   // on a computer the Studio is two columns
   await page.setViewportSize({ width: 1440, height: 900 }); await wait(500);
   const pv = await page.locator('.studio > .pv').boundingBox(), ins = await page.locator('.studio > .insp').boundingBox();

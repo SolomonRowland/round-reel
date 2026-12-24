@@ -14,7 +14,7 @@ const PORT = 8781, URL = `http://localhost:${PORT}/`;
 const server = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: root, stdio: 'ignore' });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const HIT = 1;
-const film = (name, secs) => { const f = path.join(out, name); execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', path.join(root, 'assets/hole.jpg'), '-f', 'lavfi', '-i', `aevalsrc='0.9*sin(2*PI*3100*t)*between(t,${HIT},${HIT + 0.012})':d=${secs}:s=48000`,
+const film = (name, secs) => { const f = path.join(out, name); execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', path.join(root, 'assets/par3.jpg'), '-f', 'lavfi', '-i', `aevalsrc='0.9*sin(2*PI*3100*t)*between(t,${HIT},${HIT + 0.012})':d=${secs}:s=48000`,
   '-vf', 'scale=-2:640,crop=360:640,drawbox=x=176:y=508:w=9:h=9:color=white:t=fill', '-t', String(secs), '-r', '30', '-c:v', 'libvpx', '-b:v', '1500k', '-c:a', 'libopus', f]); return f; };
 const first = film('reel-a.webm', 3), second = film('reel-b.webm', 5);
 let browser;

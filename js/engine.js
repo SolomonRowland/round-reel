@@ -711,13 +711,13 @@ export function timeline(r, look) {
   r.clips.forEach((c, i) => { if (c.h >= 0 || c.pid) return; extra(c, i, 'Open'); if ((over && c === firstIntro) || c.au) Object.assign(out[out.length - 1], { card: 'intro', label: c.au ? 'Voice' : 'Intro' }); });
   // Player introductions: one card each, at the side of the picture. They play over the filmed intro for as long as it
   // lasts, after the opening card has gone, and any players it has no room for get a few seconds of their own after it.
-  // A player's own filmed intro comes next, in playing order, with that player's card on it for as long as it lasts.
+  // A player's own filmed intro comes next, in playing order, with that player's card on it for the first twelve seconds, or until a second before it ends.
   const own = new Set();
   r.players.forEach((p) => r.clips.forEach((c, i) => {
     if (c.h >= 0 || c.pid !== p.id || own.has(p.id)) return;
     own.add(p.id); extra(c, i, 'Open'); const it = out[out.length - 1];
     it.label = ((p.name || '').trim().split(/\s+/)[0] || 'Player').slice(0, 8); it.pid = p.id;
-    if (!c.au && it.len > 1) it.meet = [{ pid: p.id, at: 0.3, dur: Math.max(1, it.len - 0.3) }];
+    if (!c.au && it.len > 1) it.meet = [{ pid: p.id, at: 0.3, dur: Math.max(1, Math.min(12, it.len - 1.3)) }]; // the card slides in, then out again after twelve seconds, or a second before a shorter clip ends
   }));
   if (look.meet) {
     const ids = r.players.map((p) => p.id).filter((id) => !own.has(id)), host = out.find((x) => x.k === 'clip' && x.h < 0 && !x.au && !x.pid);

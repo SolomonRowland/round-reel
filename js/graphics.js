@@ -920,7 +920,9 @@ export function drawCover(ctx, img, W, H) {
 // the drawn hole below is the fallback, so previews never show an empty frame.
 let scenePhoto = null;
 export const sceneReady = typeof Image === 'undefined' ? Promise.resolve() : new Promise((done) => {
-  const img = new Image(); img.onload = () => { scenePhoto = img; done(); }; img.onerror = () => done(); img.src = new URL('../assets/hole.jpg', import.meta.url).href;
+  // a weak signal can drop the photo, so it is asked for up to three times before the drawn hole stands in
+  const load = (left) => { const img = new Image(); img.onload = () => { scenePhoto = img; done(); }; img.onerror = () => (left > 1 ? setTimeout(() => load(left - 1), 1500) : done()); img.src = new URL('../assets/par3.jpg', import.meta.url).href; };
+  load(3);
 });
 export function drawScene(ctx, W, H) {
   if (!scenePhoto) return drawnScene(ctx, W, H);

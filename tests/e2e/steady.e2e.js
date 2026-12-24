@@ -19,7 +19,7 @@ const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a}
 // the camera's sweep, in dots of a 640 by 360 picture: right at 80 a second, up at 20, with a shake
 const PAN = 80, TILT = 20, HIT = 1;
 const film = path.join(out, 'pan.webm');
-execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', path.join(root, 'assets/hole.jpg'), '-f', 'lavfi', '-i', `aevalsrc='0.9*sin(2*PI*3100*t)*between(t,${HIT},${HIT + 0.012})':d=6:s=48000`,
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', path.join(root, 'assets/par3.jpg'), '-f', 'lavfi', '-i', `aevalsrc='0.9*sin(2*PI*3100*t)*between(t,${HIT},${HIT + 0.012})':d=6:s=48000`,
   '-vf', `scale=1280:-2,crop=640:360:x='100+${PAN}*t':y='300-${TILT}*t+4*sin(9*t)'`, '-t', '6', '-r', '30', '-c:v', 'libvpx', '-b:v', '2M', '-c:a', 'libopus', film]);
 /** Where a spot that is at [x, y] of the picture at the hit has got to, `sec` seconds later. */
 const truth = (p, sec) => [p[0] - (PAN * sec) / 640, p[1] + (TILT * sec - 4 * (Math.sin(9 * (HIT + sec)) - Math.sin(9 * HIT))) / 360];
