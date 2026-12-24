@@ -50,7 +50,7 @@ try {
   await page.fill('[name=password]', 'longenough1'); await page.screenshot({ path: path.join(out, 'login-create.png') });
   await page.click('button[type=submit]'); await page.waitForSelector('[data-act=create]');
   await page.click('.gear'); await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); assert.match(await page.textContent('#app'), /Signed in as\s*sam@example\.com/, 'Settings shows who is signed in');
-  assert.equal(await page.inputValue('[data-prof=name]'), 'Sam Player', 'the profile name comes from the account'); await page.click('[data-go=settings]'); assert.match(await page.textContent('[data-go="settings/profile"]'), /Sam Player · No handicap · sam@example\.com/, 'the Settings row shows the name and the account'); await page.click('[data-go=home]');
+  assert.equal(await page.inputValue('[data-prof=name]'), 'Sam Player', 'the profile name comes from the account'); await page.click('[data-go=settings]'); assert.match(await page.textContent('[data-go="settings/profile"]'), /Sam Player · no handicap · sam@example\.com/, 'the Settings row shows the name and the account'); await page.click('[data-go=home]');
   // still signed in after a reload, with no call to the server
   const before = calls.length; await page.reload(); await page.waitForSelector('[data-act=create]'); assert.equal(calls.length, before, 'opening the app again needs no signal');
   // sign out, wrong password, then sign in

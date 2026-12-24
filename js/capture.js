@@ -113,7 +113,7 @@ export function startRecording(to = null) {
   sink = to;
   const mimeType = (mic ? VOICE_TYPES : TYPES).find((t) => MediaRecorder.isTypeSupported(t));
   const px = mic ? 0 : info().w * info().h; // a 4K picture has four times as much in it, and gets three times the room
-  recorder = new MediaRecorder(stream, mic ? { mimeType, audioBitsPerSecond: 160_000 } : { mimeType, videoBitsPerSecond: px > 4_000_000 ? 40_000_000 : 16_000_000, audioBitsPerSecond: 256_000 }); // a recording goes straight to storage now, so it can be kept at full quality without filling memory
+  recorder = new MediaRecorder(stream, mic ? { mimeType, audioBitsPerSecond: 160_000 } : { mimeType, videoBitsPerSecond: px > 4_000_000 ? 25_000_000 : 16_000_000, audioBitsPerSecond: 256_000 }); // a recording goes straight to storage now, so it can be kept at full quality without filling memory
   chunks = [];
   const out = sink;
   recorder.ondataavailable = (e) => { if (!e.data || !e.data.size) return; if (out) out.add(e.data); else chunks.push(e.data); };

@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 95; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 96; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -239,18 +239,20 @@ function home() {
   const rounds = [...S.rounds].sort((a, b) => b.created - a.created);
   const live = rounds.find((r) => !r.done && !r.reel), ready = live ? null : rounds.find((r) => r.done && !r.reel && r.clips.length && !r.built);
   const names = (r) => esc(r.players.map((p) => p.name).join(', '));
+  const listed = rounds.filter((r) => r !== live); // the round in progress has its own card at the top
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
   ${live ? `<div class="hero col"><span class="eyebrow">Round in progress</span><b class="big">${esc(formatName(live))} · Hole ${holeNo(live, live.hole)}</b>
     <span class="muted">${names(live)} · ${live.clips.length} ${live.clips.length === 1 ? 'clip' : 'clips'} so far</span>
-    <button class="btn primary big" data-act="open" data-id="${live.id}">${svg(CAMERA)} Continue Filming</button></div>` : ''}
+    <button class="btn primary big" data-act="open" data-id="${live.id}">${svg(CAMERA)} Continue Filming</button>
+    <button class="btn ghost danger" data-act="del-round" data-id="${live.id}">Delete This Round</button></div>` : ''}
   ${ready ? `<div class="hero col"><span class="eyebrow">Ready to build</span><b class="big">${esc(formatName(ready))}, ${new Date(ready.created).toLocaleDateString()}</b>
     <span class="muted">${names(ready)} · ${ready.clips.length} ${ready.clips.length === 1 ? 'clip' : 'clips'}</span>
     <button class="btn primary big" data-act="studio-open" data-id="${ready.id}">Build the Video</button></div>` : ''}
   <button class="btn ${live || ready ? '' : 'primary'} big" data-act="create">${svg(CAMERA)} ${rounds.length ? 'Start a New Video' : 'Create a Video'}</button>
   ${message()}
   <div class="col"><h2>Your rounds and reels</h2>
-  ${rounds.length ? rounds.map((r) => roundCard(r)).join('')
-    : '<p class="note">No rounds yet.</p>'}</div>
+  ${listed.length ? listed.map((r) => roundCard(r)).join('')
+    : `<p class="note">${rounds.length ? 'No finished rounds yet.' : 'No rounds yet.'}</p>`}</div>
   <p class="muted" style="text-align:center">Version ${VNAME}</p>${tabs('home')}`;
 }
 
@@ -458,7 +460,7 @@ function settings() {
   if (page === 'mic') return `${head('Camera and Microphone', 'settings')}${message()}
   <div class="card pad col"><b>Filming Quality</b>
     <div class="seg"><button data-big="1" aria-pressed="${p.big !== false}">4K</button><button data-big="" aria-pressed="${p.big === false}">Full HD</button></div>
-    <p class="muted">4K is the sharpest, and uses about 300 MB for each minute filmed. Full HD uses about 120 MB. A phone that cannot film 4K here uses Full HD.</p></div>
+    <p class="muted">4K is the sharpest, and uses about 190 MB for each minute filmed. Full HD uses about 120 MB. A phone that cannot film 4K here uses Full HD.</p></div>
   <div class="card pad col">
     <div><b>${p.micId ? esc(p.micName || 'Chosen microphone') : 'Phone\u2019s Choice'}</b><br><span class="muted">${p.micId ? 'Used for every clip and voice recording. If it is not connected, the phone\u2019s own microphone is used.' : 'The phone picks. With an external microphone plugged in or paired, most phones switch to it by themselves.'}</span></div>
     ${ui.mics ? `<div class="opts"><button class="chip" data-mic="" aria-pressed="${!p.micId}">Phone\u2019s Choice</button>${ui.mics.map((m) => `<button class="chip" data-mic="${esc(m.id)}" aria-pressed="${p.micId === m.id}">${esc(m.name)}</button>`).join('')}</div>${ui.mics.length ? '' : '<p class="muted">No microphones were found.</p>'}` : ''}
@@ -579,6 +581,8 @@ const tourTo = (i) => { ui.tour = i; const s = TOUR[i]; if (s && s.go && view() 
 const tabs = (cur) => `<nav class="tabs" aria-label="Sections">${TABS.map(([id, n, ic]) => `<button data-go="${id}" aria-current="${cur === id ? 'page' : 'false'}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>`;
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const fullLook = (k) => ({ ...DEFAULT_LOOK, ...clone(k || {}), tracer: false });
+/** The Pro Layout as it is today, for a round made earlier: its shape, label, logo, music, captions and tracer stay as they are. */
+const latestPro = (r) => { const o = r.look || {}, n = fullLook((proTpl() || { look: PRO_LOOK }).look); for (const key of ['shape', 'fit', 'label', 'logo', 'mark', 'music', 'tracer', 'traceApex', 'traceStay', 'captions', 'capColor', 'capCard', 'outroText']) if (o[key] !== undefined) n[key] = clone(o[key]); return n; };
 const sameLook = (x, y) => { x = fullLook(x); y = fullLook(y); return Object.keys({ ...x, ...y }).every((key) => JSON.stringify(x[key]) === JSON.stringify(y[key])); };
 /** Saves a layout under a name. The same name, or the layout being edited, is replaced. */
 function keepTpl(name, look, id) {
@@ -1190,6 +1194,7 @@ function studio() {
       <button class="btn" data-act="thumb">Make a Thumbnail from This Frame</button>
       ${ui.thumb ? `<img class="result" id="thumb" src="${ui.thumb.url}" alt="Your thumbnail">${ui.thumb.file && navigator.canShare && navigator.canShare({ files: [ui.thumb.file] }) ? '<button class="btn primary" data-act="thumb-save">Save to This Phone</button>' : `<a class="btn primary" href="${ui.thumb.url}" download="${ui.thumb.name}">Download</a>`}` : ''}</div></details>`}
     ${drop('more', `Round and Clips<br><span class="muted">${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'} on this phone${r.backed ? ' \u00b7 backed up ' + new Date(r.backed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>`, `${r.reel ? '' : '<button class="btn" data-act="roster" data-from="studio">Edit Players</button>'}
+    ${!r.reel && k.theme === 'Black' && k.accent === 'White' && k.meet && k.holeCards && !sameLook(latestPro(r), r.look) ? '<button class="btn" data-act="pro-latest">Use the Latest Pro Layout</button>' : ''}
     ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}`, !!ui.backing || !!window.RR_FOLDS_OPEN)}
   </div></div>`;
 }
@@ -1624,11 +1629,13 @@ function captionsAhead() {
 async function writeCaptionsNow(missingOnly) {
     const r = round(), again = !missingOnly && r.clips.length && r.clips.every((c) => c.cap), todo = r.clips.filter((c) => again || !c.cap);
     if (!todo.length) return; // nothing to do
-    const tell = (label) => { ui.cap = { label }; if (ui.exp && ui.exp.running) { ui.exp.label = label; return progress(0, label); } const el = document.getElementById('capmsg'); if (el) el.textContent = label; else redraw(); };
+    const tell = (label) => { if (!ui.cap || ui.cap.label !== label) ui.capAt = Date.now(); ui.cap = { label }; if (ui.capQuiet) return; if (ui.exp && ui.exp.running) { ui.exp.label = label; return progress(0, label); } const el = document.getElementById('capmsg'); if (el) el.textContent = label; else redraw(); };
     tell('Getting the speech model ready…');
     try {
       const C = await import('./captions.js');
-      await C.loadSpeech((f) => tell('Downloading the speech model, ' + Math.round(f * 100) + '%. This only happens once.'));
+      // a model that downloads and then never starts is given up on after a minute of silence, so nothing waits on it for ever
+      await Promise.race([C.loadSpeech((f) => tell('Downloading the speech model, ' + Math.round(f * 100) + '%. This only happens once.')),
+        new Promise((ok, no) => { const iv = setInterval(() => { if (!ui.cap) clearInterval(iv); else if (Date.now() - (ui.capAt || 0) > 60000) { clearInterval(iv); no(new Error('the speech model did not start on this phone. Close other apps and try again')); } }, 2000); })]);
       let n = 0, heard = 0;
       for (const c of todo) {
         tell('Listening to clip ' + ++n + ' of ' + todo.length + '…');
@@ -1670,7 +1677,16 @@ async function runExport(hl) {
   ui.exp = { running: true, p: 0, label: 'Starting', t0: Date.now() }; redraw();
   // Captions are normally written already, when the Studio opened. Any still missing are finished first, and the
   // building screen says so, clip by clip, so it never looks stuck.
-  if (k.captions && (ui.cap || r.clips.some((c) => !c.cap))) { ui.exp.label = 'Writing captions'; try { await writeCaptions(true); } catch (e) { /* the video is still built, without those words */ } ui.exp.t0 = Date.now(); }
+  let capNote = '';
+  if (k.captions && (ui.cap || r.clips.some((c) => !c.cap))) {
+    ui.exp.label = 'Writing captions'; ui.capAt = Date.now(); ui.capQuiet = false;
+    // The speech model can stall on a phone after it downloads. The build never waits on it for long: when the captions
+    // have said nothing new for 40 seconds, the video is built without the missing words.
+    const job = Promise.resolve(writeCaptions(true)).catch(() => {});
+    const stalled = await Promise.race([job.then(() => false), new Promise((ok) => { const iv = setInterval(() => { if (Date.now() - (ui.capAt || 0) > 40000) { clearInterval(iv); ok(true); } }, 1000); job.then(() => clearInterval(iv)); })]);
+    if (stalled) { ui.capQuiet = true; capNote = 'The captions were not ready, so this video was built without them. Build it again later to add them.'; ui.exp.label = 'Building without captions'; progress(0, ui.exp.label); }
+    ui.exp.t0 = Date.now();
+  }
   let lock = null;
   const keepOn = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not supported */ } };
   await keepOn(); exportLock = keepOn;
@@ -1680,6 +1696,7 @@ async function runExport(hl) {
       size: sizeFor(r), getClip, photos: photosOf(r), logo: logoOf(k), items: hl ? highlightReel(r, k) : null, music: await musicForExport(r, k),
       onProgress: (p, label) => { ui.exp.p = p; if (label) ui.exp.label = label; progress(p, ui.exp.label); },
     });
+    if (capNote) out.note = [out.note, capNote].filter(Boolean).join(' ');
     const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + (hl ? '-highlights' : '') + '.' + out.ext;
     ui.exp = { ...out, url: URL.createObjectURL(out.blob), name, file: new File([out.blob], name, { type: out.blob.type }) };
     r.built = Date.now();
@@ -1692,6 +1709,7 @@ async function runExport(hl) {
     const hid = ui.exp && ui.exp.hid; // the phone stops the work when the page is hidden, which is the usual reason a build fails
     ui.exp = { error: hid ? 'The build stopped because the screen went off or the app was left. Your clips are safe. Build it again and leave this page open.' : 'The video could not be built: ' + (e.message || e) + '. Your clips are safe.', retry: true };
   }
+  ui.capQuiet = false;
   if (lock) lock.release().catch(() => {});
   exportLock = null;
   redraw();
@@ -1722,6 +1740,7 @@ const ACT = {
   },
   'tpl-new'() { S.tdraft = Object.assign(newRound({}), { look: lastLook(), photos: {}, tplId: null, tplName: '' }); ui.preview = 'play'; save(); go('layout'); },
   'tpl-edit'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; S.tdraft = Object.assign(newRound({}), { look: fullLook(t.look), photos: {}, tplId: t.id, tplName: t.name }); ui.preview = 'play'; save(); go('layout'); },
+  'pro-latest'() { const r = round(); if (!r) return; ask('Use the latest Pro Layout?', 'This round switches to the Pro Layout as it is today. Your music, captions, tracer, logo and video shape stay as they are. Build the video again to see it.', async () => { r.look = latestPro(r); ui.exp = null; change(); }, 'Use It'); },
   'tpl-save'() { const d = S.tdraft; if (!d) return; keepTpl(d.tplName, d.look, d.tplId); S.tdraft = null; save(); go('layouts'); },
   'tpl-keep'() { const t = keepTpl(ui.saveName, S.draft.look); ui.saveName = ''; ui.msg = 'Saved as “' + t.name + '”. It is on the Layouts tab.'; change(); },
   'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
