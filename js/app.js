@@ -19,14 +19,16 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 89; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 90; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
 const proTpl = () => S.templates.find((t) => t.pro);
-if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 2; }
+if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 3; }
 // Version 1.8 added the best of the new cards to Pro Layout. A phone that already had it gets them once; what was changed by hand is kept.
-if (S.proRev !== 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.proRev = 2; }
+if (!S.proRev || S.proRev < 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.proRev = 2; }
+// Version 2.1 made Pro Layout's scoreboard the compact one, which covers about a third less of the picture.
+if (S.proRev < 3) { proTpl().look.full = false; S.proRev = 3; }
 let keptVideo = null; // the Studio's loaded video, carried across a redraw
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
@@ -577,7 +579,7 @@ function newDraft() {
   const me = profile(), d = newRound({ holes: me.holes === 9 ? 9 : 18 }); d.players.forEach((p) => { p.name = ''; }); d.teamDefs.forEach((t) => { t.name = ''; });
   if (me.fill !== false) { // Player 1 is whoever owns the phone, with their handicap ready for any game that uses one
     if (me.name.trim()) d.players[0].name = me.name.trim().slice(0, 16);
-    d.me = d.players[0].id;
+    d.me = d.players[0].id; d.meRev = me.rev || 1;
     if (me.hcp !== '' && me.hcp != null) d.players[0].hcp = Math.max(0, Math.min(54, Math.round(+me.hcp) || 0));
     for (const f of ['nick', 'from', 'known', 'fun']) if ((me[f] || '').trim()) d.players[0][f] = me[f].trim(); // About Me, from the Profile
   }
@@ -626,8 +628,18 @@ function roster() {
     </div>
   <button class="btn primary" data-go="${ui.rosterBack === 'studio' ? 'studio' : 'film'}">Done</button>`;
 }
+/**
+ * A round being set up keeps its saved players in step with where they came from. When the Profile or a saved player
+ * has been changed since it was brought in, or was brought in before this was kept track of, it is brought in again.
+ */
+function freshen(r) {
+  const me = profile(), mine = r.me && r.players.find((p) => p.id === r.me);
+  if (mine && me.fill !== false && r.meRev !== (me.rev || 1)) { seat(r, mine, { ...me, name: me.name.trim() || mine.name }, me.photo); r.meRev = me.rev || 1; }
+  r.players.forEach((p) => { const f = p.fid && friends().find((x) => x.id === p.fid); if (f && p.frev !== (f.rev || 1)) { seat(r, p, f, f.photo); p.frev = f.rev || 1; } });
+}
 function players() {
   const r = S.draft; if (!r) return go('home'), '';
+  freshen(r);
   const f = rules(r), c = r.custom;
   return `${head('Format and Players', 'home', 'Step 1 of 2')}
   <div class="col"><h2>Format</h2>${dropdown('format', 'Format', (FORMATS.find((x) => x.id === r.format) || f).name, chips('format', FORMATS, r.format))}<p class="muted">${esc(f.note)}</p></div>
@@ -650,10 +662,10 @@ function players() {
     ${r.teamDefs.length < 6 ? '<button class="btn" data-act="add-team">Add a Team</button>' : ''}</div>` : ''}
   <div class="col"><h2>Players, ${r.players.length} of 12</h2>
     <div class="col" style="gap:6px"><span class="muted">Saved Players</span><div class="opts">${profile().name.trim() ? `<button class="chip" style="width:auto" data-seat="@me" aria-pressed="${!!r.me && r.players.some((x) => x.id === r.me)}">${esc(profile().name.trim())}</button>` : ''}${friends().filter((x) => x.name.trim()).map((x) => `<button class="chip" style="width:auto" data-seat="${x.id}" aria-pressed="${r.players.some((q) => q.fid === x.id)}">${esc(x.name.trim())}</button>`).join('')}<button class="chip" style="width:auto" data-go="settings/players">Edit Saved Players</button></div></div>
-    <div class="card">${r.players.map((p, i) => `<div class="prow">
+    <div class="card">${r.players.map((p, i) => `<div class="prow" style="flex-wrap:wrap">
     <label class="av photo ${r.photos && r.photos[p.id] ? 'has' : ''}" style="box-shadow:0 0 0 3px ${sideColor(r, p, i)};${r.photos && r.photos[p.id] ? `background-image:url(${r.photos[p.id]})` : ''}" title="Add a photo">
       ${r.photos && r.photos[p.id] ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(pName(p, i))}"></label>
-    <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" placeholder="Player ${i + 1}" autocapitalize="words" data-player-name="${i}" maxlength="16">
+    <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" placeholder="Player ${i + 1}" autocapitalize="words" data-player-name="${i}" maxlength="16" style="min-width:${r.teams ? '55%' : '0'}">
     ${r.teams ? `<select aria-label="Team for ${esc(pName(p, i))}" data-player-team="${i}" style="width:auto;max-width:120px">${r.teamDefs.map((t, j) => `<option value="${j}" ${p.team === j ? 'selected' : ''}>${esc(tName(t))}</option>`).join('')}</select>` : ''}
     ${r.teams ? '' : `<button class="sw" style="background:${sideColor(r, p, i)}" data-act="pcolor" data-i="${i}" aria-expanded="${ui.pcolor === i}" aria-label="Color for ${esc(pName(p, i))}" title="Change color"></button>`}
     <button class="btn ghost pabout" data-act="pabout" data-i="${i}" aria-expanded="${ui.pabout === i}" aria-label="About ${esc(pName(p, i))}">${p.known || p.fun || p.nick || p.from ? 'About ✓' : 'About'}</button>
@@ -1811,13 +1823,13 @@ const ACT = {
   'del-logo'() { const r = subject(); if (r && r.look) r.look.logo = ''; save(); redraw(); },
   'del-bg'(d) { ask('Remove this photo?', 'The photo is taken out of the cards between holes and deleted from Round Reel. It stays in your phone\u2019s own photo library.', async () => { const r = S.draft; r.bgs = (r.bgs || []).filter((x) => x !== d.id); await deleteClip(d.id).catch(() => {}); save(); }, 'Remove'); },
   'crop-cancel'() { ui.crop = null; redraw(); },
-  'crop-save'() { if (ui.crop.id === '@me') profile().photo = saveCrop(); else if (ui.crop.id.startsWith('@f:')) { const f = friends().find((x) => x.id === ui.crop.id.slice(3)); if (f) f.photo = saveCrop(); } else { const r = subject(); r.photos = r.photos || {}; r.photos[ui.crop.id] = saveCrop(); } ui.crop = null; change(); },
-  'prof-photo-del'() { delete profile().photo; change(); },
+  'crop-save'() { if (ui.crop.id === '@me') { profile().photo = saveCrop(); profile().rev = Date.now(); } else if (ui.crop.id.startsWith('@f:')) { const f = friends().find((x) => x.id === ui.crop.id.slice(3)); if (f) { f.photo = saveCrop(); f.rev = Date.now(); } } else { const r = subject(); r.photos = r.photos || {}; r.photos[ui.crop.id] = saveCrop(); } ui.crop = null; change(); },
+  'prof-photo-del'() { delete profile().photo; profile().rev = Date.now(); change(); },
   'del-photo'(d) { const r = subject(), i = r.players.findIndex((p) => p.id === d.id); ask('Remove this photo?', 'The photo of ' + (i >= 0 ? pName(r.players[i], i) : 'this player') + ' is taken off this round. It stays in your phone\u2019s own photo library.', async () => { delete r.photos[d.id]; save(); }, 'Remove'); },
   'fr-add'() { const f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: '' }; friends().push(f); save(); go('settings/players/' + f.id); },
   'fr-edit'(d) { go('settings/players/' + d.id); },
   'fr-done'() { const f = friends().find((x) => x.id === ui.fedit); if (f && !f.name.trim() && !f.photo && !f.nick) S.friends = friends().filter((x) => x !== f); save(); go('settings/players'); },
-  'fr-photo-del'() { const f = friends().find((x) => x.id === ui.fedit); if (f) delete f.photo; change(); },
+  'fr-photo-del'() { const f = friends().find((x) => x.id === ui.fedit); if (f) { delete f.photo; f.rev = Date.now(); } change(); },
   'fr-del'() { const f = friends().find((x) => x.id === ui.fedit); if (!f) return; ask('Delete this player?', (f.name.trim() || 'This player') + ' is removed from your saved players. Rounds already made keep them.', async () => { S.friends = friends().filter((x) => x !== f); save(); go('settings/players'); }, 'Delete'); },
   'fr-keep'(d) { // a player typed in for one round, saved for the next
     const r = S.draft, p = r && r.players[+d.i]; if (!p || !p.name.trim()) return;
@@ -2023,7 +2035,7 @@ app.addEventListener('click', (ev) => {
     if (at >= 0) { if (r.players.length < 2) return; const p = r.players[at]; r.players.splice(at, 1); delete r.photos[p.id]; if (me) delete r.me; return change(); }
     let p = r.players.find((x) => !x.name.trim() && !x.fid && x.id !== r.me && !(r.photos || {})[x.id]);
     if (!p) { if (r.players.length >= 12) { ui.msg = 'A round holds 12 players.'; return redraw(); } p = { id: 'p' + Date.now().toString(36) + r.players.length, name: '', team: r.players.length % r.teamDefs.length }; r.players.push(p); }
-    seat(r, p, src, src.photo); if (me) r.me = p.id; else p.fid = d.seat;
+    seat(r, p, src, src.photo); if (me) { r.me = p.id; r.meRev = src.rev || 1; } else { p.fid = d.seat; p.frev = src.rev || 1; }
     return change();
   }
   if (d.sel) { ui.sel = +d.sel; return redraw(); }
@@ -2038,9 +2050,9 @@ app.addEventListener('input', (ev) => {
     if (d.rtag === 'name' && view() !== 'reel' && round().players[0]) round().players[0].name = t.name.trim() || 'Player';
     save(); paint();
   }
-  else if (d.prof) { const p = profile(); if (d.prof === 'name') p.named = true; if (d.prof === 'course' && el.value !== p.course) { delete p.courseId; delete p.courseWhere; } // typed over: no longer the course that was picked
+  else if (d.prof) { const p = profile(); p.rev = Date.now(); if (d.prof === 'name') p.named = true; if (d.prof === 'course' && el.value !== p.course) { delete p.courseId; delete p.courseWhere; } // typed over: no longer the course that was picked
     p[d.prof] = d.prof === 'hcp' ? (el.value === '' ? '' : Math.max(0, Math.min(54, Math.round(+el.value) || 0))) : el.value; save(); }
-  else if (d.fr) { const f = friends().find((x) => x.id === ui.fedit); if (f) { f[d.fr] = d.fr === 'hcp' ? (el.value === '' ? '' : Math.max(0, Math.min(54, Math.round(+el.value * 10) / 10 || 0))) : el.value; save(); } }
+  else if (d.fr) { const f = friends().find((x) => x.id === ui.fedit); if (f) { f.rev = Date.now(); f[d.fr] = d.fr === 'hcp' ? (el.value === '' ? '' : Math.max(0, Math.min(54, Math.round(+el.value * 10) / 10 || 0))) : el.value; save(); } }
   else if (d.club) { const p = profile(), n = parseInt(el.value, 10); if (n > 0) p.clubs[d.club] = Math.min(400, n); else delete p.clubs[d.club]; save(); }
   else if (d.playerName != null) { r.players[+d.playerName].name = el.value; save(); }
   else if (d.pknown != null) { r.players[+d.pknown].known = el.value; save(); }
