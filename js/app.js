@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 94; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 95; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -697,6 +697,7 @@ function players() {
     
     ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
   ${hcpPanel(r)}
+  ${r.teams && r.teamDefs.some((t, i) => !r.players.some((p) => p.team === i)) ? `<p class="warn">${esc(r.teamDefs.filter((t, i) => !r.players.some((p) => p.team === i)).map(tName).join(' and '))} ${r.teamDefs.filter((t, i) => !r.players.some((p) => p.team === i)).length > 1 ? 'have' : 'has'} no player yet. Tap Add a Player.</p>` : ''}
   <button class="btn primary big" data-go="look">Next: Video Layout</button>`;
 }
 
