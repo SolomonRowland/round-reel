@@ -36,8 +36,8 @@ try {
   // every new card starts switched off, and Pro Layout switches them on
   let r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) assert.equal(!!r.look[k], false, k + ' starts off');
   await page.click('[data-dd=tpl] summary'); await page.click('[data-use-tpl=pro]'); await wait(400);
-  r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) assert.equal(!!r.look[k], true, k + ' is on in Pro Layout'); assert.equal(r.look.counter || '', '');
-  for (const k of ['h2h', 'bag', 'stakes', 'flyover', 'lower', 'contest', 'turn', 'potr', 'outro']) { await page.click(`[data-look-toggle=${k}]`); await wait(120); } // off again, to try each switch
+  r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'h2h', 'outro']) assert.equal(!!r.look[k], true, k + ' is on in Pro Layout'); assert.equal(r.look.counter || '', '');
+  for (const k of ['h2h', 'stakes', 'flyover', 'lower', 'contest', 'turn', 'potr', 'outro']) { await page.click(`[data-look-toggle=${k}]`); await wait(120); } // off again, to try each switch
   // switch each one on: the preview shows it, and the fields that go with it appear
   for (const k of ['h2h', 'bag', 'stakes', 'flyover', 'lower', 'contest', 'turn', 'potr', 'outro']) { await page.click(`[data-look-toggle=${k}]`); await wait(250); assert.equal((await state()).look[k], true, k); await top(); await shot('look-' + k); }
   await page.fill('[data-rx=stakes]', 'Loser Buys Lunch'); await page.fill('[data-look-text=outroText]', 'Next Round: Saturday'); await page.locator('[data-look-text=outroText]').blur();

@@ -2,7 +2,7 @@
 
 import { tidyTitles } from './titles.js';
 import {
-  FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
+  FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
@@ -19,18 +19,22 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 90; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 91; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
 const proTpl = () => S.templates.find((t) => t.pro);
-if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 3; }
+if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 4; }
 // Version 1.8 added the best of the new cards to Pro Layout. A phone that already had it gets them once; what was changed by hand is kept.
 if (!S.proRev || S.proRev < 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.proRev = 2; }
 // Version 2.1 made Pro Layout's scoreboard the compact one, which covers about a third less of the picture.
 if (S.proRev < 3) { proTpl().look.full = false; S.proRev = 3; }
+// the hitter line is the name and the shot number: the hole line above it already gives the yardage
+if (S.proRev < 4) { proTpl().look.shotInfo = false; proTpl().look.bag = false; S.proRev = 4; } // and the bag card is his to switch on
 let keptVideo = null; // the Studio's loaded video, carried across a redraw
-const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
+const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 0, folds: {} };
+/** The size the finished video is built at: the one picked, or the best the clips hold. A round filmed in 4K builds in 4K. */
+const sizeFor = (r) => ui.size || (r && r.clips.some((c) => !c.x && Math.min(c.w || 0, c.vh || 0) >= 2000) ? 2160 : 1080);
 const app = document.getElementById('app');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const where = () => (location.hash || '#home').slice(1);
@@ -882,6 +886,16 @@ const whoPicker = (r, cur, attr, hole) => {
     const tally = !film ? '' : tries ? n + (n === 1 ? ' hit filmed' : ' hits filmed') : p.id === cur ? 'Shot ' + (n + 1) + ' is next' : n + (n === 1 ? ' shot filmed' : ' shots filmed');
     return `<button class="hit" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}">${face(r, p)}<span class="grow"><span class="nm">${esc(one && film ? 'Golf Shot' : p.name)}</span>${tally ? `<span class="tally">${tally}</span>` : ''}</span></button>`;
   };
+  // A row of faces: each player's photo, or their initials on their colour, with the first name under it. It holds four
+  // players and Extra on one line of a phone, whatever the length of the names.
+  const ini = (p) => { const w = (p.name || '').trim().split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
+  const dot = (p) => { const pic = r.photos && r.photos[p.id]; return `<span class="face" style="background-color:${sideColor(r, p, r.players.indexOf(p))}${pic ? `;background-image:url(${pic})` : ''};box-shadow:0 0 0 2px var(--paper),0 0 0 4px ${sideColor(r, p, r.players.indexOf(p))}">${pic ? '' : esc(ini(p))}</span>`; };
+  const small = (p) => {
+    const n = !film ? 0 : tries ? r.clips.filter((c) => c.h === hole && !c.x && c.who === p.id).length : nextShot(r, hole, p.id) - 1;
+    const tally = !film ? '' : tries ? (n ? n + (n === 1 ? ' hit' : ' hits') : '') : p.id === cur ? 'Shot ' + (n + 1) : n ? n + ' filmed' : '';
+    return `<button class="hit c" data-${attr}="${esc(p.id)}" aria-pressed="${p.id === cur}" aria-label="${esc(p.name)}">${dot(p)}<span class="nm">${esc(one && film ? 'Shot' : shortName(r, p) || p.name)}</span><span class="tally">${tally || '\u00a0'}</span></button>`;
+  };
+  if (r.players.length > 2 || r.teams) return `<div class="hitters c" style="grid-template-columns:repeat(${Math.min(5, r.players.length + 1)},minmax(0,1fr))">${(r.teams ? r.teamDefs.flatMap((t, i) => r.players.filter((p) => p.team === i)) : r.players).map(small).join('')}<button class="hit c x" data-${attr}="extra" aria-pressed="${cur === 'extra'}"><span class="face plain">${svg(CAMERA)}</span><span class="nm">Extra</span><span class="tally">${film && nx ? nx + ' filmed' : '\u00a0'}</span></button></div>`;
   const extra = `<button class="hit x" data-${attr}="extra" aria-pressed="${cur === 'extra'}"><span class="face plain">${svg(CAMERA)}</span><span class="grow"><span class="nm">Extra</span><span class="tally">${film && nx ? nx + ' filmed · ' : ''}No scoreboard</span></span></button>`;
   // in a team game each team gets its own column, under its name and color
   if (r.teams) return `<div class="col" style="gap:8px"><div class="opts teamcols">${r.teamDefs.map((t, i) => { const ms = r.players.filter((p) => p.team === i); return ms.length ? `<div class="col" style="gap:6px"><span class="tname"><i style="background:${COLORS[t.color]}"></i>${esc(tName(t))}</span>${ms.map(btn).join('')}</div>` : ''; }).join('')}</div>${extra}</div>`;
@@ -1140,11 +1154,11 @@ function studio() {
     ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${holeNo(r, it.h)}</h2>${scoreEntry(r, it.h)}</div>` : ''}
     ${musicOf(k).on && it ? `<div class="col"><h2>Music on This Part</h2><div class="seg">${LEVELS.map(([v, n]) => `<button data-mlev="${v}" aria-pressed="${((r.mlev || {})[partKey(it)] ?? 1) === v}">${n}</button>`).join('')}</div></div>` : ''}
     <div class="card pad col"><h2>Export</h2>
-      <div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${ui.size === s}">${n}</button>`).join('')}</div>
+      <div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${sizeFor(r) === s}">${n}</button>`).join('')}</div>
       ${e && e.running ? `<p class="muted">Building your video.</p>`
     : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}
       ${(() => { const hl = r.reel ? [] : highlightReel(r, k), n = hl.filter((x) => x.k === 'clip').length; return n && n < T.filter((x) => x.k === 'clip' && !x.x).length ? `<button class="btn" data-act="export-hl">Build Highlights \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(hl.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}`}
-      ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && ui.size !== 720 ? '<button class="btn" data-act="export-small">Try Smaller</button>' : ''}` : ''}
+      ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && sizeFor(r) !== 720 ? `<button class="btn" data-act="export-small">${sizeFor(r) === 2160 ? 'Try Full HD' : 'Try Smaller'}</button>` : ''}` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
         <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · ${e.kept && e.at ? 'built ' + new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. Changes made since then are not in it until you build again.' : 'built in ' + Math.round(e.took) + ' seconds. ' + esc(e.note)}</p>
         ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to This Phone</button>' : ''}
@@ -1651,7 +1665,7 @@ async function runExport(hl) {
   try {
     const { exportRound } = await import('./export.js');
     const out = await exportRound(r, k, {
-      size: ui.size, getClip, photos: photosOf(r), logo: logoOf(k), items: hl ? highlightReel(r, k) : null, music: await musicForExport(r, k),
+      size: sizeFor(r), getClip, photos: photosOf(r), logo: logoOf(k), items: hl ? highlightReel(r, k) : null, music: await musicForExport(r, k),
       onProgress: (p, label) => { ui.exp.p = p; if (label) ui.exp.label = label; progress(p, ui.exp.label); },
     });
     const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + (hl ? '-highlights' : '') + '.' + out.ext;
@@ -1899,7 +1913,7 @@ const ACT = {
   'tour-back'() { tourTo(Math.max(0, ui.tour - 1)); },
   'tour-done'() { ui.tour = null; try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ } if (view() !== 'home') go('home'); else redraw(); },
   'tour-start'() { go('home'); tourTo(0); },
-  'export-small'() { ui.size = 720; runExport(ui.hl); },
+  'export-small'() { ui.size = sizeFor(round()) === 2160 ? 1080 : 720; runExport(ui.hl); },
   'export-hl'() { ui.hl = true; runExport(true); },
   async protect() { await keepStorage(); await measureStorage(); ui.msg = ui.store && ui.store.kept ? '' : 'The phone did not agree yet. On an iPhone, add Round Reel to the Home Screen and open it from there, then try again.'; change(); },
   // Every raw clip of this round, handed to the phone's own share sheet so it can go to Files, Photos or a computer.

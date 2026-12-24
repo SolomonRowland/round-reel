@@ -68,7 +68,7 @@ export async function exportRound(r, look, opts) {
   await loadFonts([look.font]);
 
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; // clips are scaled to the video's size with the better filter
+  const ctx = canvas.getContext('2d', { alpha: false }); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; // clips are scaled to the video's size with the better filter
   const back = document.createElement('canvas'); back.width = W; back.height = H;
   const bctx = back.getContext('2d'); bctx.imageSmoothingEnabled = true; bctx.imageSmoothingQuality = 'high'; bctx.fillStyle = '#0E1512'; bctx.fillRect(0, 0, W, H);
 
@@ -105,15 +105,17 @@ export async function exportRound(r, look, opts) {
   const layer = document.createElement('canvas'); layer.width = W; layer.height = H; const lctx = layer.getContext('2d');
   const tiny = document.createElement('canvas'); tiny.width = Math.max(8, Math.round(W / 48)); tiny.height = Math.max(8, Math.round(H / 48));
   const tctx = tiny.getContext('2d'), whole = document.createElement('canvas'), wctx = whole.getContext('2d');
+  // Where a clip's frame is painted: the spare canvas, or straight onto the frame while a clip plays, which saves a full copy of every frame.
+  let pctx = bctx;
   const painter = (vt) => {
     const cw = vt.displayWidth, ch = vt.displayHeight;
-    if (look.fit !== 'fit' || (cw >= ch) === (W >= H)) return (s) => s.drawWithFit(bctx, { fit: 'cover' });
+    if (look.fit !== 'fit' || (cw >= ch) === (W >= H)) return (s) => s.drawWithFit(pctx, { fit: 'cover' });
     const k = Math.min(W / cw, H / ch); whole.width = Math.round(cw * k); whole.height = Math.round(ch * k);
     return (s) => {
       s.drawWithFit(tctx, { fit: 'cover' }); s.drawWithFit(wctx, { fit: 'fill' });
-      bctx.imageSmoothingQuality = 'high'; bctx.drawImage(tiny, 0, 0, W, H);
-      bctx.fillStyle = 'rgba(0,0,0,.35)'; bctx.fillRect(0, 0, W, H);
-      bctx.drawImage(whole, Math.round((W - whole.width) / 2), Math.round((H - whole.height) / 2));
+      pctx.imageSmoothingQuality = 'high'; pctx.drawImage(tiny, 0, 0, W, H);
+      pctx.fillStyle = 'rgba(0,0,0,.35)'; pctx.fillRect(0, 0, W, H);
+      pctx.drawImage(whole, Math.round((W - whole.width) / 2), Math.round((H - whole.height) / 2));
     };
   };
 
@@ -124,7 +126,7 @@ export async function exportRound(r, look, opts) {
     // The zoom is taken from the clip's own picture, not from the frame after it has been shrunk to the video's size, so a
     // zoomed 4K clip keeps the detail it was filmed with.
     const z = zoomAt(c, at);
-    if (z > 1.01) { bctx.save(); bctx.translate(W / 2, H / 2); bctx.scale(z, z); bctx.translate(-W / 2, -H / 2); put(s); bctx.restore(); } else put(s);
+    if (z > 1.01) { pctx.save(); pctx.translate(W / 2, H / 2); pctx.scale(z, z); pctx.translate(-W / 2, -H / 2); put(s); pctx.restore(); } else put(s);
   } : put);
   let t = 0, aEnd = 0, frames = 0;
   const lastClip = {};
@@ -297,17 +299,23 @@ export async function exportRound(r, look, opts) {
         // The line belongs to the course, not to the screen: when the picture is zoomed, the line is zoomed with it, so a
         // part of the flight that the zoom has cut off is out of sight until the ball comes back into the picture.
         let tm = tr && tmap(zoomAt(clip, it.a));
-        let end = 0, prev = -1; const rate = it.rate || 1;
+        let end = 0, prev = -1; const rate = it.rate || 1; let held = null, heldAt = 0; pctx = ctx;
+        try {
         for await (const s of sink.samples(first + it.a, first + it.b)) {
           let ts = s.timestamp - first - it.a;
           if (ts < -0.0005) { s.close(); continue; }
           ts = Math.max(0, ts); if (ts <= prev) ts = prev + 0.001; prev = ts;
           const d = (s.duration || 1 / 30) / rate, out = ts / rate; // a replay plays the same frames, each held longer
-          put(s, it.a + ts); s.close();
+          if (held) held.close(); held = s; put(s, it.a + ts);
           if (tr && moving) tm = tmap(zoomAt(clip, it.a + ts));
-          ctx.drawImage(back, 0, 0); if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) ctx.drawImage(layer, 0, 0); overlay(out); caption(out); veil(out, it.len);
+          if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) ctx.drawImage(layer, 0, 0); overlay(out); caption(out); veil(out, it.len);
           await vs.add(base + out, d); frames++; end = out + d;
+          heldAt = it.a + ts;
           if (frames % 6 === 0) say((base + out) / total, '');
+        }
+        } finally {
+          // the cards that follow are drawn over this clip's last frame, so it is kept on the spare canvas
+          pctx = bctx; if (held) { try { put(held, heldAt); } catch (e) { /* the frame is gone */ } held.close(); }
         }
         return end;
       })();

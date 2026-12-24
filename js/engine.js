@@ -85,10 +85,10 @@ export const CONTESTS = [['ctp', 'Closest to the Pin', 'FT'], ['ld', 'Longest Dr
  * always, and the ones that wait for something to show: a flyover once the round has course photos, the stakes once they are
  * typed in, a shot challenge once a hole is chosen for it, and the bag once club distances are in Settings.
  */
-export const PRO_EXTRAS = { lower: true, h2h: true, turn: true, potr: true, outro: true, flyover: true, stakes: true, contest: true, bag: true };
+export const PRO_EXTRAS = { lower: true, h2h: true, turn: true, potr: true, outro: true, flyover: true, stakes: true, contest: true };
 export const PRO_LOOK = {
   ...DEFAULT_LOOK, style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'White', font: 'Broadcast', icon: 'Flag', corner: 'tr', glass: false,
-  full: false, par: true, dist: true, shots: true, shotInfo: true, recap: true, between: 'replay', photoBoard: true, photoCards: true, // the compact scoreboard: about a quarter of the width, so the golf has the picture
+  full: false, par: true, dist: true, shots: true, shotInfo: false, recap: true, between: 'replay', photoBoard: true, photoCards: true, // the compact scoreboard: about a quarter of the width, so the golf has the picture
   meet: true, meetPhoto: true, meetSide: 'left', holeCards: true, pops: true, stats: true, fade: true, replay: true,
   tracer: true, traceApex: true, traceColor: 'Black', traceStyle: 'line', traceWidth: 1,
   captions: true, capColor: 'white', capCard: true,
@@ -366,6 +366,19 @@ export function awards(r) {
 }
 
 const membersLine = (s, sep) => s.members.map((p) => p.name).join(sep);
+/**
+ * A player's first name, for the scoreboard and the scorecards, where room is short. Two players with the same first
+ * name get the first letter of their last name as well: "John S." and "John M.".
+ */
+export function firstName(r, p) {
+  const w = (p.name || '').trim().split(/\s+/).filter(Boolean), f = w[0] || '';
+  if (w.length < 2) return f;
+  const twin = r.players.some((q) => q !== p && ((q.name || '').trim().split(/\s+/)[0] || '').toLowerCase() === f.toLowerCase());
+  return twin ? f + ' ' + w[w.length - 1][0].toUpperCase() + '.' : f;
+}
+/** A side's name where room is short: a solo player by first name, a team by its own name. */
+const shortSide = (r, s) => (!r.teams && s.members.length === 1 && firstName(r, s.members[0])) || s.name;
+const shortMembers = (r, s, sep) => s.members.map((p) => firstName(r, p) || p.name).join(sep);
 const faces = (s) => s.members.slice(0, 4).map((p) => ({ id: p.id, initial: (p.name || '?')[0].toUpperCase(), color: s.color }));
 
 /** Everything the corner scoreboard needs for hole `h` (standings are through the holes before it). */
@@ -399,7 +412,7 @@ export function nextShot(r, h, who) {
   const cur = list[list.length - 1].s;
   return list.some((x) => x.s === cur && x.c.who === who) ? cur + 1 : cur;
 }
-const hitter = (r, who) => { const p = r.players.find((x) => x.id === who); return p && r.players.length > 1 ? p.name.trim().split(/\s+/)[0].slice(0, 12).toUpperCase() + ' \u00b7 ' : ''; };
+const hitter = (r, who) => { const p = r.players.find((x) => x.id === who); return p && r.players.length > 1 ? firstName(r, p).slice(0, 12).toUpperCase() + ' \u00b7 ' : ''; };
 
 /** The small label on a Reel: who, which hole and where. A Reel is one shot, so there are no scores to show. */
 export function reelModel(r, details) {
@@ -427,7 +440,7 @@ export function boardModel(r, h, look, shot, who, details) {
     now: look.shots && shot ? hitter(r, who) + 'SHOT ' + shot : '',
     info: look.shotInfo !== false && shot ? shotInfo(r, h, shot, details) : '',
     rows: ordered(r, S).map((s) => ({
-      name: s.name.toUpperCase(), sub: r.teams ? membersLine(s, ' \u00b7 ').toUpperCase() : '',
+      name: shortSide(r, s).toUpperCase(), sub: r.teams ? shortMembers(r, s, ' \u00b7 ').toUpperCase() : '',
       color: s.color, score: display(r, S, s) || '\u2013', lead: lead(s), faces: faces(s),
       hit: !!(shot && who) && S.length > 1 && (s.id === who || s.members.some((p) => p.id === who)), // the side playing this shot
     })),
@@ -453,7 +466,7 @@ export function fullModel(r, h) {
     totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS' }[rules(r).score] || 'TO PAR',
     cols,
     rows: ordered(r, S).map((s) => ({
-      name: s.name, color: s.color, faces: faces(s), lead: lead(s), total: display(r, S, s) || '\u2013',
+      name: shortSide(r, s), color: s.color, faces: faces(s), lead: lead(s), total: display(r, S, s) || '\u2013',
       cells: cols.map((c) => { const i = c.i; if (i > h || !(r.scores[i] || i === h)) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
     })),
     foot: showPlayers ? 'THIS HOLE   ' + units(r).map((u) => u.name.toUpperCase() + ' ' + got(r, h, u.id)).join('   \u00b7   ') : '',
@@ -674,7 +687,7 @@ export function finalCardModel(r) {
     totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS' }[rules(r).score] || 'TO PAR',
     cols,
     rows: ranked(r, S).map((s) => ({
-      name: s.name, color: s.color, faces: faces(s), lead: lead(s), win: lead(s), total: display(r, S, s) || '\u2013',
+      name: shortSide(r, s), color: s.color, faces: faces(s), lead: lead(s), win: lead(s), total: display(r, S, s) || '\u2013',
       cells: cols.map((c) => { const i = c.i; if (!r.scores[i]) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
     })),
     foot: a.map((x) => x.t.toUpperCase() + ': ' + x.n.toUpperCase()).join('   \u00b7   '),
