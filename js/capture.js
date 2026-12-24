@@ -10,6 +10,9 @@ const TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/web
 // usually a plugged in or paired microphone when there is one.
 let micId = '';
 export const setMic = (id) => { micId = id || ''; };
+// Filming in 4K, chosen in Settings. Four times the detail of Full HD, for about three times the storage.
+let big = false;
+export const setBig = (on) => { big = !!on; };
 const sound = (extra) => (micId ? { deviceId: { exact: micId }, ...extra } : extra && Object.keys(extra).length ? extra : true);
 /** Asks for sound and picture. If the chosen microphone has gone away, it falls back to the phone's own choice. */
 async function ask(make) {
@@ -56,12 +59,19 @@ export async function openCamera(video, wideVideo = true) {
   const natural = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } };
   const want = (w, h) => (snd) => ({ audio: snd(natural), video: { facingMode: { ideal: 'environment' }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } });
   const long = (st) => { const s = st.getVideoTracks()[0].getSettings(); return [Math.max(s.width || 0, s.height || 0), Math.min(s.width || 0, s.height || 0)]; };
-  try { stream = await ask(want(1920, 1440)); } catch (e) { if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e; stream = null; }
+  // 4K first, where it was asked for. The finished video is Full HD, so 4K footage is shrunk into it, which is sharper than
+  // Full HD footage and stays sharp when zoomed or when the phone is upright. A phone that cannot do it gets the usual picture.
+  if (big) {
+    try { stream = await ask(want(3840, 2160)); } catch (e) { if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e; stream = null; }
+    if (stream) { const [a, b] = long(stream); if (a < 3000 || b < 1600) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
+  }
+  if (!stream) try { stream = await ask(want(1920, 1440)); } catch (e) { if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e; stream = null; }
   // Some phones answer with a smaller 4 by 3 picture. That is still the better one when the phone is upright and the video is
   // sideways, where it is the width that counts. Any other way round, it has to be as large as the usual picture.
   const upright = typeof matchMedia === 'function' && matchMedia('(orientation: portrait)').matches, need = wideVideo && upright ? [1440, 1080] : [1920, 1440];
   if (stream) { const [a, b] = long(stream); if (a < need[0] || b < need[1]) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
   if (!stream) stream = await ask(want(1920, 1080));
+  try { stream.getVideoTracks()[0].contentHint = 'detail'; } catch (e) { /* a hint only: keep the picture sharp before keeping it smooth */ }
   mic = false; scale = null; wantZoom = null;
   // Start on the standard lens every time, whatever the phone would have picked by itself.
   const track = stream.getVideoTracks()[0], caps = track && track.getCapabilities ? track.getCapabilities() : null, sc = zoomScale(caps && caps.zoom);
@@ -102,7 +112,8 @@ export function startRecording(to = null) {
   if (!stream) throw new Error('The camera is not on');
   sink = to;
   const mimeType = (mic ? VOICE_TYPES : TYPES).find((t) => MediaRecorder.isTypeSupported(t));
-  recorder = new MediaRecorder(stream, mic ? { mimeType, audioBitsPerSecond: 160_000 } : { mimeType, videoBitsPerSecond: 12_000_000, audioBitsPerSecond: 192_000 }); // a recording goes straight to storage now, so it can be kept at full quality without filling memory
+  const px = mic ? 0 : info().w * info().h; // a 4K picture has four times as much in it, and gets three times the room
+  recorder = new MediaRecorder(stream, mic ? { mimeType, audioBitsPerSecond: 160_000 } : { mimeType, videoBitsPerSecond: px > 4_000_000 ? 36_000_000 : 12_000_000, audioBitsPerSecond: 192_000 }); // a recording goes straight to storage now, so it can be kept at full quality without filling memory
   chunks = [];
   const out = sink;
   recorder.ondataavailable = (e) => { if (!e.data || !e.data.size) return; if (out) out.add(e.data); else chunks.push(e.data); };

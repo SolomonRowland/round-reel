@@ -121,21 +121,22 @@ test('a player\'s own filmed intro plays in the opening with their card on it, a
   assert.equal(T.filter((x) => (x.meet || []).some((m) => m.pid === 'p2')).length, 1);
 });
 
-test('the extra cards are off everywhere to begin with, and each lands in its place when switched on', async () => {
+test('the extra cards are off to begin with outside Pro Layout, and each lands in its place when switched on', async () => {
   const E = await import('../js/engine.js');
-  for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) { assert.equal(E.DEFAULT_LOOK[k], false, k); assert.equal(E.PRO_LOOK[k], false, k + ' in Pro Layout'); }
+  for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) { assert.equal(E.DEFAULT_LOOK[k], false, k); assert.equal(E.PRO_LOOK[k], true, k + ' in Pro Layout'); }
   assert.equal(E.PRO_LOOK.counter, '');
   const r = E.newRound({}); r.holes = 18; r.pars = Array(18).fill(4); r.yards = {}; r.started = true; r.done = true; r.hole = 17;
   r.players = [{ id: 'a', name: 'Ann', nick: 'Ace' }, { id: 'b', name: 'Bo' }]; r.scores = {};
   for (let h = 0; h < 18; h++) r.scores[h] = { a: 4 - (h === 1 ? 1 : 0), b: 5 };
   r.clips = [{ id: 'c1', h: 0, who: 'a', a: 0, b: 5, yd: 250 }, { id: 'c2', h: 0, who: 'b', a: 0, b: 5, yd: 230 }, { id: 'c3', h: 0, who: 'a', a: 0, b: 5, club: 'putter' }, { id: 'c4', h: 1, who: 'a', a: 0, b: 5 }];
-  const plain = E.timeline(r, { ...E.PRO_LOOK }); assert.ok(!plain.some((x) => x.k === 'info' || x.lower || x.count || x.fly), 'Pro Layout shows none of them');
+  const plain = E.timeline(r, { ...E.PRO_LOOK, ...E.EXTRA_OFF }); assert.ok(!plain.some((x) => x.k === 'info' || x.lower || x.count || x.fly), 'with them off, none is shown');
+  const pro = E.timeline(r, { ...E.PRO_LOOK }); assert.deepEqual(pro.filter((x) => x.k === 'info').map((x) => x.kind), ['h2h', 'turn', 'potr', 'outro'], 'Pro Layout carries the best of them'); assert.ok(pro.some((x) => x.lower), 'and the name tag');
   const on = { ...E.DEFAULT_LOOK, stakes: true, flyover: true, contest: true, turn: true, lower: true, potr: true, bag: true, h2h: true, counter: 'putts', outro: true };
   // nothing filled in: the cards with nothing to say are left out
   let T = E.timeline(r, on); assert.deepEqual(T.filter((x) => x.k === 'info').map((x) => x.kind), ['h2h', 'turn', 'potr', 'outro']);
   r.stakes = 'Loser Buys Lunch'; r.me = 'a'; r.bag = { driver: 240, '7i': 150, pw: 110 }; r.contest = { h: 0, type: 'ld', v: {} };
   T = E.timeline(r, on); const kinds = T.map((x) => (x.k === 'info' ? x.kind : x.k));
-  assert.deepEqual(kinds.slice(0, 5), ['intro', 'h2h', 'bag', 'stakes', 'hole']); assert.equal(T[4].fly, true);
+  assert.deepEqual(kinds.slice(0, 5), ['intro', 'h2h', 'bag', 'stakes', 'hole']); assert.equal(T[4].fly, false, 'no course photo, so the plain hole card'); r.bgs = ['bg1']; assert.equal(E.timeline(r, on)[4].fly, true, 'with a course photo it is a flyover'); r.bgs = [];
   assert.ok(kinds.indexOf('contest') > kinds.indexOf('clip') && kinds.indexOf('contest') < kinds.indexOf('recap'), 'the challenge comes after the shots and before the scorecard');
   assert.deepEqual(kinds.slice(-4), ['final', 'potr', 'winner', 'outro']);
   const turnAt = kinds.indexOf('turn'); assert.equal(T[turnAt - 1].h, 8, 'the turn card follows hole 9');

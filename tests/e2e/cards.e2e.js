@@ -33,10 +33,11 @@ try {
   await page.click('[data-holes=custom]'); await wait(200); assert.equal((await state()).holes, 3); await page.click('[data-act=holes-step][data-d="1"]'); await wait(200); assert.equal((await state()).holes, 4); assert.equal(await page.textContent('#holesn'), '4');
   await page.click('[data-act=holes-step][data-d="-1"]'); await page.click('[data-act=holes-step][data-d="-1"]'); await page.click('[data-act=holes-step][data-d="-1"]'); await wait(200); assert.equal((await state()).holes, 1); assert.ok(await page.locator('[data-act=holes-step][data-d="-1"]').isDisabled());
   await page.click('[data-holes="9"]'); await page.fill('[data-player-name="1"]', 'Sam Lee'); await page.click('[data-go=look]'); await page.waitForSelector('[data-act=start]');
-  // every new card starts switched off, and Pro Layout leaves them off too
+  // every new card starts switched off, and Pro Layout switches them on
   let r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) assert.equal(!!r.look[k], false, k + ' starts off');
   await page.click('[data-dd=tpl] summary'); await page.click('[data-use-tpl=pro]'); await wait(400);
-  r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) assert.equal(!!r.look[k], false, k + ' is off in Pro Layout'); assert.equal(r.look.counter || '', '');
+  r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) assert.equal(!!r.look[k], true, k + ' is on in Pro Layout'); assert.equal(r.look.counter || '', '');
+  for (const k of ['h2h', 'bag', 'stakes', 'flyover', 'lower', 'contest', 'turn', 'potr', 'outro']) { await page.click(`[data-look-toggle=${k}]`); await wait(120); } // off again, to try each switch
   // switch each one on: the preview shows it, and the fields that go with it appear
   for (const k of ['h2h', 'bag', 'stakes', 'flyover', 'lower', 'contest', 'turn', 'potr', 'outro']) { await page.click(`[data-look-toggle=${k}]`); await wait(250); assert.equal((await state()).look[k], true, k); await top(); await shot('look-' + k); }
   await page.fill('[data-rx=stakes]', 'Loser Buys Lunch'); await page.fill('[data-look-text=outroText]', 'Next Round: Saturday'); await page.locator('[data-look-text=outroText]').blur();
@@ -69,12 +70,12 @@ try {
   await take(); rr = await state(); last = rr.clips[rr.clips.length - 1]; assert.deepEqual([last.h, last.x], [0, true], 'a plain extra stays on the hole');
   await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel]');
   const labels = await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim()));
-  assert.deepEqual(labels.slice(0, 8), ['Intro', 'Intro clip', 'Sam', 'John', 'Versus', 'Bag', 'Stakes', 'Flyover'], labels.join(', ')); // the round intro and Sam's intro, both filmed late, are at the start; John, with no clip of his own, gets a card
+  assert.deepEqual(labels.slice(0, 8), ['Intro', 'Intro clip', 'Sam', 'John', 'Versus', 'Bag', 'Stakes', 'Card'], labels.join(', ')); // the round intro and Sam's intro, both filmed late, are at the start; John, with no clip of his own, gets a card
   const at = (n) => labels.indexOf(n);
-  for (const [i, n] of [[at('Versus'), 'versus'], [at('Bag'), 'bag'], [at('Stakes'), 'stakes'], [at('Flyover'), 'flyover'], [at('Flyover') + 1, 'shot']]) { await page.click(`[data-sel="${i}"]`); await wait(500); await top(); await shot('studio-' + n); }
+  for (const [i, n] of [[at('Versus'), 'versus'], [at('Bag'), 'bag'], [at('Stakes'), 'stakes'], [at('Card'), 'flyover'], [at('Card') + 1, 'shot']]) { await page.click(`[data-sel="${i}"]`); await wait(500); await top(); await shot('studio-' + n); }
   await page.click(`[data-sel="${at('Stakes')}"]`); await wait(300); assert.equal(await page.inputValue('.insp [data-rx=stakes]'), 'Loser Buys Lunch');
-  await page.click(`[data-sel="${at('Flyover')}"]`); await wait(300); await page.fill('[data-hnote="0"]', 'Water Left'); await page.locator('[data-hnote="0"]').blur(); assert.equal((await state()).hnotes[0], 'Water Left');
-  await page.click(`[data-sel="${at('Flyover') + 1}"]`); await wait(300); assert.equal(await page.locator('.insp [data-cv]').count(), 2, 'each player has a box for the challenge on its hole');
+  await page.click(`[data-sel="${at('Card')}"]`); await wait(300); await page.fill('[data-hnote="0"]', 'Water Left'); await page.locator('[data-hnote="0"]').blur(); assert.equal((await state()).hnotes[0], 'Water Left');
+  await page.click(`[data-sel="${at('Card') + 1}"]`); await wait(300); assert.equal(await page.locator('.insp [data-cv]').count(), 2, 'each player has a box for the challenge on its hole');
   await page.fill(`[data-cv="${r.players[0].id}"]`, '262'); await page.locator(`[data-cv="${r.players[0].id}"]`).blur(); assert.equal((await state()).contest.v[r.players[0].id], 262);
   assert.equal(await page.locator('.insp [data-act=roster]').count(), 1, 'Edit Players is in the Studio too');
   await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
