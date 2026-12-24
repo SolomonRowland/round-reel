@@ -52,7 +52,7 @@ function to48k(s) {
   return out;
 }
 
-export const SIZES = { 1080: 'Full HD 1080p', 720: 'HD 720p, faster and smaller' };
+export const SIZES = { 2160: '4K, largest and slowest', 1080: 'Full HD 1080p', 720: 'HD 720p, faster and smaller' };
 
 /**
  * @param r the round
@@ -60,7 +60,7 @@ export const SIZES = { 1080: 'Full HD 1080p', 720: 'HD 720p, faster and smaller'
  * @param opts { size: 1080 | 720, getClip(id) -> Promise<Blob>, photos, onProgress(fraction, label) }
  */
 export async function exportRound(r, look, opts) {
-  const short = opts.size === 720 ? 720 : 1080, long = Math.round((short * 16) / 9);
+  const short = opts.size === 720 ? 720 : opts.size === 2160 ? 2160 : 1080, long = Math.round((short * 16) / 9);
   const W = look.shape === 'tall' ? short : long, H = look.shape === 'tall' ? long : short;
   const say = opts.onProgress || (() => {});
   const items = opts.items || timeline(r, look), total = items.reduce((a, x) => a + x.len, 0) || 1;
@@ -70,7 +70,7 @@ export async function exportRound(r, look, opts) {
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; // clips are scaled to the video's size with the better filter
   const back = document.createElement('canvas'); back.width = W; back.height = H;
-  const bctx = back.getContext('2d'); bctx.fillStyle = '#0E1512'; bctx.fillRect(0, 0, W, H);
+  const bctx = back.getContext('2d'); bctx.imageSmoothingEnabled = true; bctx.imageSmoothingQuality = 'high'; bctx.fillStyle = '#0E1512'; bctx.fillRect(0, 0, W, H);
 
   let vcodec = await getFirstEncodableVideoCodec(['avc', 'hevc'], { width: W, height: H }), mp4 = true;
   if (!vcodec) { vcodec = await getFirstEncodableVideoCodec(['vp9', 'vp8', 'av1'], { width: W, height: H }); mp4 = false; }
@@ -92,15 +92,17 @@ export async function exportRound(r, look, opts) {
     target = new StreamTarget(await onDisk.createWritable(), { chunked: true });
   } catch (e) { onDisk = null; target = new BufferTarget(); }
   const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
-  // A sharper picture than the library's own presets give: about 10 Mbps at Full HD and 5 Mbps at 720p, in line with what video sites ask for.
-  const vs = new CanvasSource(canvas, { codec: vcodec, bitrate: opts.size === 720 ? 5_000_000 : 10_000_000 });
+  // Well above the library's own presets, and above what video sites ask for, so their own squeeze starts from a clean picture:
+  // 40 Mbps at 4K, 16 Mbps at Full HD and 6 Mbps at 720p.
+  const vs = new CanvasSource(canvas, { codec: vcodec, bitrate: short === 2160 ? 40_000_000 : short === 720 ? 6_000_000 : 16_000_000 });
   output.addVideoTrack(vs);
   let as = null;
-  if (acodec) { as = new AudioSampleSource({ codec: acodec, bitrate: QUALITY_HIGH }); output.addAudioTrack(as); }
+  if (acodec) { as = new AudioSampleSource({ codec: acodec, bitrate: 256_000 }); output.addAudioTrack(as); }
   await output.start();
 
   // A clip filmed the other way round (upright into a wide video, or the reverse) either fills the
   // frame and loses its edges, or is shown whole over a soft blurred copy of itself.
+  const layer = document.createElement('canvas'); layer.width = W; layer.height = H; const lctx = layer.getContext('2d');
   const tiny = document.createElement('canvas'); tiny.width = Math.max(8, Math.round(W / 48)); tiny.height = Math.max(8, Math.round(H / 48));
   const tctx = tiny.getContext('2d'), whole = document.createElement('canvas'), wctx = whole.getContext('2d');
   const painter = (vt) => {
@@ -119,9 +121,10 @@ export async function exportRound(r, look, opts) {
   const tracePlace = (vt) => (z) => traceMap(vt.displayWidth, vt.displayHeight, W, H, look.fit === 'fit' && (vt.displayWidth >= vt.displayHeight) !== (W >= H), z);
   /** A clip filmed with the app's zoom is cropped to the middle by that amount. */
   const zoomed = (put, c) => (c && (c.zk || (c.z || 1) > 1.01) ? (s, at) => {
-    put(s);
+    // The zoom is taken from the clip's own picture, not from the frame after it has been shrunk to the video's size, so a
+    // zoomed 4K clip keeps the detail it was filmed with.
     const z = zoomAt(c, at);
-    if (z > 1.01) { bctx.imageSmoothingQuality = 'high'; bctx.drawImage(back, (W - W / z) / 2, (H - H / z) / 2, W / z, H / z, 0, 0, W, H); }
+    if (z > 1.01) { bctx.save(); bctx.translate(W / 2, H / 2); bctx.scale(z, z); bctx.translate(-W / 2, -H / 2); put(s); bctx.restore(); } else put(s);
   } : put);
   let t = 0, aEnd = 0, frames = 0;
   const lastClip = {};
@@ -259,6 +262,8 @@ export async function exportRound(r, look, opts) {
       if (it.au && !at) { input.dispose(); continue; }
       if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
       const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who, it);
+      // The scoreboard does not change during a shot. It is drawn once, with its shadows and words, and laid over each frame.
+      if (bm) { lctx.clearRect(0, 0, W, H); drawBoard(lctx, W, H, bm, look, opts.photos); }
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
       const meets = it.meet ? it.meet.map((x) => ({ at: x.at, dur: x.dur || MEET_SECONDS, m: meetModel(r, x.pid) })) : null;
       const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
@@ -300,7 +305,7 @@ export async function exportRound(r, look, opts) {
           const d = (s.duration || 1 / 30) / rate, out = ts / rate; // a replay plays the same frames, each held longer
           put(s, it.a + ts); s.close();
           if (tr && moving) tm = tmap(zoomAt(clip, it.a + ts));
-          ctx.drawImage(back, 0, 0); if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) drawBoard(ctx, W, H, bm, look, opts.photos); overlay(out); caption(out); veil(out, it.len);
+          ctx.drawImage(back, 0, 0); if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) ctx.drawImage(layer, 0, 0); overlay(out); caption(out); veil(out, it.len);
           await vs.add(base + out, d); frames++; end = out + d;
           if (frames % 6 === 0) say((base + out) / total, '');
         }

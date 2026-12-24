@@ -638,10 +638,22 @@ export function ducker(rate = 48000) {
 }
 
 let player = null;
+/**
+ * Gets the speaker ready. A phone only lets a page make sound from inside a tap, so this is called straight from the tap,
+ * before the track is built. It also asks the phone to treat the sample as playback, so the silent switch does not mute it.
+ */
+export function unlock() {
+  const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
+  const ctx = (preview.ctx = preview.ctx || new Ctx());
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* not on this browser */ }
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  try { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(); } catch (e) { /* a silent blip that opens the speaker */ }
+}
+const settle = () => { try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) { /* not on this browser */ } }; // back to normal, so the camera gets its microphone
 /** Play a short sample through the speaker. Calling it again, or with nothing, stops it. */
 export function preview(track, vol = 0.6, seconds = 12, from = 0) {
   if (player) { try { player.src.stop(); } catch (e) { /* already ended */ } player = null; }
-  if (!track) return null;
+  if (!track) { settle(); return null; }
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = (preview.ctx = preview.ctx || new Ctx());
   if (ctx.state === 'suspended') ctx.resume();
@@ -652,6 +664,6 @@ export function preview(track, vol = 0.6, seconds = 12, from = 0) {
   src.buffer = buf; g.gain.setValueAtTime(vol, ctx.currentTime); g.gain.setValueAtTime(vol, ctx.currentTime + seconds - 1.5); g.gain.linearRampToValueAtTime(0, ctx.currentTime + seconds);
   src.connect(g); g.connect(ctx.destination); src.start();
   player = { src };
-  src.onended = () => { if (player && player.src === src) player = null; if (preview.onend) preview.onend(); };
+  src.onended = () => { if (player && player.src === src) { player = null; settle(); } if (preview.onend) preview.onend(); };
   return player;
 }

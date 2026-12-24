@@ -47,7 +47,7 @@ try {
   // players can still be edited once the round has started: name, About and photo
   await page.click('[data-act=roster]'); await page.waitForSelector('[data-player-name="1"]'); assert.match(await page.textContent('h1'), /Edit Players/);
   await page.fill('[data-player-name="1"]', 'Sam Lee Jr'); await page.click('[data-act=pabout][data-i="1"]'); await page.fill('[data-pnick="1"]', 'Slammin Sam'); await page.locator('[data-pnick="1"]').blur();
-  await page.setInputFiles(`[data-photo="${r.players[1].id}"]`, path.join(root, 'assets/hole.jpg')); await page.waitForSelector('[data-act=crop-save]'); await page.click('[data-act=crop-save]'); await wait(400);
+  await page.setInputFiles(`[data-photo="${r.players[1].id}"]`, path.join(root, 'assets/par3.jpg')); await page.waitForSelector('[data-act=crop-save]'); await page.click('[data-act=crop-save]'); await wait(400);
   assert.equal(await page.locator('[data-act=del-player], [data-act=add-player]').count(), 0, 'who is playing cannot change once the round is on'); await shot('roster');
   await page.click('.btn.primary[data-go=film]'); await page.waitForSelector('[data-act=tee]');
   r = await state(); assert.equal(r.started, true); assert.equal(r.players[1].name, 'Sam Lee Jr'); assert.equal(r.players[1].nick, 'Slammin Sam'); assert.ok(r.photos[r.players[1].id], 'the photo was added to the round in play');
