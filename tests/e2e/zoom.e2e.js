@@ -31,7 +31,7 @@ try {
       MediaStreamTrack.prototype.applyConstraints = function (c) { const z = c && c.advanced && c.advanced[0] && c.advanced[0].zoom; if (z == null) return apply.call(this, c); window.sent.push(z); return new Promise((r) => setTimeout(r, 15)); };
     });
     const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    await page.goto(URL); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]'); await page.click('[data-go=look]'); await page.click('[data-act=start]');
+    await page.goto(URL); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.click('[data-holes="9"]'); await page.click('[data-go=look]'); await page.click('[data-act=start]');
     await page.click('[data-act=tee]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
     return { ctx, page, errors };
   };

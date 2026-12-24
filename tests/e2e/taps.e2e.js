@@ -45,13 +45,14 @@ try {
 
   await page.goto(`http://localhost:${PORT}/`);
   await tap('[data-act=create]'); assert.ok(await page.isVisible('[data-act=create-reel]'), 'Create a video asks Full Round or Reel in one tap'); await tap('[data-act=create-round]'); assert.ok(await page.isVisible('[data-dd=format]'), 'Full Round opens setup in one tap');
+  assert.equal(await page.locator('[data-player-name]').count(), 1, 'a new round starts with one player'); await tap('[data-act=add-player]'); await tap('[data-act=add-blank]');
   await tap('[data-teams="1"]'); await sweep('setup');
   await openFormat(); await tap('[data-format=custom]'); await tap('[data-cscore=points]'); await sweep('custom');
   if (!(await page.$('[data-cscore]'))) { await openFormat(); await tap('[data-format=custom]'); }
   await tap('[data-cscore=par]'); await tap('[data-cscore=points]');
   const pts = await page.textContent('.num'); await tap('[data-cpoint][data-d="1"]');
   assert.notEqual(await page.textContent('.num'), pts, 'a points stepper works in one tap');
-  await tap('[data-act=add-player]'); assert.equal(await page.locator('[data-player-name]').count(), 3, 'Add a player works in one tap');
+  await tap('[data-act=add-player]'); await tap('[data-act=add-blank]'); assert.equal(await page.locator('[data-player-name]').count(), 3, 'Add a player works in two taps');
   await openFormat(); await tap('[data-format=stroke]'); await tap('[data-teams="0"]');
   await tap('[data-go=look]'); assert.ok(await page.isVisible('[data-look-style]'), 'Next opens the design screen in one tap');
   await sweep('design'); await sweep('design, second pass');

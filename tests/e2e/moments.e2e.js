@@ -23,7 +23,7 @@ try {
   const shot = (n) => page.screenshot({ path: path.join(out, `moments-${n}.png`) });
   const state = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); return s.draft || s.rounds.find((x) => x.id === s.current) || s.rounds[0]; });
 
-  await page.goto(`http://localhost:${PORT}/`); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]');
+  await page.goto(`http://localhost:${PORT}/`); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.click('[data-holes="9"]');
   await page.click('[data-go=look]'); await page.waitForSelector('[data-look-toggle=holeCards]');
   let r = await state(); assert.ok(!r.look.holeCards && !r.look.status, 'cards and the bar start off'); assert.equal(await page.getAttribute('[data-look-toggle=pops]', 'aria-pressed') ?? await page.getAttribute('[data-look-toggle=pops]', 'aria-checked'), 'true', 'pop-ups start on');
   // the standings bar previews over the Play picture

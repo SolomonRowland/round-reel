@@ -32,7 +32,7 @@ try {
   const shot = (n) => page.screenshot({ path: path.join(out, n + '.png') });
   const clips = () => page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).rounds[0].clips);
 
-  await page.goto(URL); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-holes="9"]'); await page.click('[data-go=look]');
+  await page.goto(URL); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.click('[data-holes="9"]'); await page.click('[data-go=look]');
   await page.click('[data-look-toggle=captions]'); assert.equal(await page.getAttribute('[data-look-toggle=captions]', 'aria-pressed'), 'true', 'captions are switched on in the layout');
   await page.click('[data-act=start]');
   await page.click('[data-act=side]'); await page.click('[data-act=mic]'); await page.waitForSelector('#rec');

@@ -24,7 +24,7 @@ try {
   const stored = () => page.evaluate(() => new Promise((ok) => { const q = indexedDB.open('round-reel', 1); q.onsuccess = () => { const st = q.result.transaction('clips').objectStore('clips'), k = st.getAllKeys(); k.onsuccess = () => { const v = st.getAll(); v.onsuccess = () => ok(k.result.map((key, i) => ({ key, part: /^rec-/.test(key), note: !(v.result[i] instanceof Blob) && v.result[i] ? v.result[i].parts : '', size: v.result[i] instanceof Blob ? v.result[i].size : 0 }))); }; }; }));
   const heap = () => page.evaluate(() => (performance.memory ? performance.memory.usedJSHeapSize : 0));
 
-  await page.goto(URL); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.waitForSelector('[data-player-name="1"]');
+  await page.goto(URL); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.waitForSelector('[data-player-name="1"]');
   await page.click('[data-holes="9"]'); await page.click('[data-go=look]'); await page.waitForSelector('[data-act=start]'); await page.click('[data-look-toggle=captions]');
   await page.click('[data-act=start]'); await page.waitForSelector('[data-act=tee]'); await page.click('[data-act=tee]'); await page.waitForSelector('[data-act=camera]'); await page.click('[data-act=camera]'); await page.waitForSelector('#rec');
   const h0 = await heap();
