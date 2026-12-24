@@ -80,6 +80,12 @@ export const CONTESTS = [['ctp', 'Closest to the Pin', 'FT'], ['ld', 'Longest Dr
  * Pro Layout: the layout every phone starts with. Everything the app can do is switched on, in black: the broadcast
  * scoreboard with photos, hole cards, score pop-ups, stats, replays, player intros, a black tracer, captions and music.
  */
+/**
+ * The new cards that Pro Layout carries: the name tag that slides in, head to head, the turn, player of the round and the outro
+ * always, and the ones that wait for something to show: a flyover once the round has course photos, the stakes once they are
+ * typed in, a shot challenge once a hole is chosen for it, and the bag once club distances are in Settings.
+ */
+export const PRO_EXTRAS = { lower: true, h2h: true, turn: true, potr: true, outro: true, flyover: true, stakes: true, contest: true, bag: true };
 export const PRO_LOOK = {
   ...DEFAULT_LOOK, style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'White', font: 'Broadcast', icon: 'Flag', corner: 'tr', glass: false,
   full: true, par: true, dist: true, shots: true, shotInfo: true, recap: true, between: 'replay', photoBoard: true, photoCards: true,
@@ -87,7 +93,7 @@ export const PRO_LOOK = {
   tracer: true, traceApex: true, traceColor: 'Black', traceStyle: 'line', traceWidth: 1,
   captions: true, capColor: 'white', capCard: true,
   music: { on: true, track: 'fairway', vol: 0.4, lift: true, duck: true },
-  ...EXTRA_OFF, // the extra cards stay off in Pro Layout until they have been tried on real rounds
+  ...EXTRA_OFF, ...PRO_EXTRAS, // the cards that need something typed in (stakes, a shot challenge, the bag) and the counter stay off until chosen
 };
 
 /**
@@ -721,11 +727,11 @@ export function timeline(r, look) {
   // The extra cards that set the round up, after everyone is introduced: head to head, the bag, then what is at stake.
   const info = (kind, group, label, extra) => { if (look[kind] && infoModel(r, look, kind)) out.push({ k: 'info', kind, group, label, len: INFO_SECONDS, ...extra }); };
   info('h2h', 'Open', 'Versus'); info('bag', 'Open', 'Bag'); info('stakes', 'Open', 'Stakes');
-  const last = r.done ? r.holes : r.hole + 1, tagged = new Set();
+  const last = r.done ? r.holes : r.hole + 1, tagged = new Set(), pics = !!(r.bgs && r.bgs.length);
   for (let h = 0; h < last; h++) {
     const count = {}, first = out.length;
     // a card to open the hole, when the look asks for one and something was filmed on it
-    if ((look.holeCards || look.flyover) && r.clips.some((c) => c.h === h && !c.after && !c.end)) out.push({ k: 'hole', group: 'Hole ' + holeNo(r, h), h, label: look.flyover ? 'Flyover' : 'Card', len: HOLE_SECONDS + (look.flyover ? 1.4 : 0), fly: !!look.flyover });
+    if ((look.holeCards || look.flyover) && r.clips.some((c) => c.h === h && !c.after && !c.end)) out.push({ k: 'hole', group: 'Hole ' + holeNo(r, h), h, label: look.flyover && pics ? 'Flyover' : 'Card', len: HOLE_SECONDS + (look.flyover && pics ? 1.4 : 0), fly: !!(look.flyover && pics) }); // a flyover needs a course photo to fly over; without one it is the plain hole card
     r.clips.forEach((c, i) => {
       if (c.h !== h || c.after) return;
       if (c.x) return extra(c, i, 'Hole ' + holeNo(r, h));

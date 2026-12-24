@@ -2,7 +2,7 @@
 
 import { tidyTitles } from './titles.js';
 import {
-  FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
+  FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
@@ -19,12 +19,14 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview } from './music.js';
 
 
-const VERSION = 86; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 87; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
 const proTpl = () => S.templates.find((t) => t.pro);
-if (!proTpl()) S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) });
+if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 2; }
+// Version 1.8 added the best of the new cards to Pro Layout. A phone that already had it gets them once; what was changed by hand is kept.
+if (S.proRev !== 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.proRev = 2; }
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 1080, folds: {} };
 const app = document.getElementById('app');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -401,7 +403,10 @@ function settings() {
   <div class="col"><h2>New Rounds Start With</h2><div class="seg">${[9, 18].map((n) => `<button data-prof-holes="${n}" aria-pressed="${(p.holes === 9 ? 9 : 18) === n}">${n} Holes</button>`).join('')}</div>
     <p class="muted">You can still change the holes and the players for each round.</p></div>
   ${saveBtn}`;
-  if (page === 'mic') return `${head('Microphone', 'settings')}${message()}
+  if (page === 'mic') return `${head('Camera and Microphone', 'settings')}${message()}
+  <div class="card pad col"><b>Filming Quality</b>
+    <div class="seg"><button data-big="" aria-pressed="${!p.big}">Full HD</button><button data-big="1" aria-pressed="${!!p.big}">4K</button></div>
+    <p class="muted">4K is sharper, most of all when zoomed in. It takes about three times the storage and the video takes longer to build. A phone that cannot film 4K here uses Full HD.</p></div>
   <div class="card pad col">
     <div><b>${p.micId ? esc(p.micName || 'Chosen microphone') : 'Phone\u2019s Choice'}</b><br><span class="muted">${p.micId ? 'Used for every clip and voice recording. If it is not connected, the phone\u2019s own microphone is used.' : 'The phone picks. With an external microphone plugged in or paired, most phones switch to it by themselves.'}</span></div>
     ${ui.mics ? `<div class="opts"><button class="chip" data-mic="" aria-pressed="${!p.micId}">Phone\u2019s Choice</button>${ui.mics.map((m) => `<button class="chip" data-mic="${esc(m.id)}" aria-pressed="${p.micId === m.id}">${esc(m.name)}</button>`).join('')}</div>${ui.mics.length ? '' : '<p class="muted">No microphones were found.</p>'}` : ''}
@@ -445,7 +450,7 @@ function settings() {
   <div class="card">
     ${srow('settings/profile', SET_ICONS.profile, 'Profile', esc([p.name || 'No name yet', p.hcp !== '' && p.hcp != null ? 'Handicap ' + p.hcp : 'No handicap', a ? a.email || a.name : nclubs ? nclubs + (nclubs === 1 ? ' club' : ' clubs') + ' with distances' : 'no club distances yet'].join(' · ')))}
     ${srow('settings/rounds', SET_ICONS.rounds, 'New Rounds', (p.holes === 9 ? 9 : 18) + ' holes · ' + (p.fill !== false ? 'you are Player 1' : 'Player 1 is left empty'))}
-    ${srow('settings/mic', SET_ICONS.mic, 'Microphone', p.micId ? esc(p.micName || 'Chosen microphone') : 'Phone\u2019s choice')}
+    ${srow('settings/mic', SET_ICONS.mic, 'Camera and Microphone', (p.big ? '4K, ' : 'Full HD, ') + (p.micId ? esc(p.micName || 'chosen microphone') : 'phone\u2019s microphone'))}
     ${srow('settings/look', SET_ICONS.look, 'Appearance', themeName)}
   </div>
   <div class="card">
@@ -1912,6 +1917,7 @@ app.addEventListener('click', (ev) => {
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
   if (d.authmode) { ui.auth.mode = d.authmode; ui.auth.msg = ''; return redraw(); }
   if (d.tee) { const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, d.tee, true); return change(); } // only the distances move, so corrected pars stay
+  if ('big' in d && view() === 'settings') { profile().big = !!d.big; cam.setBig(profile().big); cam.closeCamera(); return change(); }
   if ('mic' in d && view() === 'settings') { const p = profile(), m = (ui.mics || []).find((x) => x.id === d.mic); p.micId = m ? m.id : ''; p.micName = m ? m.name : ''; cam.setMic(p.micId); return change(); }
   if (d.themePick) { profile().theme = d.themePick; applyTheme(); return change(); }
   if (d.profHoles) { profile().holes = +d.profHoles; return change(); }
@@ -2067,7 +2073,7 @@ window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamer
 loadFonts().then(() => paint());
 sceneReady.then(() => paint());
 applyTheme();
-cam.setMic(profile().micId);
+cam.setMic(profile().micId); cam.setBig(profile().big);
 try { if (!localStorage.getItem(TOUR_KEY)) ui.tour = 0; } catch (e) { /* private mode: no tour, nothing to remember it by */ }
 measureStorage();
 sweepParts().then((n) => { if (n) measureStorage(); }).catch(() => {}); // pieces of a recording that was cut off before it was saved
