@@ -6,6 +6,7 @@ export const FIRST = 79;
 /** The name people see for release number `n`: 79 is 1.0, 80 is 1.1, 89 is 2.0. Earlier ones are builds and keep their number. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [95, 'December 24, 2026', ['In a team game, the Format and Players page now says which team has no player yet, where it used to wait until Start Filming to tell you.']],
   [94, 'December 24, 2026', ['Who Is Hitting is the row of photo circles for two players as well, so Extra sits on the same line and the filming page is shorter.', 'The Studio ends with one folded section, Round and Clips, which holds Edit Players and Back Up Clips.', 'The Next Clip line uses first names.']],
   [93, 'December 24, 2026', ['Fixed the Players list on a new round, which showed stray text and two Add a Player buttons in Version 2.3.']],
   [92, 'December 24, 2026', ['A new round starts with one player: you. Add a Player opens a list of your saved players to tap in.', 'Create New Player in that list opens a profile for them. Save it and they join the round, and they are in your list from then on. Guest adds a name-only player who is not saved.', 'The first choice when you create a video now says Round where it said Full Round.']],
