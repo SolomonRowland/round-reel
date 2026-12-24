@@ -88,7 +88,7 @@ export const CONTESTS = [['ctp', 'Closest to the Pin', 'FT'], ['ld', 'Longest Dr
 export const PRO_EXTRAS = { lower: true, h2h: true, turn: true, potr: true, outro: true, flyover: true, stakes: true, contest: true, bag: true };
 export const PRO_LOOK = {
   ...DEFAULT_LOOK, style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'White', font: 'Broadcast', icon: 'Flag', corner: 'tr', glass: false,
-  full: true, par: true, dist: true, shots: true, shotInfo: true, recap: true, between: 'replay', photoBoard: true, photoCards: true,
+  full: false, par: true, dist: true, shots: true, shotInfo: true, recap: true, between: 'replay', photoBoard: true, photoCards: true, // the compact scoreboard: about a quarter of the width, so the golf has the picture
   meet: true, meetPhoto: true, meetSide: 'left', holeCards: true, pops: true, stats: true, fade: true, replay: true,
   tracer: true, traceApex: true, traceColor: 'Black', traceStyle: 'line', traceWidth: 1,
   captions: true, capColor: 'white', capCard: true,
