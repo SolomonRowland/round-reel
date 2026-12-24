@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 97; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 98; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -256,7 +256,7 @@ function home() {
   <div class="col"><h2>Your rounds and reels</h2>
   ${listed.length ? listed.map((r) => roundCard(r)).join('')
     : `<p class="note">${rounds.length ? 'No finished rounds yet.' : 'No rounds yet.'}</p>`}</div>
-  <p class="muted" style="text-align:center">Version ${VNAME}</p>${tabs('home')}`;
+  <p class="muted" style="text-align:center">Version ${VNAME}</p>${tabs('home')}${newSheet()}`;
 }
 
 let dayFmt = null; // made once: building it is the slow part of writing a date
@@ -293,6 +293,12 @@ function newScreen() {
   <button class="pick" data-act="create-reel"><span class="pk reel"><i></i></span><span class="grow col" style="gap:4px"><b>Reel</b><span class="muted">One shot, one recording. Film it upright, add the Shot Tracer, and save it to your phone. No scores, no setup.</span></span></button>
   ${S.draft ? '<p class="muted">You have a round set up but not started. Round picks it back up.</p>' : ''}`;
 }
+/** The same choice as a small sheet over Home, so starting a video does not leave the page. */
+const newSheet = () => (ui.pickNew ? `<div class="modal low" data-act="new-close"><div class="sheet col" style="align-items:stretch;gap:10px" role="dialog" aria-label="What are you filming?">
+  <h2 style="color:var(--ink);font-size:22px;margin:0">What Are You Filming?</h2>
+  <button class="pick small" data-act="create-round"><span class="pk">${svg(CAMERA)}</span><span class="grow col" style="gap:2px"><b>Round</b><span class="muted">${S.draft ? 'Picks up the round you set up' : 'Every shot and score'}</span></span></button>
+  <button class="pick small" data-act="create-reel"><span class="pk reel"><i></i></span><span class="grow col" style="gap:2px"><b>Reel</b><span class="muted">One shot with a tracer</span></span></button>
+  <button class="btn ghost" data-act="new-close">Cancel</button></div></div>` : '');
 const reelDraft = () => { const me = profile(); return { name: me.name.trim().slice(0, 24), course: (me.course || '').trim(), hole: '', par: 0, yards: '', club: '', shape: 'tall' }; };
 /** The label's fields, shared by the Reel's setup page and the Studio. */
 function reelFields(t, club = true) {
@@ -1722,12 +1728,14 @@ async function runExport(hl) {
 
 /* ---------- events ---------- */
 const ACT = {
-  create() { go('new'); },
+  create() { if (view() !== 'home') return go('new'); ui.pickNew = true; ui.keepScroll = true; redraw(); },
+  'new-close'(d, el, e) { ui.pickNew = false; ui.keepScroll = true; redraw(); },
   'create-round'() {
+    ui.pickNew = false;
     if (!S.draft) S.draft = newDraft(); // names start empty so the hints show; an unfinished setup is kept as it was
     save(); go('players');
   },
-  'create-reel'() { if (!S.rdraft) S.rdraft = reelDraft(); save(); go('reel'); },
+  'create-reel'() { ui.pickNew = false; if (!S.rdraft) S.rdraft = reelDraft(); save(); go('reel'); },
   'reel-start'() {
     const t = S.rdraft || reelDraft(), name = (t.name || '').trim().slice(0, 24);
     const r = newRound({ holes: 1, players: [{ id: 'p1', name: name || 'Player', team: 0 }], pars: [+t.par || 4] });
@@ -2015,6 +2023,7 @@ function flash() {
 }
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets :active work on iPhone
 app.addEventListener('click', (ev) => {
+  if (ui.pickNew && ev.target.classList && ev.target.classList.contains('low')) return ACT['new-close'](); // a tap outside the sheet closes it
   const el = ev.target.closest('button,a,[data-go]'); if (!el || el.disabled) return;
   if (el.tagName === 'BUTTON') { tapped = tapKey(el); el.classList.add('lit'); setTimeout(flash, 0); }
   const d = el.dataset, r = subject(), k = r && r.look;

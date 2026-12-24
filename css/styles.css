@@ -157,6 +157,12 @@ input,select,textarea{font-size:16px}
 .btn.solid-danger:active,.btn.solid-danger.lit{background:#9E221C;border-color:#9E221C;box-shadow:0 0 0 4px rgba(201,47,39,.3)}
 details>summary{cursor:pointer;min-height:32px;display:flex;align-items:center;font-family:var(--display);font-size:18px}
 .modal.dark{background:rgba(6,12,9,.96)}
+/* a sheet that rises from the bottom of the screen, for a quick choice */
+.modal.low{align-items:flex-end;padding:0}
+.modal.low .sheet{max-width:520px;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));animation:rise .18s ease-out}
+@keyframes rise{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+.pick.small{min-height:68px;padding:10px 12px;gap:12px}
+.pick.small .pk{transform:scale(.8);margin:-6px}
 .chip[aria-pressed=true],.icons button[aria-pressed=true]{background:var(--sel);box-shadow:inset 0 0 0 2px var(--pine)}
 .seg button[aria-pressed=true]{background:var(--sel)}
 .tl button[aria-pressed=true]{border-color:var(--pine);box-shadow:0 0 0 2px var(--pine)}
