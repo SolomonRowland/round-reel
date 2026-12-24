@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, renderTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 92; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 93; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -675,16 +675,6 @@ function players() {
     ${swatches('team-color-' + i, t.color)}</div>`).join('')}
     ${r.teamDefs.length < 6 ? '<button class="btn" data-act="add-team">Add a Team</button>' : ''}</div>` : ''}
   <div class="col"><h2>Players, ${r.players.length} of 12</h2>
-@@@END
-@@@FILE js/app.js
-@@@OLD
-    ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a Player</button>' : ''}
-    
-@@@NEW
-    ${r.players.length < 12 ? `<button class="btn" data-act="add-player" aria-expanded="${!!ui.padd}">Add a Player</button>` : ''}
-    ${ui.padd && r.players.length < 12 ? `<div class="card" id="padd">${(r === S.draft ? [...(profile().name.trim() && !(r.me && r.players.some((x) => x.id === r.me)) ? [['@me', profile().name.trim(), profile().photo]] : []), ...friends().filter((x) => x.name.trim() && !r.players.some((q) => q.fid === x.id)).map((x) => [x.id, x.name.trim(), x.photo])] : []).map(([id, n, pic]) => `<button class="prow pick" data-seat="${id}"><span class="av" style="width:40px;height:40px;background-color:var(--paper);${pic ? `background-image:url(${pic})` : ''}">${pic ? '' : PERSON_SVG}</span><span class="grow"><b>${esc(n)}</b></span></button>`).join('')}
-      ${r === S.draft ? `<button class="prow pick" data-act="fr-new-in"><span class="av" style="width:40px;height:40px;background-color:var(--paper)">${svg(['M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z'])}</span><span class="grow"><b>Create New Player</b></span></button>` : ''}
-      <button class="prow pick" data-act="add-blank"><span class="av" style="width:40px;height:40px;background-color:var(--paper)">${PERSON_SVG}</span><span class="grow"><b>Guest</b><br><span class="muted">Name only, not saved</span></span></button></div>` : ''}
     <div class="card">${r.players.map((p, i) => `<div class="prow" style="flex-wrap:wrap">
     <label class="av photo ${r.photos && r.photos[p.id] ? 'has' : ''}" style="box-shadow:0 0 0 3px ${sideColor(r, p, i)};${r.photos && r.photos[p.id] ? `background-image:url(${r.photos[p.id]})` : ''}" title="Add a photo">
       ${r.photos && r.photos[p.id] ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(pName(p, i))}"></label>
@@ -700,7 +690,10 @@ function players() {
       <label class="col" style="gap:4px">Fun line<input type="text" data-pfun="${i}" maxlength="40" value="${esc(p.fun || '')}" placeholder="Allergic to fairways"></label>
       ${!p.fid && p.id !== r.me && p.name.trim() ? `<button class="btn" data-act="fr-keep" data-i="${i}">Save ${esc(p.name.trim())} to My Players</button>` : ''}</div>` : ''}
     ${!r.teams && ui.pcolor === i ? `<div class="pad col" style="gap:8px;border-top:1px solid var(--line)"><span class="muted">Color for ${esc(pName(p, i))}</span>${swatches('player-color-' + i, p.color || SOLO_COLORS[i % SOLO_COLORS.length])}</div>` : ''}`).join('')}</div>
-    ${r.players.length < 12 ? '<button class="btn" data-act="add-player">Add a Player</button>' : ''}
+    ${r.players.length < 12 ? `<button class="btn" data-act="add-player" aria-expanded="${!!ui.padd}">Add a Player</button>` : ''}
+    ${ui.padd && r.players.length < 12 ? `<div class="card" id="padd">${(r === S.draft ? [...(profile().name.trim() && !(r.me && r.players.some((x) => x.id === r.me)) ? [['@me', profile().name.trim(), profile().photo]] : []), ...friends().filter((x) => x.name.trim() && !r.players.some((q) => q.fid === x.id)).map((x) => [x.id, x.name.trim(), x.photo])] : []).map(([id, n, pic]) => `<button class="prow pick" data-seat="${id}"><span class="av" style="width:40px;height:40px;background-color:var(--paper);${pic ? `background-image:url(${pic})` : ''}">${pic ? '' : PERSON_SVG}</span><span class="grow"><b>${esc(n)}</b></span></button>`).join('')}
+      ${r === S.draft ? `<button class="prow pick" data-act="fr-new-in"><span class="av" style="width:40px;height:40px;background-color:var(--paper)">${svg(['M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z'])}</span><span class="grow"><b>Create New Player</b></span></button>` : ''}
+      <button class="prow pick" data-act="add-blank"><span class="av" style="width:40px;height:40px;background-color:var(--paper)">${PERSON_SVG}</span><span class="grow"><b>Guest</b><br><span class="muted">Name only, not saved</span></span></button></div>` : ''}
     
     ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
   ${hcpPanel(r)}
