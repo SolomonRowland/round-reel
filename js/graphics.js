@@ -147,6 +147,8 @@ export function drawBoard(ctx, W, H, m, look, photos) {
   if (style === 'Ticker') { ticker(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
   if (style === 'Pills') { pills(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
   if (style === 'Blade') { blade(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
+  if (style === 'Tour') { tour(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
+  if (style === 'Marquee') { marquee(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
   const minimal = style === 'Minimal', classic = style === 'Classic';
   const fg = minimal ? '#FFFFFF' : t.fg, sub = minimal ? '#FFFFFF' : t.sub;
   if (minimal) { ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 0.9 * u; ctx.shadowOffsetY = 0.15 * u; }
@@ -312,6 +314,107 @@ function pills(ctx, m, look, t, u, R, photos) {
     y += rh;
   });
   if (m.footer) { slab(y, 3 * u, t.panel); pen(ctx, look, 600, 1.6 * u); ctx.fillStyle = t.sub; ctx.textAlign = 'center'; ctx.fillText(clipText(ctx, m.footer, R.w - 2 * px), R.x + R.w / 2, y + 1.55 * u); }
+}
+
+/**
+ * Tour: a soft rounded card, the look of a modern golf app. The hole number sits in a round badge, each side has a
+ * dot of its own colour, and every score is in a rounded pill: filled with the accent colour for whoever leads.
+ */
+function tour(ctx, m, look, t, u, R, photos) {
+  const hair = Math.max(1, 0.08 * u), px = 1.3 * u, rad = 1.2 * u;
+  ctx.save(); ctx.shadowColor = t.glass ? 'transparent' : 'rgba(0,0,0,.42)'; ctx.shadowBlur = 2.4 * u; ctx.shadowOffsetY = 0.55 * u;
+  ctx.fillStyle = t.panel; box(ctx, R.x, R.y, R.w, R.h, rad); ctx.fill(); ctx.restore();
+  box(ctx, R.x, R.y, R.w, R.h, rad); ctx.clip();
+  let y = R.y;
+  if (m.label) {
+    pen(ctx, look, 700, 1.5 * u); ctx.fillStyle = t.sub; ctx.textAlign = 'left';
+    ctx.fillText(clipText(ctx, spaced(m.label.toUpperCase()), R.w - 2 * px), R.x + px, y + R.lh * 0.6); y += R.lh;
+  }
+  // header: the hole number in a round badge, then par and distance
+  const hh = R.hh, br = hh * 0.39, bx = R.x + px + br;
+  ctx.fillStyle = t.ac; ctx.beginPath(); ctx.arc(bx, y + hh / 2, br, 0, Math.PI * 2); ctx.fill();
+  pen(ctx, look, 800, 1.75 * u); ctx.fillStyle = t.acf; ctx.textAlign = 'center'; ctx.fillText(fitText(ctx, look, 800, 1.75 * u, String(m.hole), br * 1.7), bx, y + hh / 2 + 0.05 * u);
+  pen(ctx, look, 700, 1.6 * u); ctx.textAlign = 'left'; ctx.fillStyle = t.fg;
+  let x = bx + br + 0.8 * u;
+  ctx.fillText('HOLE', x, y + hh / 2 + 0.05 * u); x += ctx.measureText('HOLE').width + 1.1 * u; ctx.fillStyle = t.sub;
+  m.meta.forEach((p) => { const w = ctx.measureText(p).width; if (x + w <= R.x + R.w - 0.6 * u) ctx.fillText(p, x, y + hh / 2 + 0.05 * u); x += w + 1.0 * u; });
+  y += hh;
+  for (const [text, weight, size, ink] of [[m.now, 700, 1.55, t.fg], [m.info, 600, 1.45, t.sub]]) {
+    if (!text) continue;
+    ctx.fillStyle = t.sh; ctx.fillRect(R.x, y, R.w, R.nh);
+    pen(ctx, look, weight, size * u); ctx.fillStyle = ink; ctx.textAlign = 'left';
+    ctx.fillText(clipText(ctx, text, R.w - 2 * px), R.x + px, y + R.nh / 2 + 0.05 * u); y += R.nh;
+  }
+  const rh = R.rh, nameSize = (R.dense ? 2.15 : 2.4) * u, scoreSize = (R.dense ? 2.1 : 2.35) * u, pillW = (R.dense ? 5.4 : 6) * u, pillH = rh * 0.68;
+  m.rows.forEach((row, i) => {
+    if (i || m.now || m.info) { ctx.fillStyle = t.ln; ctx.fillRect(R.x + px, y, R.w - 2 * px, hair); }
+    const mid = y + rh / 2, showSub = look.full && row.sub && !R.dense;
+    if (row.hit) { ctx.save(); ctx.globalAlpha = 0.2; ctx.fillStyle = row.color; ctx.fillRect(R.x, y, R.w, rh); ctx.restore(); ctx.fillStyle = row.color; ctx.fillRect(R.x, y, 0.45 * u, rh); }
+    let nx = R.x + px;
+    if (look.photoBoard) nx += drawFaces(ctx, look, row.faces.slice(0, 2), photos, nx, mid, (R.dense ? 2.6 : 3) * u) + 0.8 * u;
+    else { ctx.fillStyle = row.color; ctx.beginPath(); ctx.arc(nx + 0.6 * u, mid, 0.6 * u, 0, Math.PI * 2); ctx.fill(); nx += 2 * u; }
+    const pxr = R.x + R.w - px - pillW;
+    ctx.fillStyle = row.lead ? t.ac : t.sh; box(ctx, pxr, mid - pillH / 2, pillW, pillH, pillH / 2); ctx.fill();
+    ctx.textAlign = 'center'; ctx.fillStyle = row.lead ? t.acf : t.fg;
+    ctx.fillText(fitText(ctx, look, 800, scoreSize, row.score, pillW - 1.1 * u), pxr + pillW / 2, mid + 0.05 * u);
+    const max = pxr - 0.9 * u - nx; ctx.textAlign = 'left'; ctx.fillStyle = t.fg;
+    ctx.fillText(fitText(ctx, look, 700, showSub ? Math.min(nameSize, 2.2 * u) : nameSize, row.name.toUpperCase(), max), nx, mid + (showSub ? -0.95 * u : 0.05 * u));
+    if (showSub) { ctx.fillStyle = t.sub; ctx.fillText(fitText(ctx, look, 500, 1.5 * u, row.sub, max), nx, mid + 1.2 * u); }
+    y += rh;
+  });
+  if (m.footer) { ctx.fillStyle = t.ln; ctx.fillRect(R.x + px, y, R.w - 2 * px, hair); pen(ctx, look, 600, 1.55 * u); ctx.fillStyle = t.sub; ctx.textAlign = 'left'; ctx.fillText(clipText(ctx, m.footer, R.w - 2 * px), R.x + px, y + 1.55 * u); }
+}
+
+/**
+ * Marquee: the leaderboard of a televised tournament. A bar of the accent colour across the top, the header set in
+ * spaced capitals, and each side's score first, in a square block of its own colour, with the name beside it.
+ */
+function marquee(ctx, m, look, t, u, R, photos) {
+  const hair = Math.max(1, 0.08 * u), px = 1.3 * u, bar = 0.5 * u;
+  ctx.save(); ctx.shadowColor = t.glass ? 'transparent' : 'rgba(0,0,0,.45)'; ctx.shadowBlur = 2.2 * u; ctx.shadowOffsetY = 0.5 * u;
+  ctx.fillStyle = t.panel; box(ctx, R.x, R.y, R.w, R.h, 0.35 * u); ctx.fill(); ctx.restore();
+  box(ctx, R.x, R.y, R.w, R.h, 0.35 * u); ctx.clip();
+  let y = R.y;
+  if (m.label) {
+    pen(ctx, look, 700, 1.5 * u); ctx.fillStyle = t.sub; ctx.textAlign = 'center';
+    ctx.fillText(clipText(ctx, spaced(m.label.toUpperCase()), R.w - 2 * px), R.x + R.w / 2, y + R.lh * 0.62); y += R.lh;
+  }
+  // header: hole on the left, par and distance on the right, over a bar of the accent colour
+  const hh = R.hh;
+  ctx.fillStyle = t.sh; ctx.fillRect(R.x, y, R.w, hh); ctx.fillStyle = t.ac; ctx.fillRect(R.x, y, R.w, bar);
+  const hy = y + bar + (hh - bar) / 2 + 0.05 * u;
+  pen(ctx, look, 800, 1.7 * u); ctx.fillStyle = t.fg; ctx.textAlign = 'left';
+  const holeText = spaced('HOLE ' + m.hole); ctx.fillText(holeText, R.x + px, hy);
+  const used = ctx.measureText(holeText).width + px + 1.2 * u;
+  pen(ctx, look, 600, 1.5 * u); ctx.fillStyle = t.sub; ctx.textAlign = 'right';
+  ctx.fillText(clipText(ctx, m.meta.join('  \u00b7  '), R.w - used - px), R.x + R.w - px, hy);
+  y += hh;
+  for (const [text, weight, size, ink] of [[m.now, 700, 1.55, lum(t.bg) < 0.6 === lum(t.ac) < 0.6 ? t.fg : t.ac], [m.info, 600, 1.45, t.sub]]) {
+    if (!text) continue;
+    pen(ctx, look, weight, size * u); ctx.fillStyle = ink; ctx.textAlign = 'left';
+    ctx.fillText(clipText(ctx, spaced(text), R.w - 2 * px), R.x + px, y + R.nh / 2 + 0.05 * u); y += R.nh;
+  }
+  const rh = R.rh, nameSize = (R.dense ? 2.15 : 2.4) * u, scoreSize = (R.dense ? 2.3 : 2.6) * u, scW = (R.dense ? 5.6 : 6.2) * u;
+  m.rows.forEach((row) => {
+    ctx.fillStyle = t.ln; ctx.fillRect(R.x, y, R.w, hair);
+    const mid = y + rh / 2, showSub = look.full && row.sub && !R.dense;
+    if (row.hit) { ctx.save(); ctx.globalAlpha = 0.22; ctx.fillStyle = row.color; ctx.fillRect(R.x, y, R.w, rh); ctx.restore(); }
+    // the score first, in a block of the side's colour
+    ctx.fillStyle = row.color; ctx.fillRect(R.x, y + hair, scW, rh - hair);
+    ctx.textAlign = 'center'; ctx.fillStyle = lum(row.color) < 0.6 ? '#FFFFFF' : '#13231C';
+    ctx.fillText(fitText(ctx, look, 800, scoreSize, row.score, scW - 0.9 * u), R.x + scW / 2, mid + 0.05 * u);
+    let nx = R.x + scW + 1.0 * u;
+    if (look.photoBoard) nx += drawFaces(ctx, look, row.faces.slice(0, 2), photos, nx, mid, (R.dense ? 2.6 : 3) * u) + 0.8 * u;
+    // the leader carries a small marker of the accent colour at the end of the row
+    const mk = row.lead ? 1.5 * u : 0;
+    if (row.lead) { ctx.fillStyle = t.ac; ctx.beginPath(); ctx.moveTo(R.x + R.w - px, mid - 0.75 * u); ctx.lineTo(R.x + R.w - px, mid + 0.75 * u); ctx.lineTo(R.x + R.w - px - 1.0 * u, mid); ctx.closePath(); ctx.fill(); }
+    const max = R.x + R.w - px - mk - nx; ctx.textAlign = 'left'; ctx.fillStyle = t.fg;
+    ctx.fillText(fitText(ctx, look, 700, showSub ? Math.min(nameSize, 2.2 * u) : nameSize, row.name.toUpperCase(), max), nx, mid + (showSub ? -0.95 * u : 0.05 * u));
+    if (showSub) { ctx.fillStyle = t.sub; ctx.fillText(fitText(ctx, look, 500, 1.5 * u, row.sub, max), nx, mid + 1.2 * u); }
+    if (row.hit) { const lw = 0.3 * u; ctx.strokeStyle = row.color; ctx.lineWidth = lw; ctx.strokeRect(R.x + lw / 2, y + lw / 2, R.w - lw, rh - lw); }
+    y += rh;
+  });
+  if (m.footer) { ctx.fillStyle = t.ln; ctx.fillRect(R.x, y, R.w, hair); pen(ctx, look, 600, 1.55 * u); ctx.fillStyle = t.sub; ctx.textAlign = 'left'; ctx.fillText(clipText(ctx, m.footer, R.w - 2 * px), R.x + px, y + 1.55 * u); }
 }
 
 /**
