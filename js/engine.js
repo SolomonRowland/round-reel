@@ -97,7 +97,7 @@ export const PRO_LOOK = {
   meet: true, meetPhoto: true, meetSide: 'left', holeCards: true, pops: true, stats: true, fade: true, replay: true,
   tracer: true, traceApex: true, traceColor: 'Black', traceStyle: 'line', traceWidth: 1,
   captions: true, capColor: 'white', capCard: true,
-  music: { on: true, track: 'fairway', vol: 0.4, lift: true, duck: true },
+  music: { on: true, track: 'sunny', vol: 0.4, lift: true, duck: true },
   ...EXTRA_OFF, ...PRO_EXTRAS, // the cards that need something typed in (stakes, a shot challenge, the bag) and the counter stay off until chosen
 };
 

@@ -1226,18 +1226,7 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
     ctx.lineWidth = Math.max(1, u * 0.08); ctx.strokeStyle = 'rgba(255,255,255,.28)'; box(ctx, x, y, bw, bh, bh / 2); ctx.stroke();
     ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + bw / 2, y + bh / 2 + size * 0.05);
   }
-  if (tr.yd > 0 && show > 0) { // the distance, counting up beside the ball
-    const unitName = tr.ft ? ' FT' : ' YDS', n = landed ? tr.yd : Math.round(tr.yd * carried(sh, at.x));
-    const u = unit(W, H), size = 2.15 * u, gap = base * 2 + size * 0.45;
-    pen(ctx, look, 700, size);
-    const bw = ctx.measureText(tr.yd + unitName).width + size, bh = size * 1.5; // sized for the final number, so the box does not twitch as it counts
-    let x = head[0] + gap, y = head[1] - bh - gap * 0.3;
-    if (x + bw > W - u) x = head[0] - gap - bw;
-    x = Math.max(u, Math.min(W - bw - u, x)); y = Math.max(u, Math.min(H - bh - u, y));
-    ctx.shadowBlur = 0; ctx.globalAlpha = show; ctx.fillStyle = 'rgba(8,12,10,.78)'; box(ctx, x, y, bw, bh, bh / 2); ctx.fill();
-    ctx.lineWidth = Math.max(1, u * 0.08); ctx.strokeStyle = 'rgba(255,255,255,.28)'; box(ctx, x, y, bw, bh, bh / 2); ctx.stroke();
-    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(n + unitName, x + bw / 2, y + bh / 2 + size * 0.05);
-  }
+  // the distance is not drawn on the line: it lives on the scoreboard
   ctx.restore();
   return { head, t: at.t, flying: !landed };
 }

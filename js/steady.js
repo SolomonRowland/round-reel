@@ -160,6 +160,8 @@ export function follower(w, h) {
       prev = cur; out.push([time, G]);
     },
     get count() { return out.length; },
+    /** Every reading as it was taken: [time, movement since the first picture]. */
+    get readings() { return out; },
     get lost() { return lost; },
     path() {
       if (out.length < 3) return null;
@@ -255,7 +257,7 @@ export function watchCamera(url, from, to, opt = {}) {
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ }
       v.remove();
       let cam = null; try { cam = F ? F.path() : null; } catch (e) { cam = null; }
-      done({ cam, seen: F ? F.count : 0, lost: F ? F.lost : 0 });
+      done({ cam, seen: F ? F.count : 0, lost: F ? F.lost : 0, readings: F ? F.readings : [] });
     };
     stop = end;
     const grab = (time) => {
@@ -274,7 +276,7 @@ export function watchCamera(url, from, to, opt = {}) {
     v.addEventListener('error', end);
     if (v.requestVideoFrameCallback) { // play it through, faster than life, and read each picture as it is shown
       const each = (now, meta) => { if (over) return; grab(meta.mediaTime); if (meta.mediaTime >= to - 0.02 || v.ended) return end(); v.requestVideoFrameCallback(each); };
-      v.addEventListener('loadeddata', () => { v.requestVideoFrameCallback(each); v.playbackRate = 2; v.play().catch(() => { v.playbackRate = 1; v.play().catch(end); }); }, { once: true });
+      v.addEventListener('loadeddata', () => { v.requestVideoFrameCallback(each); v.playbackRate = opt.rate || 2; v.play().catch(() => { v.playbackRate = 1; v.play().catch(end); }); }, { once: true });
       v.addEventListener('ended', () => setTimeout(end, 60));
       v.addEventListener('pause', () => { if (!over && v.currentTime < to - 0.1 && !v.ended) v.play().catch(() => {}); });
     } else { // older browsers: step through it
@@ -286,4 +288,59 @@ export function watchCamera(url, from, to, opt = {}) {
   });
   job.stop = () => stop();
   return job;
+}
+
+
+// ---- Steadying a shaky clip ----
+//
+// The same readings that pin a tracer to the course can take the shake out of a clip. The camera's path is smoothed,
+// and each picture is then nudged by the difference between where the camera was and where a steady hand would have
+// had it. The picture is enlarged a little so the nudging never shows an empty edge.
+
+export const STEADY_ZOOM = 1.08; // how much the picture is enlarged to make room for the nudging
+const STEADY_HZ = 30, STEADY_SMOOTH = 0.55; // nudges kept a second; and the seconds of smoothing that count as "where the camera was going"
+
+/**
+ * From a clip's readings, the nudge for each moment: { t, hz, p: [ar - 1, ai, br, bi, ...] times 1e5 }, or null when
+ * there are too few readings or the camera was already steady.
+ */
+export function steadyPlan(readings, hz = STEADY_HZ) {
+  if (!readings || readings.length < 6) return null;
+  const t0 = readings[0][0], t1 = readings[readings.length - 1][0], n = Math.max(2, Math.round((t1 - t0) * hz) + 1);
+  const raw = [new Float64Array(n), new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+  for (let i = 0, j = 0; i < n; i++) {
+    const t = t0 + i / hz;
+    while (j < readings.length - 2 && readings[j + 1][0] < t) j++;
+    const a = readings[j], b = readings[j + 1], k = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0] || 1))), m = mix(a[1], b[1], k);
+    for (let c = 0; c < 4; c++) raw[c][i] = m[c];
+  }
+  const smooth = raw.map((v, c) => {
+    const sig = STEADY_SMOOTH * hz * (c < 2 ? 2 : 1), r = Math.ceil(sig * 3), o = new Float64Array(n);
+    // past either end the path is carried on as it was going, so a pan that is under way is not held back there
+    const at = (j) => (j < 0 ? 2 * v[0] - v[Math.min(n - 1, -j)] : j >= n ? 2 * v[n - 1] - v[Math.max(0, 2 * (n - 1) - j)] : v[j]);
+    for (let i = 0; i < n; i++) { let sum = 0, wt = 0; for (let j = i - r; j <= i + r; j++) { const w = Math.exp(-((j - i) ** 2) / (2 * sig * sig)); sum += at(j) * w; wt += w; } o[i] = sum / wt; }
+    return o;
+  });
+  const p = []; let far = 0;
+  for (let i = 0; i < n; i++) {
+    const c = then(undo([raw[0][i], raw[1][i], raw[2][i], raw[3][i]]), [smooth[0][i], smooth[1][i], smooth[2][i], smooth[3][i]]);
+    far = Math.max(far, Math.hypot(c[2], c[3]));
+    p.push(Math.round((c[0] - 1) * 1e5), Math.round(c[1] * 1e5), Math.round(c[2] * 1e5), Math.round(c[3] * 1e5));
+  }
+  if (far < 0.0008) return null; // under a dot of a full HD picture: nothing to steady
+  return { t: Math.round(t0 * 1000) / 1000, hz, p };
+}
+
+/**
+ * The nudge at `time` as a canvas transform about the middle of the frame: { cos, sin, x, y }, x and y in dots, for a
+ * picture `hpx` dots high shown in a frame `W` by `H`. The turn and the shift are held inside the room the zoom makes.
+ */
+export function steadyAt(plan, time, hpx, W, H) {
+  if (!plan || !plan.p || plan.p.length < 8) return null;
+  const n = plan.p.length / 4, f = Math.max(0, Math.min(n - 1, (time - plan.t) * plan.hz)), i = Math.min(n - 2, Math.floor(f)), k = f - i;
+  const g = (c) => (plan.p[i * 4 + c] + (plan.p[(i + 1) * 4 + c] - plan.p[i * 4 + c]) * k) / 1e5;
+  const turn = Math.max(-0.012, Math.min(0.012, Math.atan2(g(1), 1 + g(0)))), room = (STEADY_ZOOM - 1) / 2;
+  // a turn swings the corners, so it uses up some of the room
+  const mx = Math.max(0, room * W - Math.abs(turn) * H * 0.55) / STEADY_ZOOM, my = Math.max(0, room * H - Math.abs(turn) * W * 0.55) / STEADY_ZOOM;
+  return { cos: Math.cos(turn), sin: Math.sin(turn), x: Math.max(-mx, Math.min(mx, g(2) * hpx)), y: Math.max(-my, Math.min(my, g(3) * hpx)) };
 }

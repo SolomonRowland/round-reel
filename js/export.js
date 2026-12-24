@@ -8,6 +8,7 @@ import {
 import { alone, holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, infoModel, LOWER_SECONDS, COUNT_SECONDS, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
 import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
+import { watchCamera, steadyPlan, steadyAt, STEADY_ZOOM } from './steady.js';
 import { ducker } from './music.js';
 import { captionAt } from './captions.js';
 
@@ -122,7 +123,32 @@ export async function exportRound(r, look, opts) {
   /** Where a clip's own picture sits in the frame at zoom `z`, for placing its tracer. */
   const tracePlace = (vt) => (z) => traceMap(vt.displayWidth, vt.displayHeight, W, H, look.fit === 'fit' && (vt.displayWidth >= vt.displayHeight) !== (W >= H), z);
   /** A clip filmed with the app's zoom is cropped to the middle by that amount. */
-  const zoomed = (put, c) => (c && (c.zk || (c.z || 1) > 1.01) ? (s, at) => {
+  const zoomed = (put, c, sp, hpx) => steadied(zoomed0(put, c), sp, hpx);
+  /** A clip being steadied is enlarged a little and each picture nudged against the shake. `also` draws a tracer under the same nudge. */
+  const nudge = (cx, sp, hpx, at, draw) => {
+    const n = sp && steadyAt(sp, at, hpx, W, H); if (!n) return draw();
+    cx.save(); cx.translate(W / 2, H / 2); cx.scale(STEADY_ZOOM, STEADY_ZOOM); cx.transform(n.cos, n.sin, -n.sin, n.cos, n.x, n.y); cx.translate(-W / 2, -H / 2); draw(); cx.restore();
+  };
+  const steadied = (put, sp, hpx) => (sp ? (s, at) => nudge(pctx, sp, hpx, at, () => put(s, at)) : put);
+  /** How high a clip's picture is in the frame, in dots, when it fills the frame. */
+  const shownHigh = (vt) => vt.displayHeight * Math.max(W / vt.displayWidth, H / vt.displayHeight);
+  /** The steadying plan for a clip that asks for one: kept beside the clip once worked out, since watching the clip takes a while. */
+  const plans = new Map();
+  const steadyFor = async (c, blob, label) => {
+    if (!c || !c.steady || !blob) return null;
+    if (plans.has(c.id)) return plans.get(c.id);
+    let plan = null;
+    try { const kept = await opts.getClip('steady-' + c.id); if (kept) { const j = JSON.parse(await kept.text()); if (j && j.size === blob.size) plan = j.plan; else if (j) plan = undefined; } else plan = undefined; } catch (e) { plan = undefined; }
+    if (plan === undefined) {
+      plan = null; say(t / total, label || 'Steadying the clip');
+      const url = URL.createObjectURL(blob);
+      try { const seen = await watchCamera(url, 0, 36000, {}); plan = steadyPlan(seen.readings); } catch (e) { plan = null; }
+      URL.revokeObjectURL(url);
+      if (opts.putClip) await opts.putClip('steady-' + c.id, new Blob([JSON.stringify({ size: blob.size, plan })], { type: 'application/json' })).catch(() => {});
+    }
+    plans.set(c.id, plan); return plan;
+  };
+  const zoomed0 = (put, c) => (c && (c.zk || (c.z || 1) > 1.01) ? (s, at) => {
     // The zoom is taken from the clip's own picture, not from the frame after it has been shrunk to the video's size, so a
     // zoomed 4K clip keeps the detail it was filmed with.
     const z = zoomAt(c, at);
@@ -241,14 +267,14 @@ export async function exportRound(r, look, opts) {
         const input = blob && new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
         const vt = input && (await input.getPrimaryVideoTrack());
         if (vt && (await vt.canDecode())) {
-          const pc = r.clips[prev.i], first = await vt.getFirstTimestamp(), start = Math.max(prev.a, prev.b - it.len), put = zoomed(painter(vt), pc);
+          const pc = r.clips[prev.i], first = await vt.getFirstTimestamp(), start = Math.max(prev.a, prev.b - it.len), psp = await steadyFor(pc, blob), phigh = shownHigh(vt), put = zoomed(painter(vt), pc, psp, phigh);
           const ptr = look.tracer && pc ? pc.tr : null, psh = ptr && shapeOf(ptr, vt.displayHeight > vt.displayWidth), pmap = ptr && tracePlace(vt);
           const frames2 = new VideoSampleSink(vt).samples(first + start, first + prev.b)[Symbol.asyncIterator]();
           let next = await frames2.next();
           advance = async (time) => {
             let at = -1;
             while (!next.done && next.value.timestamp <= first + start + time + 0.001) { at = next.value.timestamp - first; put(next.value, at); next.value.close(); next = await frames2.next(); }
-            if (ptr && at >= 0) drawTrace(bctx, W, H, ptr, at, pmap(zoomAt(pc, at)), look, psh); // the replay keeps the shot's tracer
+            if (ptr && at >= 0) nudge(bctx, psp, phigh, at, () => drawTrace(bctx, W, H, ptr, at, pmap(zoomAt(pc, at)), look, psh)); // the replay keeps the shot's tracer
           };
           done = async () => { if (!next.done) { next.value.close(); if (frames2.return) await frames2.return(); } input.dispose(); };
         } else if (input) input.dispose();
@@ -294,7 +320,7 @@ export async function exportRound(r, look, opts) {
           for (let i = 0; i < n; i++) { ctx.drawImage(back, 0, 0); overlay(i / fps); caption(i / fps); veil(i / fps, n / fps); await vs.add(base + i / fps, 1 / fps); frames++; if (i % 10 === 0) say((base + i / fps) / total, ''); }
           return n / fps;
         }
-        const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), clip = r.clips[it.i], put = zoomed(painter(vt), clip);
+        const sink = new VideoSampleSink(vt), first = await vt.getFirstTimestamp(), clip = r.clips[it.i], sp = await steadyFor(clip, blob), high = shownHigh(vt), put = zoomed(painter(vt), clip, sp, high);
         // a tracer drawn in the studio, moved from the clip's own picture to where the clip sits in this frame
         const tr = !it.x && look.tracer ? (clip || {}).tr : null, tsh = tr && shapeOf(tr, vt.displayHeight > vt.displayWidth), tmap = tr && tracePlace(vt), moving = !!(clip && clip.zk);
         // The line belongs to the course, not to the screen: when the picture is zoomed, the line is zoomed with it, so a
@@ -309,7 +335,7 @@ export async function exportRound(r, look, opts) {
           const d = (s.duration || 1 / 30) / rate, out = ts / rate; // a replay plays the same frames, each held longer
           if (held) held.close(); held = s; put(s, it.a + ts);
           if (tr && moving) tm = tmap(zoomAt(clip, it.a + ts));
-          if (tr) drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh); if (bm) ctx.drawImage(layer, 0, 0); overlay(out); caption(out); veil(out, it.len);
+          if (tr) nudge(ctx, sp, high, it.a + ts, () => drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh)); if (bm) ctx.drawImage(layer, 0, 0); overlay(out); caption(out); veil(out, it.len);
           await vs.add(base + out, d); frames++; end = out + d;
           heldAt = it.a + ts;
           if (frames % 6 === 0) say((base + out) / total, '');

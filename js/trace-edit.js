@@ -140,10 +140,8 @@ export function tracerEditor(root, o) {
         <div class="seg">${TRACE_WIDTHS.map(([w, name]) => `<button data-txwidth="${w}" aria-pressed="${wid === w}">${name}</button>`).join('')}</div>
         <div class="trx-opt"><span class="grow">Mark the top of the flight</span><div class="seg"><button data-txapex="0" aria-pressed="${!look.traceApex}">Off</button><button data-txapex="1" aria-pressed="${!!look.traceApex}">On</button></div></div>
         <p class="muted">Every tracer in this video shares this color and style.</p></div></details>
-      <details class="card pad" data-txfold="dist" ${s.fold.dist || d.yd || d.ap ? 'open' : ''}><summary>Distance and Height</summary><div class="col" style="margin-top:12px">
-        <div class="row"><input type="number" inputmode="numeric" min="1" max="999" data-txyd value="${d.yd || ''}" placeholder="How far it went, in yards" aria-label="How far the shot went"></div>
-        <p class="muted">Optional. The number counts up beside the ball and stops on your distance when it lands.</p>
-        ${putt ? '' : `<input type="number" inputmode="numeric" min="1" max="999" data-txap value="${d.ap || ''}" placeholder="How high it went, in feet" aria-label="How high the shot went, in feet"><p class="muted">Optional. Shown at the top of the flight when the top is marked.</p>`}</div></details>
+      ${putt ? '' : `<details class="card pad" data-txfold="dist" ${s.fold.dist || d.yd || d.ap ? 'open' : ''}><summary>Apex Height</summary><div class="col" style="margin-top:12px">
+        <input type="number" inputmode="numeric" min="1" max="999" data-txap value="${d.ap || ''}" placeholder="How high it went, in feet" aria-label="How high the shot went, in feet"><p class="muted">Optional. Shown at the top of the flight when the top is marked.</p></div></details>`}
       <button class="btn ghost" data-tx="prev">Back to the Flight</button>
       <button class="btn ghost" data-tx="again">Start Over</button>`;
   };
