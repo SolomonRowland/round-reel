@@ -63,6 +63,11 @@ export function quiet(pcm) {
 }
 
 let pipe = null, loading = null;
+const WAY = 'round-reel-speech';
+/** How the model is run on this phone: '' in a helper thread, 'main' in the page itself. */
+export const speechWay = () => { try { return localStorage.getItem(WAY) || ''; } catch (e) { return ''; } };
+/** The model did not start. The other way of running it is noted, and is used the next time the app is opened. */
+export function speechStalled() { try { localStorage.setItem(WAY, speechWay() === 'main' ? '' : 'main'); } catch (e) { /* no storage: nothing to note */ } }
 /** Loads the speech model. `say(fraction)` reports the download, from 0 to 1. */
 export function loadSpeech(say) {
   if (pipe) return Promise.resolve(pipe);
@@ -70,7 +75,10 @@ export function loadSpeech(say) {
     const T = await import(ENGINE);
     // The model runs in a helper thread where the phone allows it, so the app stays responsive while it listens.
     // RR_SPEECH_MAIN is a switch for testing the old way.
-    try { if (!window.RR_SPEECH_MAIN && T.env.backends && T.env.backends.onnx && T.env.backends.onnx.wasm) T.env.backends.onnx.wasm.proxy = true; } catch (e) { /* not offered by this engine: it runs where it always did */ }
+    // Some phones never start the helper thread. When that has happened once (see speechStalled), the model runs the plain way
+    // from then on: in the page itself, on one thread, which is slower but asks the least of the phone.
+    const plain = window.RR_SPEECH_MAIN || speechWay() === 'main';
+    try { const w = T.env.backends && T.env.backends.onnx && T.env.backends.onnx.wasm; if (w) { if (plain) { w.proxy = false; w.numThreads = 1; } else w.proxy = true; } } catch (e) { /* not offered by this engine: it runs where it always did */ }
     // the model's files ship with the app, in vendor/speech, so nothing is fetched from a model site
     T.env.allowRemoteModels = false; T.env.allowLocalModels = true; T.env.localModelPath = new URL('../vendor/speech/', import.meta.url).pathname; // a path, not a full address: the library only looks for local files along a path
     const sizes = {};
