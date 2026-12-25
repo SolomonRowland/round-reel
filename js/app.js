@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 102; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 103; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -1409,6 +1409,9 @@ function render() {
 }
 const redraw = () => { ui.keepScroll = true; render(); };
 const change = () => { save(); redraw(); };
+/** True while a video is being built from this round: its clips must stay where they are until it is done. */
+const buildingFrom = (r) => !!(r && ui.job && ui.job.running && ui.job.rid === r.id);
+const wait4build = () => { ui.msg = 'A video is being built from this round. Wait for it to finish, then delete.'; redraw(); };
 
 /** The clip's file as an address a <video> can play. One is kept at a time. */
 async function clipSource(id) {
@@ -1507,9 +1510,10 @@ async function addClip(blob, seconds, filmed, rec = null) {
     ui.xto = ''; // one clip at a time: the next extra goes right here again
   }
   if (r.reel) { // a Reel is one recording, so a new take replaces the old one
+    if (clip.au) { await deleteClip(id); throw new Error('A Reel needs a video, and that file has no picture.'); }
     for (const old of r.clips) await deleteClip(old.id).catch(() => {});
     r.clips = []; delete clip.x; if (r.tag && r.tag.club) clip.club = r.tag.club;
-    ui.camShut = true; cam.closeCamera(); stayAwake(false); // the take is in: the camera view closes so the next step is on screen if (clip.au) { await deleteClip(id); throw new Error('A Reel needs a video, and that file has no picture.'); }
+    ui.camShut = true; cam.closeCamera(); stayAwake(false); // the take is in: the camera view closes so the next step is on screen
   }
   if (filmed && !ui.hwZoom) { // zoomed by cropping, so the crop is applied wherever the clip is shown
     const k = ui.zk || [], first = k.length ? k[0][1] : ui.zoom || 1;
@@ -1783,10 +1787,11 @@ const ACT = {
   'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
   'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
   'tpl-pro-reset'() { const t = proTpl(); if (t) { t.look = JSON.parse(JSON.stringify(PRO_LOOK)); t.name = 'Pro Layout'; } ui.msg = 'Pro Layout is back to how it came.'; change(); },
-  'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = 'studios'; save(); go('studio'); },
-  open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
+  'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = 'studios'; save(); go('studio'); },
+  open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
   'del-round'(d) {
     const r = S.rounds.find((x) => x.id === d.id), n = r.clips.length;
+    if (buildingFrom(r)) return void wait4build();
     ask('Delete this round?', `This permanently deletes the round, its scores and ${n === 1 ? 'its 1 clip' : 'all ' + n + ' of its clips'} from this phone. It cannot be undone. A video you already saved to your phone is not affected.`, async () => {
       for (const c of r.clips) await deleteClip(c.id).catch(() => {});
       for (const id of r.bgs || []) await deleteClip(id).catch(() => {});
@@ -1981,6 +1986,7 @@ const ACT = {
   finish() { const r = round(); if (cam.recording()) return; stopCount(); ui.side = false; stayAwake(false); r.done = true; save(); cam.closeCamera(); go('final'); },
   resume() { const r = round(); r.done = false; save(); go('film'); },
   'del-clip'(d) {
+    if (buildingFrom(round())) return void wait4build();
     ask('Delete this clip?', 'This permanently deletes the clip from this phone and takes it out of the video. It cannot be undone.', async () => {
       const r = round(); r.clips = r.clips.filter((c) => c.id !== d.id); await deleteClip(d.id).catch(() => {}); save();
     });

@@ -51,6 +51,7 @@ export async function getClip(id) {
 export async function deleteClip(id) {
   const v = await tx('readonly', (s) => s.get(id)).catch(() => null);
   if (isNote(v)) await deleteParts(v.parts).catch(() => {});
+  if (!String(id).startsWith('steady-')) await tx('readwrite', (s) => s.delete('steady-' + id)).catch(() => {}); // the clip's steadying notes go with it
   return tx('readwrite', (s) => s.delete(id));
 }
 /** Pieces of recordings that never became a clip, because the app was closed or the phone ran out of room mid take. They are cleared away. */
