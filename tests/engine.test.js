@@ -455,3 +455,19 @@ test('hole numbers run on past nine in a round of ten to seventeen holes', async
   const r = E.newRound({ holes: 13 }); assert.deepEqual([0, 8, 9, 12].map((i) => E.holeNo(r, i)), [1, 9, 10, 13]);
   const s = E.newRound({ holes: 3 }); s.start = 7; assert.deepEqual([0, 1, 2].map((i) => E.holeNo(s, i)), [8, 9, 1], 'a short round still stays on its nine');
 });
+
+test('the YouTube kit: a title that keeps the result quiet, and a chapter for every hole', () => {
+  const r = round('stroke', false, [[4, 5, 4, 4], [3, 4, 5, 4], [4, 6, 4, 6]]); r.players = r.players.slice(0, 2); r.holes = 3; r.pars = [4, 3, 5]; r.yards = [385, 150, 0];
+  r.course = { name: 'Pine Hills' }; r.stakes = 'Loser Buys Lunch'; r.done = true;
+  r.clips = [0, 1, 2].map((h) => ({ id: 'c' + h, h, who: 'p1', a: 0, b: 20 }));
+  const y = E.youtubeKit(r, { ...E.DEFAULT_LOOK, holeCards: true, recap: true });
+  assert.equal(y.title, 'Solomon vs John | Stroke Play at Pine Hills');
+  assert.equal(y.chapters[0][0], 0, 'the first chapter is at the start');
+  assert.deepEqual(y.chapters.map((c) => c[1]), ['Hole 1 (Par 4, 385 yards)', 'Hole 2 (Par 3, 150 yards)', 'Hole 3 (Par 5)', 'Final Scorecard'], 'an opening card shorter than ten seconds is part of the first hole');
+  assert.ok(y.chapters.every((c, i, a) => !i || c[0] - a[i - 1][0] >= 10), 'chapters are at least ten seconds apart');
+  assert.match(y.description, /^Solomon vs John go head to head in 3 holes of stroke play at Pine Hills\. On the line: Loser Buys Lunch\.\n\nChapters\n0:00 Hole 1 \(Par 4, 385 yards\)\n/);
+  assert.match(y.description, /#golf #golfvlog #strokeplay #pinehills$/);
+  assert.match(y.tags, /^golf, golf vlog, golf course vlog, stroke play, golf match, pine hills, 3 holes, solomon, john$/);
+  r.players = r.players.slice(0, 1); const solo = E.youtubeKit(r, E.DEFAULT_LOOK);
+  assert.equal(solo.title, 'Solomon | 3 Holes at Pine Hills'); assert.match(solo.description, /^Solomon plays 3 holes at Pine Hills, every shot on camera\./);
+});

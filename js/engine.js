@@ -847,3 +847,40 @@ export function setScore(r, h, id, delta) {
 }
 
 export const scoreWord = (d) => ({ '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey' }[d] || (d > 0 ? '+' + d : Math.abs(d) + ' under'));
+
+
+/**
+ * What YouTube asks for when a video is uploaded, written from the round: { title, description, tags, chapters }.
+ * The chapters are where each part of the video starts, taken from the same running order the video is built from, so
+ * a viewer can jump to any hole. The title never gives the result away.
+ */
+export function youtubeKit(r, look) {
+  const S = sides(r), R = rules(r), course = ((r.course && r.course.name) || '').trim(), n = r.holes, holes = n + (n === 1 ? ' hole' : ' holes'), Holes = n + (n === 1 ? ' Hole' : ' Holes');
+  const names = S.map((s) => s.name.trim()).filter(Boolean), clock = (t) => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + sec : m + ':' + sec; };
+  const who = names.length === 1 ? names[0] : names.length === 2 ? names[0] + ' vs ' + names[1] : names.length <= 4 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names.length + ' Players';
+  const what = names.length === 1 ? Holes + (course ? ' at ' + course : '') : formatName(r) + (course ? ' at ' + course : ', ' + Holes);
+  let title = (who + ' | ' + what).replace(/\s+/g, ' ').trim();
+  if (title.length > 100) title = title.slice(0, 97).trim() + '...';
+  // chapters: the start of each part of the video
+  const chapters = []; let t = 0, last = null;
+  for (const x of timeline(r, look)) {
+    if (x.group !== last) {
+      last = x.group; let name = x.group || 'Round';
+      const m = /^Hole (\d+)$/.exec(name), h = m ? r.holes && [...Array(r.holes).keys()].find((i) => String(holeNo(r, i)) === m[1]) : null;
+      if (m && h != null) name += ' (Par ' + r.pars[h] + (r.yards && r.yards[h] ? ', ' + r.yards[h] + ' yards' : '') + ')';
+      if (name === 'Open') name = 'Intro'; if (name === 'Close') name = 'Final Scorecard';
+      // YouTube wants the first chapter at 0:00 and each one at least ten seconds long
+      if (!chapters.length) chapters.push([0, name]); else if (t - chapters[chapters.length - 1][0] >= 10) chapters.push([t, name]); else chapters[chapters.length - 1][1] = name; // a part too short to be a chapter gives its place to the one that follows
+    }
+    t += x.len;
+  }
+  const lines = chapters.length >= 3 ? chapters.map(([at, name]) => clock(at) + ' ' + name) : [];
+  const first = names.length === 1 ? names[0] + ' plays ' + holes + (course ? ' at ' + course : '') + ', every shot on camera.'
+    : who + (names.length > 4 ? ' play ' : names.length === 2 ? ' go head to head in ' : ' play ') + holes + ' of ' + formatName(r).toLowerCase() + (course ? ' at ' + course : '') + '.' + (r.stakes ? ' On the line: ' + r.stakes + '.' : '');
+  const slug = (x) => x.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const hash = ['#golf', '#golfvlog', '#' + slug(R.name), ...(course ? ['#' + slug(course)] : [])].filter((x, i, a) => x.length > 1 && a.indexOf(x) === i).slice(0, 4);
+  const description = [first, ...(lines.length ? ['', 'Chapters', ...lines] : []), '', 'Filmed and edited on a phone with Round Reel.', '', hash.join(' ')].join('\n');
+  const tags = ['golf', 'golf vlog', 'golf course vlog', R.name.toLowerCase(), names.length === 2 ? 'golf match' : names.length === 1 ? 'solo round' : 'golf with friends', ...(course ? [course.toLowerCase()] : []), holes, ...names.map((x) => x.toLowerCase())]
+    .filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
+  return { title, description, tags, chapters };
+}
