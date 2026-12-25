@@ -3,7 +3,7 @@
 import { tidyTitles } from './titles.js';
 import {
   FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
-  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
+  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, youtubeKit, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
 } from './engine.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 104; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 105; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -1213,6 +1213,9 @@ function studio() {
       ${k.captions ? (ui.cap ? `<p class="note" id="capmsg">${esc(ui.cap.label)}</p>` : `${(() => { const done = r.clips.filter((c) => c.cap).length, all = r.clips.length; return `<button class="btn ${done < all ? 'primary' : ''}" data-act="cap-write" ${all ? '' : 'disabled'}>${done && done >= all ? 'Write Them Again' : done ? 'Write Captions for the Other ' + (all - done) : 'Write Captions'}</button>
         <p class="muted">${done ? done + ' of ' + all + (all === 1 ? ' clip' : ' clips') + ' written.' : 'The first time downloads about 45 MB. Use Wi-Fi.'}</p>`; })()}`) : ''}
       ${k.captions && clip && !ui.cap ? `<label class="col" style="gap:4px">Captions for this clip<textarea data-cap rows="${Math.max(2, Math.min(6, (clip.cap || []).length + 1))}" placeholder="${clip.cap ? 'No words were heard in this clip. Type some here if you like.' : 'Not written yet. Tap the button above, or type here.'}">${esc((clip.cap || []).map((x) => x.t).join('\n'))}</textarea></label>` : ''}</div></details>
+    ${r.reel ? '' : (() => { const y = youtubeKit(r, k), box = (id, name, text, rows) => `<div class="col" style="gap:6px"><div class="row between"><h2>${name}</h2><button class="btn ghost" style="min-height:36px" data-act="yt-copy" data-id="${id}">${ui.copied === id ? 'Copied' : 'Copy'}</button></div><textarea readonly rows="${rows}" id="yt-${id}" aria-label="${name} for YouTube">${esc(text)}</textarea></div>`;
+      return drop('yt', 'YouTube<br><span class="muted">Title, description and chapters, written for you</span>', `${box('title', 'Title', y.title, 2)}${box('description', 'Description', y.description, Math.min(18, y.description.split('\n').length + 4))}${box('tags', 'Tags', y.tags, 3)}
+        <a class="btn" href="https://www.youtube.com/upload" target="_blank" rel="noopener">Open YouTube Upload</a>`, !!window.RR_FOLDS_OPEN); })()}
     ${r.reel ? '' : `<details class="drop" data-fold="thumb" ${(ui.folds.thumb ?? (!!ui.thumb || !!window.RR_FOLDS_OPEN)) ? 'open' : ''}><summary><span class="grow">Thumbnail</span></summary><div class="col">
       <input type="text" data-thumb maxlength="40" value="${esc(thumbTitle(r))}" placeholder="Big words for the picture" aria-label="Thumbnail words">
       <button class="btn" data-act="thumb">Make a Thumbnail from This Frame</button>
@@ -1993,6 +1996,11 @@ const ACT = {
   },
 
   export() { ui.hl = false; runExport(); },
+  async 'yt-copy'(d) {
+    const el = document.getElementById('yt-' + d.id), text = el ? el.value : '';
+    try { await navigator.clipboard.writeText(text); } catch (e) { try { el.focus(); el.select(); document.execCommand('copy'); } catch (e2) { ui.msg = 'Could not copy. Press and hold the text to copy it.'; return redraw(); } }
+    ui.copied = d.id; redraw(); setTimeout(() => { if (ui.copied === d.id) { ui.copied = ''; redraw(); } }, 1800);
+  },
   'build-min'() { if (ui.job) ui.job.min = true; redraw(); },
   'build-show'() { if (ui.job) ui.job.min = false; redraw(); },
   'build-open'() { const b = ui.built; ui.built = null; if (!b) return redraw(); const r = S.rounds.find((x) => x.id === b.rid); if (!r) return redraw(); S.current = r.id; ui.sel = 0; ui.exp = b.error ? { error: b.error, retry: true } : null; save(); if (view() === 'studio') redraw(); else go('studio'); },
