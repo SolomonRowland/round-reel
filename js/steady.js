@@ -26,7 +26,7 @@ const undo = (m) => { const q = m[0] * m[0] + m[1] * m[1], ar = m[0] / q, ai = -
 const mix = (m, n, k) => m.map((v, i) => v + (n[i] - v) * k);
 
 /** The size of the grey copy for a clip `vw` by `vh`. */
-export function greySize(vw, vh) { const k = SIDE / Math.max(vw, vh, 1); return [Math.max(16, Math.round(vw * k)), Math.max(16, Math.round(vh * k))]; }
+export function greySize(vw, vh, side = SIDE) { const k = side / Math.max(vw, vh, 1); return [Math.max(16, Math.round(vw * k)), Math.max(16, Math.round(vh * k))]; }
 
 /** A grey picture with its slow changes of brightness taken out, so only edges and texture are left, and a quarter size copy of it. */
 export function prepare(grey, w, h) {
@@ -262,7 +262,7 @@ export function watchCamera(url, from, to, opt = {}) {
     stop = end;
     const grab = (time) => {
       if (over || !v.videoWidth) return;
-      if (!F) { [w, h] = greySize(v.videoWidth, v.videoHeight); cv.width = w; cv.height = h; F = follower(w, h); }
+      if (!F) { [w, h] = greySize(v.videoWidth, v.videoHeight, opt.side); cv.width = w; cv.height = h; F = follower(w, h); }
       try {
         ctx.drawImage(v, 0, 0, w, h);
         const d = ctx.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
