@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 101; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 102; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -182,11 +182,18 @@ function musicPanel(r, k, noFile) {
     <p class="muted">Tap play to hear a sample. Music from Spotify or Apple Music cannot be used, because those apps do not allow their songs to be copied into a video. A file you own works.</p>` : ''}`;
 }
 /** A small confirm screen before anything is deleted for good. */
-/** While the video is being built the page is covered, so a stray touch cannot stop it, and the screen is kept on. */
-const building = () => (ui.exp && ui.exp.running ? `<div class="modal dark" role="alertdialog" aria-label="Building your video"><div class="col" style="align-items:stretch;gap:14px;max-width:340px;width:100%;color:#fff">
+/**
+ * While the video is being built a screen says so and keeps the phone awake. It can be put away, and the build carries on
+ * behind whatever page is open, shown as a small bar above the bottom of the screen. The work stops only if the app
+ * itself is left or the screen goes off, which is the phone's rule and not the app's.
+ */
+const building = () => { const j = ui.job; return j && j.running ? (j.min ? `<button class="buildpill" data-act="build-show" aria-label="Building your video. Tap to see it."><span class="prog"><i id="progbar" style="width:${Math.round((j.p || 0) * 100)}%"></i></span><span id="proglabel">${esc(j.label || 'Starting')}</span></button>`
+  : `<div class="modal dark" role="alertdialog" aria-label="Building your video"><div class="col" style="align-items:stretch;gap:14px;max-width:340px;width:100%;color:#fff">
   <h2 style="color:#fff;font-size:26px">Building Your Video</h2>
-  <div class="prog" style="margin:0"><i id="progbar" style="width:${Math.round((ui.exp.p || 0) * 100)}%"></i></div><span id="proglabel">${esc(ui.exp.label || 'Starting')}</span>
-  <p style="color:#B9C4BE">The screen is locked to touches and will stay on by itself until the video is done. Set the phone down and leave this page open. Do not switch apps or press the side button, because the phone pauses the build when the screen is off.</p></div></div>` : '');
+  <div class="prog" style="margin:0"><i id="progbar" style="width:${Math.round((j.p || 0) * 100)}%"></i></div><span id="proglabel">${esc(j.label || 'Starting')}</span>
+  <button class="btn" data-act="build-min">Keep Using the App</button>
+  <p style="color:#B9C4BE">The build carries on while you use other pages. Keep Round Reel on the screen: the phone pauses the build if you switch apps or press the side button.</p></div></div>`)
+  : ui.built ? `<button class="buildpill done" data-act="build-open">${ui.built.error ? 'The video could not be built. Tap to see why.' : 'Your video is ready. Tap to open it.'}</button>` : ''; };
 const asker = () => (ui.ask ? `<div class="modal" role="alertdialog" aria-label="${esc(ui.ask.title)}"><div class="sheet col" style="align-items:stretch">
   <h2 style="color:var(--ink);font-size:24px">${esc(ui.ask.title)}</h2><p>${esc(ui.ask.text)}</p>
   <div class="row"><button class="btn grow" data-act="ask-no">Cancel</button><button class="btn grow solid-danger" data-act="ask-yes">${esc(ui.ask.yes || 'Delete')}</button></div></div></div>` : '');
@@ -243,15 +250,17 @@ function home() {
   const rounds = [...S.rounds].sort((a, b) => b.created - a.created);
   const live = rounds.find((r) => !r.done && !r.reel), ready = live ? null : rounds.find((r) => r.done && !r.reel && r.clips.length && !r.built);
   const names = (r) => esc(r.players.map((p) => p.name).join(', '));
-  const listed = rounds.filter((r) => r !== live); // the round in progress has its own card at the top
+  const listed = rounds.filter((r) => r !== live && r !== ready); // the round in progress, or the one waiting to be built, has its own card at the top
+  const busy = ready && ui.job && ui.job.running && ui.job.rid === ready.id;
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
   ${live ? `<div class="hero col"><span class="eyebrow">Round in progress</span><b class="big">${esc(formatName(live))} · Hole ${holeNo(live, live.hole)}</b>
     <span class="muted">${names(live)} · ${live.clips.length} ${live.clips.length === 1 ? 'clip' : 'clips'} so far</span>
     <button class="btn primary big" data-act="open" data-id="${live.id}">${svg(CAMERA)} Continue Filming</button>
     <button class="btn ghost danger" data-act="del-round" data-id="${live.id}">Delete This Round</button></div>` : ''}
-  ${ready ? `<div class="hero col"><span class="eyebrow">Ready to build</span><b class="big">${esc(formatName(ready))}, ${new Date(ready.created).toLocaleDateString()}</b>
+  ${ready ? `<div class="hero col"><span class="eyebrow">${busy ? 'Building now' : 'Ready to build'}</span><b class="big">${esc(formatName(ready))}, ${new Date(ready.created).toLocaleDateString()}</b>
     <span class="muted">${names(ready)} · ${ready.clips.length} ${ready.clips.length === 1 ? 'clip' : 'clips'}</span>
-    <button class="btn primary big" data-act="studio-open" data-id="${ready.id}">Build the Video</button></div>` : ''}
+    <button class="btn primary big" data-act="studio-open" data-id="${ready.id}">${busy ? 'Open the Studio' : 'Build the Video'}</button>
+    ${busy ? '' : `<button class="btn ghost danger" data-act="del-round" data-id="${ready.id}">Delete This Round</button>`}</div>` : ''}
   <button class="btn ${live || ready ? '' : 'primary'} big" data-act="create">${svg(CAMERA)} ${rounds.length ? 'Start a New Video' : 'Create a Video'}</button>
   ${message()}
   <div class="col"><h2>Your rounds and reels</h2>
@@ -278,7 +287,7 @@ function roundCard(r, studio) {
   const title = course || label || formatName(r);
   const game = [course || label ? formatName(r) : '', r.holes + (r.holes === 1 ? ' hole' : ' holes'), r.course && r.course.tee ? r.course.tee + ' tees' : ''].filter(Boolean).join(' · ');
   const when = dayOf(r.created);
-  const result = r.done && holes ? finalModel(r).title.toLowerCase().replace(/(^|\s|\()\S/g, (c) => c.toUpperCase()) : '';
+  const result = r.done && holes ? finalModel(r).title.toLowerCase().replace(/(^|\s|\()\S/g, (c) => c.toUpperCase()).replace('(e)', '(E)') : '';
   const pills = [r.done ? `<i class="pill on">Finished</i>` : `<i class="pill live">On hole ${holeNo(r, r.hole)}</i>`, result ? `<i class="pill">${esc(result)}</i>` : holes && !r.done ? `<i class="pill">${holes} ${holes === 1 ? 'hole' : 'holes'} scored</i>` : '', r.built ? '<i class="pill">Video built</i>' : ''].filter(Boolean).join('');
   const facts = [when, n + (n === 1 ? ' clip' : ' clips'), len ? 'about ' + time(len) + ' of video' : '', roundSize(r) ? mb(roundSize(r)) : ''].filter(Boolean).join(' · ');
   return `<div class="card pad col rcard"><div class="col" style="gap:3px"><b class="rt">${esc(title)}</b><span>${esc(game)}</span><span class="muted">${esc(r.players.map((p) => p.name).join(', '))}</span></div>
@@ -793,9 +802,11 @@ function lookScreen() {
     // Two rows of cards to look at: the round's own, then the ones about a player. A card shows here once it is switched on,
     // and the scorecard is listed once although it plays after every hole and again at the end.
     const on = (id) => ui.preview === id || (id === 'play' && ['pop', 'status', 'replay', 'caption', 'count'].includes(ui.preview)) || (id === 'recap' && ['final', 'stats'].includes(ui.preview));
-    const row = (name, list) => (list.length ? `<div class="prow2"><span>${name}</span><div class="seg strip">${list.map(([id, n]) => `<button data-preview="${id}" aria-pressed="${on(id)}">${n}</button>`).join('')}</div></div>` : '');
-    return row('Round', [['intro', 'Intro'], ...(k.stakes ? [['x-stakes', 'Stakes']] : []), ...(k.holeCards ? [['hole', 'Hole']] : []), ['play', 'Play'], ['recap', 'Scorecard'], ...(k.contest ? [['x-contest', 'Challenge']] : []), ...(k.turn ? [['x-turn', 'Turn']] : []), ...(r.players.length > 1 || tpl ? [['winner', 'Winner']] : []), ...(k.outro ? [['x-outro', 'Outro']] : [])])
-      + row('Players', [...(k.meet ? [['meet', 'Player Intro']] : []), ...(k.lower ? [['lower', 'Name Tag']] : []), ...(k.h2h && (tpl || sides(r).length === 2) ? [['x-h2h', 'Head to Head']] : []), ...(k.bag ? [['x-bag', 'Bag']] : []), ...(k.potr ? [['x-potr', r.players.length > 1 || tpl ? 'Best Player' : 'Summary']] : [])]);
+    // every card that is switched on, in the order it plays in the video, wrapped into rows of four
+    const list = [['intro', 'Intro'], ...(k.stakes ? [['x-stakes', 'Stakes']] : []), ...(k.meet ? [['meet', 'Players']] : []), ...(k.h2h && (tpl || sides(r).length === 2) ? [['x-h2h', 'Versus']] : []), ...(k.bag ? [['x-bag', 'Bag']] : []),
+      ...(k.holeCards ? [['hole', 'Hole']] : []), ...(k.lower ? [['lower', 'Name Tag']] : []), ['play', 'Play'], ...(k.contest ? [['x-contest', 'Challenge']] : []), ['recap', 'Scorecard'], ...(k.turn ? [['x-turn', 'Turn']] : []),
+      ...(r.players.length > 1 || tpl ? [['winner', 'Winner']] : []), ...(k.potr ? [['x-potr', r.players.length > 1 || tpl ? 'Best Player' : 'Summary']] : []), ...(k.outro ? [['x-outro', 'Outro']] : [])];
+    return `<div class="seg strip">${list.map(([id, n]) => `<button data-preview="${id}" aria-pressed="${on(id)}">${n}</button>`).join('')}</div>`;
   })()}</div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
     : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
@@ -1185,7 +1196,7 @@ function studio() {
     ${musicOf(k).on && it ? `<div class="col"><h2>Music on This Part</h2><div class="seg">${LEVELS.map(([v, n]) => `<button data-mlev="${v}" aria-pressed="${((r.mlev || {})[partKey(it)] ?? 1) === v}">${n}</button>`).join('')}</div></div>` : ''}
     <div class="card pad col"><h2>Export</h2>
       <div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${sizeFor(r) === s}">${n}</button>`).join('')}</div>
-      ${e && e.running ? `<p class="muted">Building your video.</p>`
+      ${ui.job && ui.job.running ? `<p class="muted">${ui.job.rid === r.id ? 'Building your video.' : 'Another video is being built. This one can be built when it is done.'}</p>`
     : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}
       ${(() => { const hl = r.reel ? [] : highlightReel(r, k), n = hl.filter((x) => x.k === 'clip').length; return n && n < T.filter((x) => x.k === 'clip' && !x.x).length ? `<button class="btn" data-act="export-hl">Build Highlights \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(hl.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}`}
       ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && sizeFor(r) !== 720 ? `<button class="btn" data-act="export-small">${sizeFor(r) === 2160 ? 'Try Full HD' : 'Try Smaller'}</button>` : ''}` : ''}
@@ -1392,7 +1403,7 @@ function render() {
   { const on = document.querySelector('.clubrow [aria-pressed=true]') || document.querySelector('.clubrow .tip'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - (on.parentNode.clientWidth - on.offsetWidth) / 2; } // the chosen club stays in view when the page redraws
   { const tl = document.querySelector('.tl'), on = tl && tl.querySelector(`[data-sel="${ui.sel}"]`); if (on) { const a = tl.getBoundingClientRect(), b = on.getBoundingClientRect(); tl.scrollLeft += b.left - a.left - (a.width - b.width) / 2; } } // the Studio's strip stays on the part being worked on
   paint(); paintMinis();
-  if (ui.exp && ui.exp.running) progress(ui.exp.p, ui.exp.label);
+  if (ui.job && ui.job.running) progress(ui.job.p, ui.job.label);
   window.scrollTo(0, ui.keepScroll ? y : 0); ui.keepScroll = false;
   flash();
 }
@@ -1610,14 +1621,14 @@ function progress(p, label) {
 }
 // How long is left, from how long the part done so far took. Nothing is shown until enough is done for the sum to mean something.
 function timeLeft(p) {
-  const e = ui.exp; if (!e || !e.t0 || !(p > 0.06)) return '';
+  const e = ui.job || ui.exp; if (!e || !e.t0 || !(p > 0.06)) return '';
   const left = ((Date.now() - e.t0) / 1000) * (1 - p) / p;
   return left < 8 ? ' · almost done' : left < 90 ? ' · about ' + Math.round(left / 5) * 5 + ' seconds left' : ' · about ' + Math.round(left / 60) + ' minutes left';
 }
 let exportLock = null; // the phone drops the keep-awake when the page is hidden, so it is asked for again on return
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && exportLock) exportLock(); else if (ui.exp && ui.exp.running) ui.exp.hid = true; });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && exportLock) exportLock(); else if (ui.job && ui.job.running) ui.job.hid = true; });
 /** The words on the thumbnail: what you typed, or who won, or the course, or the format. */
-const thumbTitle = (r) => (r.thumb != null ? r.thumb : r.done ? finalModel(r).title.toLowerCase().replace(/(^|\s|\()\S/g, (c) => c.toUpperCase()) : (lookOf(r).label || '').trim() || formatName(r));
+const thumbTitle = (r) => (r.thumb != null ? r.thumb : r.done ? finalModel(r).title.toLowerCase().replace(/(^|\s|\()\S/g, (c) => c.toUpperCase()).replace('(e)', '(E)') : (lookOf(r).label || '').trim() || formatName(r));
 async function makeThumb() {
   const r = round(), k = lookOf(r), tall = k.shape === 'tall', W = tall ? 1080 : 1280, H = tall ? 1920 : 720;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'); await loadFonts([k.font]);
@@ -1640,14 +1651,14 @@ function writeCaptions(missingOnly) {
 }
 /** Captions are written ahead of time, as soon as the Studio opens with captions on, so Build the Video has nothing to wait for. */
 function captionsAhead() {
-  const r = round(); if (!r || r.reel || !lookOf(r).captions || ui.cap || (ui.exp && ui.exp.running)) return;
+  const r = round(); if (!r || r.reel || !lookOf(r).captions || ui.cap || (ui.job && ui.job.running)) return;
   const key = r.id + ':' + r.clips.map((c) => c.id).join(','); if (ui.capFor === key || !r.clips.some((c) => !c.cap)) return;
   ui.capFor = key; writeCaptions(true); // once for each set of clips, so a failure is not tried again and again
 }
 async function writeCaptionsNow(missingOnly) {
     const r = round(), again = !missingOnly && r.clips.length && r.clips.every((c) => c.cap), todo = r.clips.filter((c) => again || !c.cap);
     if (!todo.length) return; // nothing to do
-    const tell = (label) => { if (!ui.cap || ui.cap.label !== label) ui.capAt = Date.now(); ui.cap = { label }; if (ui.capQuiet) return; if (ui.exp && ui.exp.running) { ui.exp.label = label; return progress(0, label); } const el = document.getElementById('capmsg'); if (el) el.textContent = label; else redraw(); };
+    const tell = (label) => { if (!ui.cap || ui.cap.label !== label) ui.capAt = Date.now(); ui.cap = { label }; if (ui.capQuiet) return; if (ui.job && ui.job.running) { ui.job.label = label; return progress(0, label); } const el = document.getElementById('capmsg'); if (el) el.textContent = label; else redraw(); };
     tell('Getting the speech model ready…');
     try {
       const C = await import('./captions.js');
@@ -1691,19 +1702,22 @@ function restoreBuilt(r) {
 }
 async function runExport(hl) {
   const r = round(), k = lookOf(r);
+  if (ui.job && ui.job.running) return; // one build at a time
   if (ui.exp && ui.exp.url) URL.revokeObjectURL(ui.exp.url);
-  ui.exp = { running: true, p: 0, label: 'Starting', t0: Date.now() }; redraw();
+  const job = (ui.job = ui.exp = { running: true, p: 0, label: 'Starting', t0: Date.now(), rid: r.id }); ui.built = null; redraw();
+  // the round may be left while it builds, so the result is shown only if its Studio is still the page that is open
+  const here = () => round() === r && view() === 'studio';
   // Captions are normally written already, when the Studio opened. Any still missing are finished first, and the
   // building screen says so, clip by clip, so it never looks stuck.
   let capNote = '';
   if (k.captions && (ui.cap || r.clips.some((c) => !c.cap))) {
-    ui.exp.label = 'Writing captions'; ui.capAt = Date.now(); ui.capQuiet = false;
+    job.label = 'Writing captions'; ui.capAt = Date.now(); ui.capQuiet = false;
     // The speech model can stall on a phone after it downloads. The build never waits on it for long: when the captions
     // have said nothing new for 40 seconds, the video is built without the missing words.
-    const job = Promise.resolve(writeCaptions(true)).catch(() => {});
-    const stalled = await Promise.race([job.then(() => false), new Promise((ok) => { const iv = setInterval(() => { if (Date.now() - (ui.capAt || 0) > 40000) { clearInterval(iv); ok(true); } }, 1000); job.then(() => clearInterval(iv)); })]);
-    if (stalled) { ui.capQuiet = true; capNote = 'The captions were not ready, so this video was built without them. Build it again later to add them.'; ui.exp.label = 'Building without captions'; progress(0, ui.exp.label); }
-    ui.exp.t0 = Date.now();
+    const words = Promise.resolve(writeCaptions(true)).catch(() => {});
+    const stalled = await Promise.race([words.then(() => false), new Promise((ok) => { const iv = setInterval(() => { if (Date.now() - (ui.capAt || 0) > 40000) { clearInterval(iv); ok(true); } }, 1000); words.then(() => clearInterval(iv)); })]);
+    if (stalled) { ui.capQuiet = true; capNote = 'The captions were not ready, so this video was built without them. Build it again later to add them.'; job.label = 'Building without captions'; progress(0, job.label); }
+    job.t0 = Date.now();
   }
   let lock = null;
   const keepOn = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not supported */ } };
@@ -1712,20 +1726,23 @@ async function runExport(hl) {
     const { exportRound } = await import('./export.js');
     const out = await exportRound(r, k, {
       size: sizeFor(r), getClip, putClip, photos: photosOf(r), logo: logoOf(k), items: hl ? highlightReel(r, k) : null, music: await musicForExport(r, k),
-      onProgress: (p, label) => { ui.exp.p = p; if (label) ui.exp.label = label; progress(p, ui.exp.label); },
+      onProgress: (p, label) => { job.p = p; if (label) job.label = label; progress(p, job.label); },
     });
     if (capNote) out.note = [out.note, capNote].filter(Boolean).join(' ');
     const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + (hl ? '-highlights' : '') + '.' + out.ext;
-    ui.exp = { ...out, url: URL.createObjectURL(out.blob), name, file: new File([out.blob], name, { type: out.blob.type }) };
+    job.running = false; ui.job = null;
+    if (here() || ui.exp === job) ui.exp = { ...out, url: URL.createObjectURL(out.blob), name, file: new File([out.blob], name, { type: out.blob.type }) };
+    if (!here()) ui.built = { rid: r.id };
     r.built = Date.now();
     // The finished video is kept on the phone, one for each round, so it is there the next time the Studio is opened.
     // A new build takes the place of the old one. If the phone has no room for it, the video is still on the page to save.
     try { await putClip('built-' + r.id, out.blob); r.vid = { name, ext: out.ext, type: out.blob.type, w: out.w, h: out.h, seconds: out.seconds, size: out.size, took: out.took, note: out.note || '', mp4: !!out.mp4, at: r.built }; } catch (e) { delete r.vid; }
-    ui.vidFor = r.id; save(); measureStorage();
+    if (ui.exp && ui.exp.blob === out.blob) ui.vidFor = r.id; save(); measureStorage();
   } catch (e) {
     console.error(e);
-    const hid = ui.exp && ui.exp.hid; // the phone stops the work when the page is hidden, which is the usual reason a build fails
-    ui.exp = { error: hid ? 'The build stopped because the screen went off or the app was left. Your clips are safe. Build it again and leave this page open.' : 'The video could not be built: ' + (e.message || e) + '. Your clips are safe.', retry: true };
+    const hid = job.hid; job.running = false; ui.job = null; // the phone stops the work when the page is hidden, which is the usual reason a build fails
+    const fail = { error: hid ? 'The build stopped because the screen went off or the app was left. Your clips are safe. Build it again and leave this page open.' : 'The video could not be built: ' + (e.message || e) + '. Your clips are safe.', retry: true };
+    if (here() || ui.exp === job) ui.exp = fail; else ui.built = { rid: r.id, error: fail.error };
   }
   ui.capQuiet = false;
   if (lock) lock.release().catch(() => {});
@@ -1970,6 +1987,9 @@ const ACT = {
   },
 
   export() { ui.hl = false; runExport(); },
+  'build-min'() { if (ui.job) ui.job.min = true; redraw(); },
+  'build-show'() { if (ui.job) ui.job.min = false; redraw(); },
+  'build-open'() { const b = ui.built; ui.built = null; if (!b) return redraw(); const r = S.rounds.find((x) => x.id === b.rid); if (!r) return redraw(); S.current = r.id; ui.sel = 0; ui.exp = b.error ? { error: b.error, retry: true } : null; save(); if (view() === 'studio') redraw(); else go('studio'); },
   roster(d) { ui.rosterBack = d.from === 'studio' ? 'studio' : 'film'; ui.pabout = null; ui.pcolor = -1; go('roster'); },
   pabout(d) { ui.pabout = ui.pabout === +d.i ? null : +d.i; ui.pcolor = null; redraw(); },
   'tour-next'() { tourTo(Math.min(TOUR.length - 1, ui.tour + 1)); },
