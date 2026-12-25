@@ -25,20 +25,21 @@ export function loopable(t) {
   while (b > a && !loud(b)) b--;
   if (b - a < SR * 5) return t; // next to nothing in it: leave it as it is
   a = Math.max(0, a - Math.round(0.02 * SR)); b = Math.min(n - 1, b + Math.round(0.15 * SR));
-  const L = t.L.slice(a, b + 1), R = t.R.slice(a, b + 1), m = L.length, up = Math.round(0.02 * SR), down = Math.round(1.5 * SR);
+  const L = t.L.subarray(a, b + 1), R = t.R.subarray(a, b + 1), m = L.length, // the same sound, not a copy: a song is tens of megabytes
+    up = Math.round(0.02 * SR), down = Math.round(1.5 * SR);
   for (let i = 0; i < up; i++) { const k = i / up; L[i] *= k; R[i] *= k; }
   for (let i = 0; i < down; i++) { const k = i / down, j = m - 1 - i; L[j] *= k; R[j] *= k; }
   return { L, R };
 }
 
-const cache = new Map(); // id -> a promise of the decoded track. A decoded track is large, so only the last two are kept.
+const cache = new Map(); // id -> a promise of the decoded track. A decoded track is large, so only the last one is kept.
 /** A built-in track, decoded: { L, R } at 48 kHz. An id that is no longer in the list gives the default track. */
 export function loadTrack(id) {
   const t = TRACKS.find((x) => x.id === id) || TRACKS[0];
   if (!cache.has(t.id)) {
     const job = fetch(t.file).then((res) => { if (!res.ok) throw new Error('The music file could not be read.'); return res.blob(); }).then(decodeFile).then(loopable);
     job.catch(() => cache.delete(t.id)); // a failed read is tried again next time
-    if (cache.size >= 2) cache.delete(cache.keys().next().value);
+    cache.clear(); // one at a time: a decoded song is large, and a phone building a 4K video needs the room
     cache.set(t.id, job);
   }
   return cache.get(t.id);
