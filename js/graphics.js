@@ -619,9 +619,11 @@ const INK = { glass: false, panel: '#FFFFFF', cell: '#FFFFFF', bg: '#FFFFFF', fg
 const PAPER = { glass: false, panel: '#F5EFDC', cell: '#F5EFDC', bg: '#F5EFDC', fg: '#1C2B22', sub: 'rgba(28,43,34,.74)', ln: 'rgba(28,43,34,.28)', sh: 'rgba(28,43,34,.07)' };
 export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
   const skin = look.card === 'Chalk' ? CHALK : look.card === 'Ink' ? INK : look.card === 'Paper' ? PAPER : null, paper = !!skin, marks = look.card === 'Marks'; // the ruled cards share one drawing and differ in their colours
-  const t = skin ? { ...theme(look), ...skin } : theme(look), e = ease(k), dense = m.rows.length > 5;
+  const t = skin ? { ...theme(look), ...skin } : theme(look), e = ease(k);
   const PW = W * 0.92, pu = PW / 92;
-  const fh = (dense ? 4 : 5.2) * pu, hrow = (dense ? 2.4 : 3.4) * pu, prow = (dense ? 2.4 : 3.6) * pu, row = (dense ? 2.75 : 5.2) * pu, foot = m.foot ? 4 * pu : 0;
+  // The rows share what the frame has left under the header, so two players get tall rows and twelve still fit
+  const foot = m.foot ? 4 * pu : 0, room = H * 0.9 / pu - 12.2 - foot / pu, q = Math.max(0.5, Math.min(1, room / (m.rows.length * 5.2))), mix = (a, b) => a + (b - a) * (1 - q) * 2;
+  const fh = mix(5.2, 4) * pu, hrow = mix(3.4, 2.4) * pu, prow = mix(3.6, 2.4) * pu, row = 5.2 * q * pu;
   const PH = fh + hrow + prow + m.rows.length * row + foot;
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,' + 0.55 * e + ')'; ctx.fillRect(0, 0, W, H);
@@ -645,8 +647,8 @@ export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
   ctx.fillStyle = t.acf; ctx.textAlign = 'left'; ctx.fillText(chip, x, y0 + fh / 2 + 0.05 * pu);
   pen(ctx, look, 600, 1.9 * pu); ctx.fillStyle = paper ? 'rgba(255,255,255,.85)' : t.sub; ctx.textAlign = 'right';
   const leadW = ctx.measureText(m.lead).width; ctx.fillText(m.lead, x0 + PW - 1.8 * pu, y0 + fh / 2 + 0.05 * pu);
-  pen(ctx, look, 700, 3.3 * pu); ctx.fillStyle = paper ? '#FFFFFF' : t.fg; ctx.textAlign = 'left';
-  ctx.fillText(clipText(ctx, m.head, PW - chipW - leadW - 5.4 * pu), x0 + chipW + 1.8 * pu, y0 + fh / 2 + 0.05 * pu);
+  ctx.fillStyle = paper ? '#FFFFFF' : t.fg; ctx.textAlign = 'left';
+  ctx.fillText(fitText(ctx, look, 700, 3.3 * pu, m.head, PW - chipW - leadW - 5.4 * pu), x0 + chipW + 1.8 * pu, y0 + fh / 2 + 0.05 * pu);
   // grid
   const nameFr = look.photoCards ? 5.2 : 4.2, fr = PW / (nameFr + m.cols.length + 1.7), nameW = nameFr * fr, totW = 1.7 * fr;
   const colX = (i) => x0 + nameW + i * fr, totX = x0 + PW - totW;
@@ -655,13 +657,13 @@ export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
   if (cur >= 0) { ctx.fillStyle = t.sh; ctx.fillRect(colX(cur), y, fr, hrow + prow + m.rows.length * row); }
   ctx.fillStyle = t.sh; ctx.fillRect(totX, y + hrow + prow, totW, m.rows.length * row);
   if (paper) { ctx.fillStyle = t.ln; for (let i = 0; i <= m.cols.length; i++) ctx.fillRect(colX(i), y, Math.max(1, 0.08 * pu), hrow + prow + m.rows.length * row); ctx.fillStyle = skin.wash || 'rgba(31,77,54,.13)'; ctx.fillRect(x0, y, PW, hrow); }
-  pen(ctx, look, 600, (dense ? 1.5 : 1.8) * pu); ctx.fillStyle = t.sub;
+  pen(ctx, look, 600, mix(1.8, 1.5) * pu); ctx.fillStyle = t.sub;
   ctx.textAlign = 'left'; ctx.fillText('HOLE', x0 + 1.9 * pu, y + hrow / 2);
   ctx.textAlign = 'center'; m.cols.forEach((c, i) => ctx.fillText(String(c.n), colX(i) + fr / 2, y + hrow / 2));
   ctx.fillText(m.totLabel, totX + totW / 2, y + hrow / 2);
   y += hrow;
   ctx.fillStyle = t.ln; ctx.fillRect(x0, y, PW, Math.max(1, 0.08 * pu));
-  pen(ctx, look, 600, (dense ? 1.5 : 2.1) * pu); ctx.fillStyle = t.sub;
+  pen(ctx, look, 600, mix(2.1, 1.5) * pu); ctx.fillStyle = t.sub;
   ctx.textAlign = 'left'; ctx.fillText('PAR', x0 + 1.9 * pu, y + prow / 2);
   ctx.textAlign = 'center'; m.cols.forEach((c, i) => ctx.fillText(String(c.par), colX(i) + fr / 2, y + prow / 2));
   y += prow;
@@ -669,26 +671,26 @@ export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
     ctx.fillStyle = t.ln; ctx.fillRect(x0, y, PW, Math.max(1, 0.08 * pu));
     ctx.fillStyle = r.color; ctx.fillRect(x0, y, 0.9 * pu, row);
     let nx = x0 + 1.9 * pu;
-    if (look.photoCards) nx += drawFaces(ctx, look, r.faces.slice(0, m.cols.length > 9 ? 2 : 3), photos, nx, y + row / 2, (dense ? 2.2 : 3.4) * pu) + 0.9 * pu;
+    if (look.photoCards) nx += drawFaces(ctx, look, r.faces.slice(0, m.cols.length > 9 ? 2 : 3), photos, nx, y + row / 2, mix(3.4, 2.2) * pu) + 0.9 * pu;
     ctx.fillStyle = t.fg; ctx.textAlign = 'left';
-    ctx.fillText(fitText(ctx, look, 700, (dense ? 1.9 : 2.7) * pu, r.name, x0 + nameW - nx - 0.8 * pu), nx, y + row / 2 + 0.05 * pu);
-    pen(ctx, look, 600, Math.min((dense ? 1.8 : 2.6) * pu, fr * 0.55)); ctx.textAlign = 'center';
+    ctx.fillText(fitText(ctx, look, 700, mix(2.7, 1.9) * pu, r.name, x0 + nameW - nx - 0.8 * pu), nx, y + row / 2 + 0.05 * pu);
+    pen(ctx, look, 600, Math.min(mix(2.6, 1.8) * pu, fr * 0.55)); ctx.textAlign = 'center';
     r.cells.forEach((c, i) => {
       if (!c) return;
-      const cx = colX(i) + fr / 2, cy = y + row / 2, d = Math.min((dense ? 2.2 : 3.5) * pu, fr * 0.72);
+      const cx = colX(i) + fr / 2, cy = y + row / 2, d = Math.min(mix(3.5, 2.2) * pu, fr * 0.72);
       if (marks && c.d) { // a filled disc for under par and a filled square for over, in the colours television uses
         ctx.fillStyle = c.d < -1 ? MARKS.eagle : c.d < 0 ? MARKS.birdie : c.d > 1 ? MARKS.worse : MARKS.bogey;
         if (c.d < 0) { ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.fill(); } else { box(ctx, cx - d / 2, cy - d / 2, d, d, d * 0.16); ctx.fill(); }
         ctx.fillStyle = '#FFFFFF'; ctx.fillText(String(c.v), cx, cy + 0.05 * pu); return;
       }
       ctx.fillStyle = t.fg; ctx.fillText(String(c.v), cx, cy + 0.05 * pu);
-      ctx.strokeStyle = skin === PAPER ? (c.d < 0 ? MARKS.birdie : MARKS.bogey) : t.fg; ctx.lineWidth = (dense ? 0.2 : 0.28) * pu;
+      ctx.strokeStyle = skin === PAPER ? (c.d < 0 ? MARKS.birdie : MARKS.bogey) : t.fg; ctx.lineWidth = mix(0.28, 0.2) * pu;
       // golf card marks: circle for a birdie, two for an eagle, square for a bogey, two for worse
       if (c.d < 0) { ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.stroke(); if (c.d < -1) { ctx.beginPath(); ctx.arc(cx, cy, d / 2 + Math.min(0.5 * pu, fr * 0.1), 0, Math.PI * 2); ctx.stroke(); } }
       if (c.d > 0) { ctx.strokeRect(cx - d / 2, cy - d / 2, d, d); if (c.d > 1) { const o = Math.min(0.5 * pu, fr * 0.1); ctx.strokeRect(cx - d / 2 - o, cy - d / 2 - o, d + 2 * o, d + 2 * o); } }
     });
     if (r.lead) { ctx.fillStyle = t.ac; ctx.fillRect(totX, y + Math.max(1, 0.08 * pu), totW, row); }
-    pen(ctx, look, 700, (dense ? 2.1 : 3.2) * pu); ctx.fillStyle = r.lead ? t.acf : t.fg; ctx.textAlign = 'center';
+    pen(ctx, look, 700, mix(3.2, 2.1) * pu); ctx.fillStyle = r.lead ? t.acf : t.fg; ctx.textAlign = 'center';
     ctx.fillText(r.total, totX + totW / 2, y + row / 2 + 0.05 * pu);
     if (m.final && r.win) { // the winner's row on the closing card: a wash of the accent colour and a bright edge
       const lw = 0.42 * pu; ctx.save(); ctx.globalAlpha = 0.16; ctx.fillStyle = t.ac; ctx.fillRect(x0, y, PW - totW, row);

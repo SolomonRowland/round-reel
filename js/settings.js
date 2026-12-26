@@ -6,6 +6,7 @@ export const FIRST = 1;
 /** The name people see for release number `n`: 1 is 1.0, 2 is 1.1, 11 is 2.0, 101 is 11.0. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [130, 'December 26, 2026', ['Players now follow the game: a solo round starts with one, a match with two, and team games with four.', 'Scorecards make room for up to 12 players and use first names in every headline.', 'The Edit tab is split into Clip, Score, Details and Round, so nothing is a long scroll away.', 'The Advanced tab says it comes with Pro, and the plans list how many players each one takes.']],
   [129, 'December 26, 2026', ['App colors: Blue and Black, to try out. Green and Yellow is still there under Settings, Appearance, App Colors.']],
   [128, 'December 26, 2026', ['Putt tracer: no apex. Three dots sit on the line between the ball and where it stops, and each one bends the line on its own, so a putt can break more than one way.', 'Two new simple layouts: Quick Start Solo and Quick Start Match. A small scoreboard, the scorecards and one song, with no tracer and nothing to set up.']],
   [127, 'December 26, 2026', ['Filming: Use the Phone\u2019s Camera, under the record button, films the clip in the phone\u2019s own camera app and brings it straight back into the round.', 'Shot Tracer: the line fades in over a longer stretch after impact, for a cleaner look. A putt keeps the first part clear so the line is not drawn over the putter.']],

@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 129; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 130; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -387,6 +387,25 @@ function seat(r, p, src, photo) {
   r.photos = r.photos || {}; if (photo) r.photos[p.id] = photo; else delete r.photos[p.id];
 }
 /** Puts a saved player ("@me" is the phone's owner) into a round being set up. False when the round is full. */
+/**
+ * The players a round being set up needs for the game picked: a match starts with two, a team game with two a side,
+ * a solo round with one. Players are added blank, ready to be named. Going back to fewer only takes away blank ones:
+ * nobody who was named, pictured, picked from the list or added by hand is ever removed.
+ */
+const blankPlayer = (r, p) => !String(p.name || '').trim() && !p.fid && p.id !== r.me && !(r.photos || {})[p.id];
+const NEEDS = { match: 2, skins: 2, bestball: 4, scramble: 4, shamble: 4, altshot: 4 };
+function fitPlayers(r, n, trim) {
+  if (!r || r !== S.draft || !(n > 0)) return;
+  while (r.players.length < Math.min(12, n)) r.players.push({ id: 'p' + Date.now().toString(36) + r.players.length, name: '', team: r.players.length % r.teamDefs.length, auto: true });
+  if (trim) for (let i = r.players.length - 1; i >= 0 && r.players.length > n; i--) if (r.players[i].auto && blankPlayer(r, r.players[i])) r.players.splice(i, 1); // only the ones this added, and only while they are still blank
+  if (r.teams) { const per = Math.ceil(r.players.length / r.teamDefs.length); r.teamDefs.forEach((_, t) => { if (!r.players.some((p) => p.team === t)) r.players.filter((p) => blankPlayer(r, p)).slice(-per).forEach((p) => { p.team = t; }); }); } // no side is left empty
+}
+/** A layout made for one golfer or for a match brings the players for it, unless the game already picked needs more. */
+function tplPlayers(r, t) {
+  if (!t || !BUILT[t.id] || r !== S.draft || ideaOf(r)) return;
+  const match = /match$/.test(t.id), need = Math.max(NEEDS[r.format] || 1, match ? 2 : 1);
+  r.autoPro = true; fitPlayers(r, need, !match);
+}
 function seatIn(r, key) {
   const me = key === '@me', src = me ? profile() : friends().find((x) => x.id === key); if (!src) return true;
   if (r.players.some((p) => (me ? p.id === r.me : p.fid === key))) return true;
@@ -548,7 +567,7 @@ function settings() {
   if (page === 'plan') {
     // What each plan holds. Nothing is charged for yet and nothing is locked: this page shows what the plans will be.
     // Free on the left, Pro on the right. Each line names what that plan gives; a dash where Free has nothing.
-    const FEATS = [['Film Rounds and Reels', 'Film Rounds and Reels'], ['Scores and Every Game Format', 'Scores and Every Game Format'], ['Videos in Full HD', 'Videos in 4K<small>With the iPhone app</small>'], ['Broadcast Scoreboard', 'Every Scoreboard Style, Color and Card'], ['3 Shot Tracers in Each Video', 'Unlimited Shot Tracers'], ['1 Song', 'All Songs, or Your Own Music'],
+    const FEATS = [['Film Rounds and Reels', 'Film Rounds and Reels'], ['Scores and Every Game Format', 'Scores and Every Game Format'], ['Up to 4 Players', 'Up to 12 Players'], ['Essentials Layout Settings', 'Essentials and Advanced Layout Settings'], ['Videos in Full HD', 'Videos in 4K<small>With the iPhone app</small>'], ['Broadcast Scoreboard', 'Every Scoreboard Style, Color and Card'], ['3 Shot Tracers in Each Video', 'Unlimited Shot Tracers'], ['1 Song', 'All Songs, or Your Own Music'],
       ['Quick Start Solo and Match Templates', 'Pro Solo and Pro Match Templates'], ['', 'Your Logo on the Video'], ['', 'Captions and Voiceover'], ['', 'Replays, Highlights and Shorts'], ['', 'Save Your Own Layouts'], ['', 'YouTube Title, Description and Thumbnail'], ['', 'No Round Reel Mark on the Video']];
     return `${head('Subscription', 'settings')}${message()}
   <p class="note">Round Reel is in testing, so every feature is unlocked and nothing is charged. These are the plans it will launch with.</p>
@@ -772,7 +791,7 @@ function players() {
   freshen(r);
   const f = rules(r), c = r.custom;
   return `${head('Format and Players', 'home', 'Step 1 of 2')}
-  <div class="col"><h2>Video Idea</h2>${dropdown('idea', 'Video Idea', (ideaOf(r) || { name: 'Start From an Idea' }).name, chips('idea', IDEAS, r.idea))}${ideaOf(r) && r.players.length < ideaOf(r).players ? `<p class="muted">${esc(ideaOf(r).name)} takes ${ideaOf(r).players} players. Tap Add a Player.</p>` : ''}</div>
+  <div class="col"><h2>Video Idea</h2>${dropdown('idea', 'Video Idea', (ideaOf(r) || { name: 'Start From an Idea' }).name, chips('idea', IDEAS, r.idea))}</div>
   <div class="col"><h2>Format</h2>${dropdown('format', 'Format', (FORMATS.find((x) => x.id === r.format) || f).name, chips('format', FORMATS, r.format))}<p class="muted">${r.players.length === 1 && !r.teams ? 'With one player this is a solo round: your strokes and your score to par, with no winner or versus cards.' : esc(f.note)}</p></div>
   ${r.format === 'custom' && c ? `<div class="card pad col"><h2>Design Your Game</h2>
     <label class="col" style="gap:4px">Name<input type="text" data-custom-name maxlength="22" value="${esc(c.name)}"></label>
@@ -920,7 +939,7 @@ function lookScreen() {
   <div class="col">
     ${k.logo ? `<div class="logobox"><img src="${k.logo}" alt="Your logo"></div><div class="row"><label class="btn grow">Replace Logo<input type="file" accept="image/*" data-logo></label><button class="btn ghost danger" data-act="del-logo">Remove</button></div>`
       : `<label class="upload">${svg(['M12 3l5 5h-3.2v6h-3.6V8H7zM5 18h14v2.5H5z'])}<b>Upload Logo</b><input type="file" accept="image/*" data-logo></label>`}</div></div></details>` : ''}
-  ${ltab === 'adv' || lall ? `${lookSect('board', 'Scoreboard', true)}
+  ${ltab === 'adv' || lall ? `${lall ? '' : '<button class="proline" data-go="settings/plan"><i class="pill best">Pro</i><span class="grow">Advanced comes with Pro. It is unlocked while Round Reel is in testing.</span><span class="go">See Plans</span></button>'}${lookSect('board', 'Scoreboard', true)}
   <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Tour', 'Marquee', 'Outline', 'Colors'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
   <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div></div>
@@ -1297,7 +1316,8 @@ function studio() {
         ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to This Phone</button>' : ''}
         <a class="btn" href="${e.url}" download="${e.name}">Download the File</a>
         ${e.mp4 ? '' : '<p class="muted">This browser made a WebM file. Safari on iPhone makes MP4.</p>'}` : ''}</div>`,
-    edit: () => `    ${clip ? `<div class="card pad col"><h2>${clip.au ? 'Trim this voice recording' : 'Trim this clip'}</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}</p>
+    edit: () => { // one group at a time, so nothing sits a long scroll away
+      const parts = [['clip', r.reel ? 'Clip' : clip && clip.au ? 'Voice' : 'Clip', `${clip ? `<div class="card pad col"><h2>${clip.au ? 'Trim this voice recording' : 'Trim this clip'}</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}</p>
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
       ${clip && !clip.x && !clip.au && clip.dur > 6 ? `<button class="btn" data-act="trim-hit" ${ui.trimming ? 'disabled' : ''}>${ui.trimming ? 'Listening for the Hit' : 'Trim Around the Hit'}</button>` : ''}
@@ -1306,25 +1326,29 @@ function studio() {
       ${clip && !clip.au && !r.reel && !clip.pid && !clip.end && clip.h >= 0 ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
       ${clip && r.clips.some((c) => c.un && c !== clip) ? '<button class="btn" data-act="next-un">Next Unsorted Clip</button>' : ''}
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${r.reel ? 'Delete and Film Again' : 'Delete This Clip'}</button></div>` : ''}
-    ${r.reel ? `<details class="card pad" data-fold="rtag" ${ui.folds.rtag ? 'open' : ''}><summary><b>Label</b></summary><div class="col" style="margin-top:10px">${reelFields(r.tag, false)}</div></details>` : ''}
-    ${setCard(r, clip)}
-    ${clip ? `<div class="card pad col"><h2>${clip.x ? 'Clip notes' : 'Shot details'}</h2>
+    ${r.reel ? `<details class="card pad" data-fold="rtag" ${ui.folds.rtag ? 'open' : ''}><summary><b>Label</b></summary><div class="col" style="margin-top:10px">${reelFields(r.tag, false)}</div></details>` : ''}`],
+        ['score', 'Score', `${setCard(r, clip)}
+    ${it && it.k === 'info' && it.kind === 'stakes' ? `<div class="card pad col"><h2>Match Stakes</h2><input type="text" data-rx="stakes" maxlength="40" value="${esc(r.stakes || '')}" placeholder="Loser Buys Lunch" aria-label="What is at stake"></div>` : ''}
+    ${k.contest && contestHole(r) >= 0 && it && it.h === contestHole(r) ? `<div class="card pad col"><h2>${(CONTESTS.find((c) => c[0] === r.contest.type) || CONTESTS[0])[1]}</h2>
+      ${r.players.map((p, i) => `<label class="row between"><span>${esc(pName(p, i))}</span><input type="number" inputmode="decimal" min="0" max="999" step="0.1" style="width:110px" data-cv="${p.id}" value="${(r.contest.v || {})[p.id] || ''}" placeholder="${r.contest.type === 'ld' ? ((contestRows(r).find((x) => x.p === p) || {}).n || 'Yards') : 'Feet'}" aria-label="${esc(pName(p, i))}, ${r.contest.type === 'ld' ? 'yards' : 'feet'}"></label>`).join('')}</div>` : ''}
+    ${k.flyover && it && it.k === 'hole' ? `<div class="card pad col"><h2>Hole Note</h2><input type="text" data-hnote="${it.h}" maxlength="44" value="${esc((r.hnotes || {})[it.h] || '')}" placeholder="Water Left, Bunker Short" aria-label="Note for hole ${holeNo(r, it.h)}"></div>` : ''}
+    ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${holeNo(r, it.h)}</h2>${scoreEntry(r, it.h)}</div>` : ''}`],
+        ['details', 'Details', `${clip ? `<div class="card pad col"><h2>${clip.x ? 'Clip notes' : 'Shot details'}</h2>
       ${clip.x ? '' : `<div class="row" style="align-items:flex-end"><label class="grow col" style="gap:4px">Yards to the pin<input type="number" inputmode="numeric" min="1" max="700" data-cdyd value="${clip.yd || ''}" placeholder="Yards" aria-label="Yards to the pin"></label></div>
       <label class="col" style="gap:4px">Club<select data-cdclub aria-label="Club"><option value="">Not noted</option>${CLUBS.map(([id, n]) => `<option value="${id}" ${clip.club === id ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       ${k.shotInfo === false ? '<p class="muted">Switched off in this layout.</p>' : ''}`}
       <div class="card"><button class="toggle" data-act="cd-star" aria-pressed="${!!clip.star}"><span>Highlight</span><span class="track"><i></i></span></button>
         <button class="toggle" data-act="cd-steady" aria-pressed="${!!clip.steady}"><span>Steady This Clip</span><span class="track"><i></i></span></button></div>
-      <label class="col" style="gap:4px">Note to yourself<input type="text" data-cdnote maxlength="80" value="${esc(clip.note || '')}" placeholder="Not shown on the video" aria-label="Note for this clip"></label></div>` : ''}
-    ${it && it.k === 'info' && it.kind === 'stakes' ? `<div class="card pad col"><h2>Match Stakes</h2><input type="text" data-rx="stakes" maxlength="40" value="${esc(r.stakes || '')}" placeholder="Loser Buys Lunch" aria-label="What is at stake"></div>` : ''}
-    ${k.contest && contestHole(r) >= 0 && it && it.h === contestHole(r) ? `<div class="card pad col"><h2>${(CONTESTS.find((c) => c[0] === r.contest.type) || CONTESTS[0])[1]}</h2>
-      ${r.players.map((p, i) => `<label class="row between"><span>${esc(pName(p, i))}</span><input type="number" inputmode="decimal" min="0" max="999" step="0.1" style="width:110px" data-cv="${p.id}" value="${(r.contest.v || {})[p.id] || ''}" placeholder="${r.contest.type === 'ld' ? ((contestRows(r).find((x) => x.p === p) || {}).n || 'Yards') : 'Feet'}" aria-label="${esc(pName(p, i))}, ${r.contest.type === 'ld' ? 'yards' : 'feet'}"></label>`).join('')}</div>` : ''}
-    ${k.flyover && it && it.k === 'hole' ? `<div class="card pad col"><h2>Hole Note</h2><input type="text" data-hnote="${it.h}" maxlength="44" value="${esc((r.hnotes || {})[it.h] || '')}" placeholder="Water Left, Bunker Short" aria-label="Note for hole ${holeNo(r, it.h)}"></div>` : ''}
-    ${it && it.h != null && r.scores[it.h] ? `<div class="col"><h2>Scores for hole ${holeNo(r, it.h)}</h2>${scoreEntry(r, it.h)}</div>` : ''}
-    ${drop('more', `Round and Clips<br><span class="muted">${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'} on this phone${r.backed ? ' \u00b7 backed up ' + new Date(r.backed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>`, `${r.reel ? '' : '<button class="btn" data-act="roster" data-from="studio">Edit Players</button>'}
+      <label class="col" style="gap:4px">Note to yourself<input type="text" data-cdnote maxlength="80" value="${esc(clip.note || '')}" placeholder="Not shown on the video" aria-label="Note for this clip"></label></div>` : ''}`],
+        ['round', 'Round', `${drop('more', `Round and Clips<br><span class="muted">${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'} on this phone${r.backed ? ' \u00b7 backed up ' + new Date(r.backed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>`, `${r.reel ? '' : '<button class="btn" data-act="roster" data-from="studio">Edit Players</button>'}
       ${(() => { const t = ui.tight && ui.tight.rid === r.id ? ui.tight : null; return r.clips.some((c) => !c.x && !c.au && c.dur > 6) ? `<button class="btn" data-act="tight-all" ${t && t.busy ? 'disabled' : ''}>${t && t.busy ? `Listening for the Hit \u00b7 ${Math.min(t.of, t.n + 1)} of ${t.of}` : 'Tighten Every Clip'}</button>${t && t.was ? '<button class="btn ghost" data-act="tight-undo">Undo the Trims</button>' : ''}` : ''; })()}
       ${r.clips.length ? `<div class="card"><button class="toggle" data-act="steady-all" aria-pressed="${r.clips.every((c) => c.steady)}"><span>Steady Every Clip</span><span class="track"><i></i></span></button></div>` : ''}
     ${!r.reel && k.theme === 'Black' && k.accent === 'White' && k.meet && k.holeCards && !sameLook(latestPro(r), r.look) ? '<button class="btn" data-act="pro-latest">Use the Latest Pro Layout</button>' : ''}
-    ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}`, !!ui.backing || !!window.RR_FOLDS_OPEN)}`,
+    ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}`, true)}`]].filter((x) => x[2].trim());
+      if (all) return parts.map((x) => x[2]).join('\n');
+      const on = (parts.find((x) => x[0] === ui.etab) || parts[0] || [])[0];
+      return `${parts.length > 1 ? `<div class="seg etabs" role="tablist">${parts.map(([id, n]) => `<button role="tab" data-etab="${id}" aria-pressed="${on === id}">${n}</button>`).join('')}</div>` : ''}${(parts.find((x) => x[0] === on) || ['', '', ''])[2]}`;
+    },
     tracer: () => tracerCard || `<p class="note">${T.some((x) => x.k === 'clip' && traceable(r, r.clips[x.i])) ? 'A tracer goes on a shot played on a hole. Tap a shot in the timeline to trace it.' : 'A tracer goes on a shot played on a hole. Film one and it can be traced here.'}</p>`,
     sound: () => `    ${(() => { if (!it || it.replay || (clip && clip.au)) return ''; const vo = (r.vo || {})[partKey(it)], rec = ui.vo && ui.vo.rid === r.id && ui.vo.key === partKey(it); if (!vo && !cam.cameraSupported()) return '';
       return `<div class="card pad col"><h2>Voiceover</h2>${vo && !rec ? '<audio id="vo" controls preload="metadata" style="width:100%"></audio>' : ''}
@@ -2004,7 +2028,7 @@ const ACT = {
   'tpl-save'() { const d = S.tdraft; if (!d) return; keepTpl(d.tplName, d.look, d.tplId); S.tdraft = null; save(); go('layouts'); },
   'tpl-keep'() { const t = keepTpl(ui.saveName, S.draft.look); ui.saveName = ''; ui.msg = 'Saved as “' + t.name + '”. It is on the Layouts tab.'; change(); },
   'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
-  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; if (ideaOf(S.draft)) Object.assign(S.draft.look, ideaOf(S.draft).look); if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
+  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; if (ideaOf(S.draft)) Object.assign(S.draft.look, ideaOf(S.draft).look); if (t.pro) S.draft.look.tracer = !!t.look.tracer; tplPlayers(S.draft, t); save(); go('players'); },
   'tpl-pro-reset'(d) { const t = (d && BUILT[d.id] && tplById(d.id)) || proTpl(); if (t) { t.look = JSON.parse(JSON.stringify(proBase(t))); t.name = (BUILT[t.id] || BUILT.pro)[0]; ui.msg = t.name + ' is back to how it came.'; } change(); },
   'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = 'studios'; save(); go('studio'); },
   open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
@@ -2346,7 +2370,7 @@ app.addEventListener('click', (ev) => {
     return change();
   }
   if (d.idea && r === S.draft) { // a video idea sets the format, the sides and the cards in one tap. Tapping the chosen one lets go of it
-    if (r.idea === d.idea) dropIdea(r); else { applyIdea(r, d.idea); ui.hcustom = false; ui.padd = r.players.length < ideaOf(r).players; }
+    if (r.idea === d.idea) dropIdea(r); else { applyIdea(r, d.idea); ui.hcustom = false; fitPlayers(r, ideaOf(r).players, true); ui.padd = false; }
     return change();
   }
   if (d.format) {
@@ -2354,6 +2378,7 @@ app.addEventListener('click', (ev) => {
     // team games switch Sides to Teams; leaving one switches back, unless Teams was picked by hand
     if (TEAM_FORMATS.includes(d.format)) { if (!r.teams) { r.teams = true; r.autoTeams = true; r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); } }
     else if (r.autoTeams) { r.teams = false; r.autoTeams = false; }
+    fitPlayers(r, NEEDS[d.format] || 1, true); // the players the game needs are there at once
     return change();
   }
   if (d.cscore) { r.custom.score = d.cscore; return change(); }
@@ -2365,6 +2390,7 @@ app.addEventListener('click', (ev) => {
   if (d.stab) { // the Tracer tab always lands on a shot played on a hole: the next one from here, or the first
     if (d.stab === 'tracer') { const r = round(), T = r ? timeline(r, lookOf(r)) : [], ok = (x) => x.k === 'clip' && !x.replay && traceable(r, r.clips[x.i]); if (T.length && !ok(T[ui.sel] || {})) { let i = T.findIndex((x, n) => n > ui.sel && ok(x)); if (i < 0) i = T.findIndex(ok); if (i >= 0) ui.sel = i; } }
     ui.stab = d.stab; ui.keepScroll = true; return redraw(); }
+  if (d.etab) { ui.etab = d.etab; ui.keepScroll = true; return redraw(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
   if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
   if (d.fit) { k.fit = d.fit; return change(); }
@@ -2400,7 +2426,7 @@ app.addEventListener('click', (ev) => {
   if (d.trwidth) { r.look.traceWidth = +d.trwidth; return change(); }
   if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
   if (d.useTpl === '@scratch') { r.look = fullLook(DEFAULT_LOOK); if (ideaOf(r)) Object.assign(r.look, ideaOf(r).look); loadFonts([r.look.font]).then(() => paint()); return change(); } // every choice back to its plain start, with nothing switched on
-  if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); if (ideaOf(r)) Object.assign(r.look, ideaOf(r).look); if (t.pro) r.look.tracer = !!t.look.tracer; loadFonts([r.look.font]).then(() => paint()); } return change(); }
+  if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); if (ideaOf(r)) Object.assign(r.look, ideaOf(r).look); if (t.pro) r.look.tracer = !!t.look.tracer; tplPlayers(r, t); loadFonts([r.look.font]).then(() => paint()); } return change(); }
   if (d.introBg) { k.introBg = d.introBg; ui.preview = 'intro'; return change(); }
   if (d.finalBg) { k.finalBg = d.finalBg; ui.preview = 'final'; return change(); }
   if (d.mlev) { const it = timeline(r, lookOf(r))[ui.sel]; if (it) { r.mlev = r.mlev || {}; r.mlev[partKey(it)] = +d.mlev; } return change(); }

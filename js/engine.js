@@ -365,6 +365,8 @@ export function matchResult(r) {
 /** True when one side plays alone: nobody to beat, so nothing on the video speaks of a winner, a lead or a tie. */
 export const alone = (r) => sides(r).length < 2;
 const COUNT_WORDS = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six'];
+/** The name a card uses for a side or a player: a first name, or the team's own name. */
+const sn = (r, x) => { const p = r.players.find((q) => q.id === x.id); return (p && firstName(r, p)) || x.name; };
 export function leadLine(r, S, final) {
   const R = ranked(r, S), m = final ? matchResult(r) : null;
   if (R.length < 2) { // a round played alone ends on its total, and has no lead to speak of on the way
@@ -374,7 +376,7 @@ export function leadLine(r, S, final) {
     if (k !== 'par') return 'Round complete';
     const u = stats(r)[0]; return u && played(r) ? 'Round total: ' + u.st + ' (' + fmtPar(u.toPar) + ')' : 'Round complete';
   }
-  if (m) return m.winner.name + ' wins ' + m.text;
+  if (m) return sn(r, m.winner) + ' wins ' + m.text;
   const top = R.filter((s) => rankKey(r, s) === rankKey(r, R[0]));
   if (top.length > 1) {
     if (!final) return rules(r).score === 'holes' ? 'All square' : top.length === R.length ? 'All tied up' : 'Tied for the lead';
@@ -382,7 +384,7 @@ export function leadLine(r, S, final) {
     if (top.length === R.length) return (COUNT_WORDS[top.length] || top.length) + '-way tie';
     return top.length === 2 ? shortSide(r, top[0]) + ' and ' + shortSide(r, top[1]) + ' tie for the win' : (COUNT_WORDS[top.length] || top.length) + '-way tie for the win';
   }
-  return R[0].name + (final ? ' wins' : ' leads');
+  return sn(r, R[0]) + (final ? ' wins' : ' leads');
 }
 
 /** The line on the right of the scorecard: who is ahead and by how much. */
@@ -391,10 +393,10 @@ export function standing(r, S) {
   if (R.length < 2) return '';
   if (rankKey(r, R[0]) === rankKey(r, R[1])) return k === 'holes' ? 'All square' : R.length === 2 || R.every((s) => rankKey(r, s) === rankKey(r, R[0])) ? 'All tied' : 'Tied for the lead';
   const gap = rankKey(r, R[1]) - rankKey(r, R[0]);
-  if (k === 'holes' && R.length === 2) return R[0].name + ' ' + gap + ' up';
-  if (k === 'par') return R[0].name + ' leads by ' + gap;
-  if (k === 'points') return R[0].name + ' leads by ' + gap + (gap === 1 ? ' pt' : ' pts');
-  return R[0].name + ' leads';
+  if (k === 'holes' && R.length === 2) return sn(r, R[0]) + ' ' + gap + ' up';
+  if (k === 'par') return sn(r, R[0]) + ' leads by ' + gap;
+  if (k === 'points') return sn(r, R[0]) + ' leads by ' + gap + (gap === 1 ? ' pt' : ' pts');
+  return sn(r, R[0]) + ' leads';
 }
 /** The scorecard headline. Stroke and points games say how far along the round is; match play and skins say who won the hole. */
 function headline(r, h, S, winner) {
@@ -403,9 +405,9 @@ function headline(r, h, S, winner) {
   if (R.score === 'skins') {
     if (!winner) return R.carry !== false ? 'No winner, the skin carries over' : 'No winner on this hole';
     const won = winner.skins - (calc(r, h).S.find((s) => s.id === winner.id).skins);
-    return winner.name + ' wins ' + won + (won === 1 ? ' skin' : ' skins');
+    return sn(r, winner) + ' wins ' + won + (won === 1 ? ' skin' : ' skins');
   }
-  return winner ? winner.name + ' wins the hole' : 'Hole halved';
+  return winner ? sn(r, winner) + ' wins the hole' : 'Hole halved';
 }
 
 export const played = (r) => Object.keys(r.scores).length;
@@ -426,7 +428,7 @@ export function awards(r) {
   const st = stats(r);
   if (st.length < 2 || !played(r)) return []; // awards compare players, so a round played alone has none
   // The best figure and who has it. Two who share it are both named; more than two is simply a tie.
-  const top = (f) => { const m = Math.max(...st.map(f)), w = st.filter((x) => f(x) === m); return { m, n: w.length === 1 ? w[0].name : w.length === 2 ? w[0].name + ' & ' + w[1].name : 'Tied' }; };
+  const top = (f) => { const m = Math.max(...st.map(f)), w = st.filter((x) => f(x) === m); return { m, n: w.length === 1 ? sn(r, w[0]) : w.length === 2 ? sn(r, w[0]) + ' & ' + sn(r, w[1]) : 'Tied' }; };
   const mvp = top((x) => -x.st), birdie = top((x) => x.b), pars = top((x) => x.p);
   // An award nobody earned is left out: no "most birdies" when there were none.
   return [
@@ -542,7 +544,7 @@ export function fullModel(r, h) {
       name: shortSide(r, s), color: s.color, faces: faces(s), lead: lead(s), total: display(r, S, s) || '\u2013',
       cells: cols.map((c) => { const i = c.i; if (i > h || !(r.scores[i] || i === h)) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
     })),
-    foot: showPlayers ? 'THIS HOLE   ' + units(r).map((u) => u.name.toUpperCase() + ' ' + got(r, h, u.id)).join('   \u00b7   ') : '',
+    foot: showPlayers ? 'THIS HOLE   ' + units(r).map((u) => sn(r, u).toUpperCase() + ' ' + got(r, h, u.id)).join('   \u00b7   ') : '',
   };
 }
 
