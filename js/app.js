@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 115; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 116; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -796,8 +796,9 @@ function hcpPanel(r) {
 }
 
 /** One section of the layout page, folded under its name so the page is short. Tap the name to open it. */
-const lookSect = (id, name, open, first) => `${first ? '' : '</div></details>'}<details class="drop lk" data-fold="lk-${id}" ${(ui.folds['lk-' + id] ?? (open || !!window.RR_FOLDS_OPEN)) ? 'open' : ''}><summary><span class="grow">${name}</span></summary><div class="col">`;
+const lookSect = (id, name, open) => `<details class="drop lk" data-fold="lk-${id}" ${(ui.folds['lk-' + id] ?? (open || !!window.RR_FOLDS_OPEN)) ? 'open' : ''}><summary><span class="grow">${name}</span></summary><div class="col">`;
 function lookScreen() {
+  const lall = !!window.RR_FOLDS_OPEN, ltab = ui.ltab === 'adv' ? 'adv' : 'ess'; // two tabs: what most videos need, and everything else. The tests lay out both
   const tpl = view() === 'layout', r = tpl ? S.tdraft : S.draft; if (!r) return go(tpl ? 'layouts' : 'home'), '';
   const k = r.look;
   return `${tpl ? head(r.tplId ? 'Edit Layout' : 'New Layout', 'layouts', 'Layouts') : head('Video Layout', 'players', 'Step 2 of 2')}
@@ -814,13 +815,26 @@ function lookScreen() {
   })()}</div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
     : S.templates.length ? `<div class="col">${dropdown('tpl', 'Choose a Template', (S.templates.find((t) => sameLook(t.look, k)) || { name: sameLook(DEFAULT_LOOK, k) ? 'Design From Scratch' : 'Choose a Template' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join('') + `<button class="chip" data-use-tpl="@scratch" aria-pressed="${sameLook(DEFAULT_LOOK, k)}">Design From Scratch</button>`)}</div>` : ''}
-  ${lookSect('board', 'Scoreboard', true, true)}
+  <div class="seg stabs" role="tablist">${[['ess', 'Essentials'], ['adv', 'Advanced']].map(([id, n]) => `<button role="tab" data-ltab="${id}" aria-pressed="${ltab === id}">${n}</button>`).join('')}</div>
+  ${ltab === 'ess' && !lall ? `<div class="col"><h2>In the Video</h2><div class="card">
+    ${tgl('meet', 'Player intro cards', k.meet)}${tgl('holeCards', 'Hole intro cards', k.holeCards)}${tgl('tracer', 'Shot tracer', k.tracer)}${tgl('replay', 'Slow-motion replay of best shots', k.replay)}${tgl('captions', 'Captions', k.captions)}${tgl('outro', 'Outro card', k.outro)}</div></div>` : ''}
+  ${ltab === 'ess' || lall ? `${lookSect('colors', 'Colors and Lettering', true)}
+  <div class="col"><h2>Board Color</h2>${swatches('look-theme', k.theme)}</div>
+  <div class="col"><h2>Accent Color</h2>${swatches('look-accent', k.accent)}</div>
+  <div class="col"><h2>Lettering</h2><div class="opts">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div></div></details>
+  ${lookSect('music', 'Music and Sound', false)}
+  <div class="col">${musicPanel(r, k, tpl).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div></div></details>
+  ${lookSect('logo', 'Your Logo', false)}
+  <div class="col">
+    ${k.logo ? `<div class="logobox"><img src="${k.logo}" alt="Your logo"></div><div class="row"><label class="btn grow">Replace Logo<input type="file" accept="image/*" data-logo></label><button class="btn ghost danger" data-act="del-logo">Remove</button></div>`
+      : `<label class="upload">${svg(['M12 3l5 5h-3.2v6h-3.6V8H7zM5 18h14v2.5H5z'])}<b>Upload Logo</b><input type="file" accept="image/*" data-logo></label>`}</div></div></details>` : ''}
+  ${ltab === 'adv' || lall ? `${lookSect('board', 'Scoreboard', true)}
   <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Tour', 'Marquee'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
   <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div></div>
   <div class="col"><h2>Label</h2><input type="text" data-look-label maxlength="22" value="${esc(k.label)}" placeholder="Course or event name, optional" aria-label="Label"></div>
-  <div class="col"><h2>Icon</h2><div class="row wrap icons">${ICON_NAMES.map((n) => `<button data-look-icon="${n}" aria-pressed="${k.icon === n}" aria-label="${n}">${n === 'None' ? 'None' : svg(iconPaths(n))}</button>`).join('')}</div></div>
-  ${lookSect('cards', 'Cards', false, false)}
+  <div class="col"><h2>Icon</h2><div class="row wrap icons">${ICON_NAMES.map((n) => `<button data-look-icon="${n}" aria-pressed="${k.icon === n}" aria-label="${n}">${n === 'None' ? 'None' : svg(iconPaths(n))}</button>`).join('')}</div></div></div></details>
+  ${lookSect('cards', 'Cards', false)}
   <div class="col"><h2>Scorecard Style</h2><div class="opts">${chips('look-card', CARD_STYLES.map(([id, name]) => ({ id, name })), k.card || 'Grid')}</div></div>
   <div class="col"><h2>Card Background</h2>${swatches('look-cardbg', k.cardBg || k.theme)}</div>
   <div class="col"><h2>Opening Card</h2><div class="seg"><button data-intro-bg="card" aria-pressed="${k.introBg !== 'clip'}">Plain Card</button><button data-intro-bg="clip" aria-pressed="${k.introBg === 'clip'}">Over Your Intro Video</button></div></div>
@@ -837,12 +851,8 @@ function lookScreen() {
   <div class="col"><h2>Running Counter</h2><div class="seg">${COUNTERS.map(([id, n]) => `<button style="font-size:13px" data-counter="${id}" aria-pressed="${(k.counter || '') === id}">${n}</button>`).join('')}</div></div>
   <div class="col"><h2>At the End</h2><div class="card">
     ${tgl('potr', 'Player of the Round card', k.potr)}${tgl('outro', 'Outro card', k.outro)}</div>
-    ${k.outro ? `<input type="text" data-look-text="outroText" maxlength="44" value="${esc(k.outroText || '')}" placeholder="Next Round: Saturday at Pine Hills" aria-label="Line on the outro card">` : ''}</div>
-  ${lookSect('colors', 'Colors and Lettering', false, false)}
-  <div class="col"><h2>Board Color</h2>${swatches('look-theme', k.theme)}</div>
-  <div class="col"><h2>Accent Color</h2>${swatches('look-accent', k.accent)}</div>
-  <div class="col"><h2>Lettering</h2><div class="opts">${Object.keys(FONTS).map((n) => `<button class="chip" style="font-family:${FONTS[n].replace(/"/g, "'")}" data-look-font="${n}" aria-pressed="${k.font === n}">${n}</button>`).join('')}</div></div>
-  ${lookSect('show', 'Show on the Video', false, false)}
+    ${k.outro ? `<input type="text" data-look-text="outroText" maxlength="44" value="${esc(k.outroText || '')}" placeholder="Next Round: Saturday at Pine Hills" aria-label="Line on the outro card">` : ''}</div></div></details>
+  ${lookSect('show', 'Show on the Video', false)}
   <div class="col"><h2>On the Scoreboard</h2><div class="card">
     ${tgl('full', 'Full size scoreboard', k.full, 'Off makes the board smaller')}
     ${tgl('par', 'Par for the hole', k.par)}${tgl('dist', 'Yardage', k.dist)}${tgl('shots', 'Shot counter', k.shots)}
@@ -870,13 +880,7 @@ function lookScreen() {
     : ''}</div>` : ''}
   <div class="col"><h2>Tracer Line</h2><div class="opts trc">${Object.entries(TRACE_COLORS).map(([n, c]) => `<button class="chip" data-trcolor="${n}" aria-pressed="${(k.traceColor || TRACE_DEFAULT) === n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
     <div class="seg">${TRACE_STYLES.map(([id, n]) => `<button data-trstyle="${id}" aria-pressed="${(k.traceStyle || 'line') === id}">${n}</button>`).join('')}</div>
-    <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div></div>
-  ${lookSect('logo', 'Your Logo', false, false)}
-  <div class="col">
-    ${k.logo ? `<div class="logobox"><img src="${k.logo}" alt="Your logo"></div><div class="row"><label class="btn grow">Replace Logo<input type="file" accept="image/*" data-logo></label><button class="btn ghost danger" data-act="del-logo">Remove</button></div>`
-      : `<label class="upload">${svg(['M12 3l5 5h-3.2v6h-3.6V8H7zM5 18h14v2.5H5z'])}<b>Upload Logo</b><input type="file" accept="image/*" data-logo></label>`}</div>
-  ${lookSect('music', 'Music and Sound', false, false)}
-  <div class="col">${musicPanel(r, k, tpl).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div></div></details>
+    <div class="seg">${TRACE_WIDTHS.map(([w, n]) => `<button data-trwidth="${w}" aria-pressed="${(k.traceWidth || 1) === w}">${n}</button>`).join('')}</div></div></div></details>` : ''}
   ${tpl ? `${message()}<button class="btn primary big" data-act="tpl-save">Save Layout</button>`
     : `<div class="card pad col"><h2>Save This Layout</h2><div class="row"><input type="text" data-save-name maxlength="24" value="${esc(ui.saveName || '')}" placeholder="Name, for example Saturday Skins" aria-label="Name for this layout"><button class="btn" data-act="tpl-keep">Save</button></div></div>
   ${message()}
@@ -2200,6 +2204,7 @@ app.addEventListener('click', (ev) => {
   if (d.cpoint) { r.custom.points[d.cpoint] = Math.max(-10, Math.min(20, r.custom.points[d.cpoint] + +d.d)); return change(); }
   if (d.holes) { if (d.holes === 'custom') { ui.hcustom = true; if ([9, 18].includes(r.holes)) r.holes = 3; } else { ui.hcustom = false; r.holes = +d.holes; } if (r.contest && r.contest.h >= r.holes) r.contest.h = -1; return change(); }
   if (d.teams) { delete r.idea; delete r.ideaWas; r.teams = d.teams === '1'; r.autoTeams = false; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
+  if (d.ltab) { ui.ltab = d.ltab; ui.keepScroll = true; return redraw(); }
   if (d.stab) { // the Tracer tab always lands on a shot played on a hole: the next one from here, or the first
     if (d.stab === 'tracer') { const r = round(), T = r ? timeline(r, lookOf(r)) : [], ok = (x) => x.k === 'clip' && !x.replay && traceable(r, r.clips[x.i]); if (T.length && !ok(T[ui.sel] || {})) { let i = T.findIndex((x, n) => n > ui.sel && ok(x)); if (i < 0) i = T.findIndex(ok); if (i >= 0) ui.sel = i; } }
     ui.stab = d.stab; ui.keepScroll = true; return redraw(); }
