@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 125; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 126; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -651,7 +651,7 @@ const TOUR = [
   { t: 'Welcome to Round Reel', x: 'Film your round on this phone, tap in the scores, and get one finished video with a scoreboard on it. This tour takes under a minute.', ic: CAMERA },
   { t: 'Rounds', x: 'This tab is home. Tap Create a Video to start a Round, or a Reel for one shot with a tracer. Every round you film is listed here.', go: 'home', ic: TABS[0][2] },
   { t: 'Filming', x: 'Pick who is hitting, tap the yellow button to record, and tap it again to stop. Four icons then act on that clip: redo, swap player, highlight and note. At the end of each hole, enter the scores.', go: 'home', ic: CAMERA },
-  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, music, hole cards, a stats card and your logo. Pro Layout is ready to use, clean and consistent. Design your own, save it, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
+  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, music, hole cards, a stats card and your logo. Pro Solo and Pro Match are ready to use, clean and consistent. Design your own, save it, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
   { t: 'Studio', x: 'After filming, open a round here to trim clips, fix scores and add music or captions. Then build the full video, a short highlight reel and a thumbnail, and save them to your phone.', go: 'studios', ic: TABS[2][2] },
   { t: 'Shot Tracer', x: 'In the Studio, pick a shot and tap Add a Tracer. Five steps draw a line on the ball\u2019s flight: impact, landing, apex, flight and speed.', go: 'studios', ic: ['M4 20C7 6 13 3 20 12l-1.6 1.2C13 6 9 8 6 20z'] },
   { t: 'Settings and Help', x: 'The gear at the top right holds your profile, microphone and storage. The Help Center there explains every screen, and you can take this tour again any time.', go: 'home', ic: GEAR },
