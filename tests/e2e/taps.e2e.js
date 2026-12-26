@@ -31,7 +31,7 @@ try {
       await page.evaluate(() => document.querySelectorAll('#app details').forEach((d) => { d.open = true; })); // a dropdown shuts after each pick
       const before = await page.evaluateHandle(find, key);
       if (!(await before.evaluate((b) => !!b && b.getAttribute('aria-pressed') === 'false'))) continue; // an earlier tap changed the screen
-      await before.asElement().scrollIntoViewIfNeeded();
+      try { await before.asElement().scrollIntoViewIfNeeded(); } catch (e) { continue; } // the page was redrawn between finding the button and tapping it
       await before.asElement().tap(); taps++;
       const after = await page.evaluate((k) => { const b = [...document.querySelectorAll('#app button')].find((x) => JSON.stringify(x.dataset) === k); return b ? { pressed: b.getAttribute('aria-pressed'), lit: b.classList.contains('lit') } : null; }, key);
       if (await page.locator('[data-act=note-ok]').count()) { await page.tap('[data-act=note-ok]'); taps++; } // a notice, such as the tracer one
@@ -40,7 +40,8 @@ try {
       assert.ok(after.lit, `${name}: ${key} did not light up`);
     }
   }
-  const tap = async (sel) => { await page.locator(sel).first().scrollIntoViewIfNeeded(); await page.tap(sel); taps++; await wait(60); };
+  // a page can be redrawn under a tap by work that finishes in the background, such as captions: the tap is then made on the new page
+  const tap = async (sel) => { try { await page.locator(sel).first().scrollIntoViewIfNeeded(); } catch (e) { await wait(300); await page.locator(sel).first().scrollIntoViewIfNeeded(); } await page.tap(sel); taps++; await wait(60); };
   const openFormat = async () => { if (!(await page.$eval('[data-dd=format]', (d) => d.open))) await tap('[data-dd=format] summary'); }; // the format list is a dropdown
 
   await page.goto(`http://localhost:${PORT}/`);
@@ -72,6 +73,7 @@ try {
   await tap('[data-act=next]'); await page.waitForSelector('[data-act=hole-done]');
   await tap('[data-go=studio]'); await page.waitForSelector('[data-sel]');
   await sweep('studio');
+  await page.waitForFunction(() => !document.getElementById('capmsg'), null, { timeout: 180000 }); await wait(500); // captions switched on by the sweep finish before the Studio is left
   // settings: every row opens its page in one tap, and the choices on each page take one tap
   await page.goto(`http://localhost:${PORT}/#settings`); await page.waitForSelector('.srow');
   for (const pg of ['profile', 'rounds', 'mic', 'look', 'help', 'version', 'storage']) {

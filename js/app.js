@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 111; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 112; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -310,6 +310,12 @@ const newSheet = () => (ui.pickNew ? `<div class="modal low" data-act="new-close
   <button class="pick small" data-act="create-round"><span class="pk">${svg(CAMERA)}</span><span class="grow col" style="gap:2px"><b>Round</b><span class="muted">${S.draft ? 'Picks up the round you set up' : 'Every shot and score'}</span></span></button>
   <button class="pick small" data-act="create-reel"><span class="pk reel"><i></i></span><span class="grow col" style="gap:2px"><b>Reel</b><span class="muted">One shot with a tracer</span></span></button>
   <button class="btn ghost" data-act="new-close">Cancel</button></div></div>` : '');
+/** A tap on a player's photo: a small page to replace it or take it off. */
+const photoSheet = () => { const r = ui.pmenu && subject(), i = r ? r.players.findIndex((p) => p.id === ui.pmenu) : -1; return i < 0 ? '' : `<div class="modal low" data-act="photo-close"><div class="sheet col" style="align-items:stretch;gap:10px" role="dialog" aria-label="Photo of ${esc(pName(r.players[i], i))}">
+  <h2 style="color:var(--ink);font-size:22px;margin:0">${esc(pName(r.players[i], i))}</h2>
+  <label class="btn">Replace Photo<input type="file" accept="image/*" data-photo="${r.players[i].id}"></label>
+  <button class="btn danger" data-act="photo-off" data-id="${r.players[i].id}">Remove Photo</button>
+  <button class="btn ghost" data-act="photo-close">Cancel</button></div></div>`; };
 const reelDraft = () => { const me = profile(); return { name: me.name.trim().slice(0, 24), course: (me.course || '').trim(), hole: '', par: 0, yards: '', club: '', shape: 'tall' }; };
 /** The label's fields, shared by the Reel's setup page and the Studio. */
 function reelFields(t, club = true) {
@@ -650,8 +656,8 @@ function roster() {
   const r = round(); if (!r || r.reel) return go('home'), '';
   return `${head('Edit Players', ui.rosterBack === 'studio' ? 'studio' : 'film', '')}
   <div class="col"><div class="card">${r.players.map((p, i) => `<div class="prow">
-    <label class="av photo ${r.photos && r.photos[p.id] ? 'has' : ''}" style="box-shadow:0 0 0 3px ${sideColor(r, p, i)};${r.photos && r.photos[p.id] ? `background-image:url(${r.photos[p.id]})` : ''}" title="Add a photo">
-      ${r.photos && r.photos[p.id] ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(pName(p, i))}"></label>
+    ${r.photos && r.photos[p.id] ? `<button class="av photo has" style="box-shadow:0 0 0 3px ${sideColor(r, p, i)};background-image:url(${r.photos[p.id]})" data-act="photo-menu" data-id="${p.id}" aria-label="Photo of ${esc(pName(p, i))}"></button>`
+    : `<label class="av photo" style="box-shadow:0 0 0 3px ${sideColor(r, p, i)}" title="Add a photo">${svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(pName(p, i))}"></label>`}
     <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" placeholder="Player ${i + 1}" autocapitalize="words" data-player-name="${i}" maxlength="16">
     ${r.teams ? '' : `<button class="sw" style="background:${sideColor(r, p, i)}" data-act="pcolor" data-i="${i}" aria-expanded="${ui.pcolor === i}" aria-label="Color for ${esc(pName(p, i))}" title="Change color"></button>`}
     <button class="btn ghost pabout" data-act="pabout" data-i="${i}" aria-expanded="${ui.pabout === i}" aria-label="About ${esc(pName(p, i))}">${p.known || p.fun || p.nick || p.from ? 'About ✓' : 'About'}</button></div>
@@ -661,7 +667,6 @@ function roster() {
       <label class="col" style="gap:4px">Known for<input type="text" data-pknown="${i}" maxlength="40" value="${esc(p.known || '')}" placeholder="Long drives, short putts"></label>
       <label class="col" style="gap:4px">Fun line<input type="text" data-pfun="${i}" maxlength="40" value="${esc(p.fun || '')}" placeholder="Allergic to fairways"></label></div>` : ''}
     ${!r.teams && ui.pcolor === i ? `<div class="pad col" style="gap:8px;border-top:1px solid var(--line)">${swatches('player-color-' + i, p.color || SOLO_COLORS[i % SOLO_COLORS.length])}</div>` : ''}`).join('')}</div>
-    ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}
     </div>
   <button class="btn primary" data-go="${ui.rosterBack === 'studio' ? 'studio' : 'film'}">Done</button>`;
 }
@@ -700,8 +705,8 @@ function players() {
     ${r.teamDefs.length < 6 ? '<button class="btn" data-act="add-team">Add a Team</button>' : ''}</div>` : ''}
   <div class="col"><h2>Players, ${r.players.length} of 12</h2>
     <div class="card">${r.players.map((p, i) => `<div class="prow" style="flex-wrap:wrap">
-    <label class="av photo ${r.photos && r.photos[p.id] ? 'has' : ''}" style="box-shadow:0 0 0 3px ${sideColor(r, p, i)};${r.photos && r.photos[p.id] ? `background-image:url(${r.photos[p.id]})` : ''}" title="Add a photo">
-      ${r.photos && r.photos[p.id] ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(pName(p, i))}"></label>
+    ${r.photos && r.photos[p.id] ? `<button class="av photo has" style="box-shadow:0 0 0 3px ${sideColor(r, p, i)};background-image:url(${r.photos[p.id]})" data-act="photo-menu" data-id="${p.id}" aria-label="Photo of ${esc(pName(p, i))}"></button>`
+    : `<label class="av photo" style="box-shadow:0 0 0 3px ${sideColor(r, p, i)}" title="Add a photo">${svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="${p.id}" aria-label="Photo for ${esc(pName(p, i))}"></label>`}
     <input type="text" class="grow" aria-label="Player ${i + 1} name" value="${esc(p.name)}" placeholder="Player ${i + 1}" autocapitalize="words" data-player-name="${i}" maxlength="16" style="min-width:${r.teams ? '55%' : '0'}">
     ${r.teams ? `<select aria-label="Team for ${esc(pName(p, i))}" data-player-team="${i}" style="width:auto;max-width:120px">${r.teamDefs.map((t, j) => `<option value="${j}" ${p.team === j ? 'selected' : ''}>${esc(tName(t))}</option>`).join('')}</select>` : ''}
     ${r.teams ? '' : `<button class="sw" style="background:${sideColor(r, p, i)}" data-act="pcolor" data-i="${i}" aria-expanded="${ui.pcolor === i}" aria-label="Color for ${esc(pName(p, i))}" title="Change color"></button>`}
@@ -717,9 +722,7 @@ function players() {
     ${r.players.length < 12 ? `<button class="btn" data-act="add-player" aria-expanded="${!!ui.padd}">Add a Player</button>` : ''}
     ${ui.padd && r.players.length < 12 ? `<div class="card" id="padd">${(r === S.draft ? [...(profile().name.trim() && !(r.me && r.players.some((x) => x.id === r.me)) ? [['@me', profile().name.trim(), profile().photo]] : []), ...friends().filter((x) => x.name.trim() && !r.players.some((q) => q.fid === x.id)).map((x) => [x.id, x.name.trim(), x.photo])] : []).map(([id, n, pic]) => `<button class="prow pick" data-seat="${id}"><span class="av" style="width:40px;height:40px;background-color:var(--paper);${pic ? `background-image:url(${pic})` : ''}">${pic ? '' : PERSON_SVG}</span><span class="grow"><b>${esc(n)}</b></span></button>`).join('')}
       ${r === S.draft ? `<button class="prow pick" data-act="fr-new-in"><span class="av" style="width:40px;height:40px;background-color:var(--paper)">${svg(['M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z'])}</span><span class="grow"><b>Create New Player</b></span></button>` : ''}
-      <button class="prow pick" data-act="add-blank"><span class="av" style="width:40px;height:40px;background-color:var(--paper)">${PERSON_SVG}</span><span class="grow"><b>Guest</b><br><span class="muted">Name only, not saved</span></span></button></div>` : ''}
-    
-    ${Object.keys(r.photos || {}).length ? `<div class="row wrap">${r.players.map((p, i) => (r.photos[p.id] ? `<button class="btn ghost danger" data-act="del-photo" data-id="${p.id}">Remove ${esc(pName(p, i))}'s photo</button>` : '')).join('')}</div>` : ''}</div>
+      <button class="prow pick" data-act="add-blank"><span class="av" style="width:40px;height:40px;background-color:var(--paper)">${PERSON_SVG}</span><span class="grow"><b>Guest</b><br><span class="muted">Name only, not saved</span></span></button></div>` : ''}</div>
   ${r.players.length > 1 ? hcpPanel(r) : ''}
   ${r.teams && r.teamDefs.some((t, i) => !r.players.some((p) => p.team === i)) ? `<p class="warn">${esc(r.teamDefs.filter((t, i) => !r.players.some((p) => p.team === i)).map(tName).join(' and '))} ${r.teamDefs.filter((t, i) => !r.players.some((p) => p.team === i)).length > 1 ? 'have' : 'has'} no player yet. Tap Add a Player.</p>` : ''}
   <button class="btn primary big" data-go="look">Next: Video Layout</button>`;
@@ -811,7 +814,7 @@ function lookScreen() {
     return `<div class="seg strip">${list.map(([id, n]) => `<button data-preview="${id}" aria-pressed="${on(id)}">${n}</button>`).join('')}</div>`;
   })()}</div>
   ${tpl ? `<div class="col"><h2>Layout Name</h2><input type="text" data-tpl-name maxlength="24" value="${esc(r.tplName || '')}" placeholder="For example, Saturday Skins" aria-label="Layout name"></div>`
-    : S.templates.length ? `<div class="col">${dropdown('tpl', 'Templates', (S.templates.find((t) => sameLook(t.look, k)) || { name: 'Templates' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join(''))}</div>` : ''}
+    : S.templates.length ? `<div class="col">${dropdown('tpl', 'Choose a Template', (S.templates.find((t) => sameLook(t.look, k)) || { name: sameLook(DEFAULT_LOOK, k) ? 'Design From Scratch' : 'Choose a Template' }).name, S.templates.map((t) => `<button class="chip" data-use-tpl="${t.id}" aria-pressed="${sameLook(t.look, k)}">${esc(t.name)}</button>`).join('') + `<button class="chip" data-use-tpl="@scratch" aria-pressed="${sameLook(DEFAULT_LOOK, k)}">Design From Scratch</button>`)}</div>` : ''}
   ${lookSect('board', 'Scoreboard', true, true)}
   <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Tour', 'Marquee'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
@@ -820,6 +823,7 @@ function lookScreen() {
   <div class="col"><h2>Icon</h2><div class="row wrap icons">${ICON_NAMES.map((n) => `<button data-look-icon="${n}" aria-pressed="${k.icon === n}" aria-label="${n}">${n === 'None' ? 'None' : svg(iconPaths(n))}</button>`).join('')}</div></div>
   ${lookSect('cards', 'Cards', false, false)}
   <div class="col"><h2>Scorecard Style</h2><div class="opts">${chips('look-card', CARD_STYLES.map(([id, name]) => ({ id, name })), k.card || 'Grid')}</div></div>
+  <div class="col"><h2>Card Background</h2>${swatches('look-cardbg', k.cardBg || k.theme)}</div>
   <div class="col"><h2>Opening Card</h2><div class="seg"><button data-intro-bg="card" aria-pressed="${k.introBg !== 'clip'}">Plain Card</button><button data-intro-bg="clip" aria-pressed="${k.introBg === 'clip'}">Over Your Intro Video</button></div></div>
   <div class="col"><h2>Final Scorecard</h2><div class="seg"><button data-final-bg="color" aria-pressed="${k.finalBg !== 'clip'}">Plain Color</button><button data-final-bg="clip" aria-pressed="${k.finalBg === 'clip'}">Over a Closing Video</button></div></div>
   <div class="col"><h2>Before the First Tee</h2><div class="card">
@@ -1416,7 +1420,7 @@ function render() {
   if (v !== 'studio') ui.trx = null;
   if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
   app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel'].includes(v) ? '' : 'tabbed';
-  app.innerHTML = html + cropper() + asker() + noter() + misser() + building() + tour();
+  app.innerHTML = html + photoSheet() + cropper() + asker() + noter() + misser() + building() + tour();
   tidyTitles(app);
   paintCrop();
   if (v === 'film') {
@@ -1979,6 +1983,9 @@ const ACT = {
   sample(d) { playSample(subject(), d.id); },
   'music-on'() { const k = subject().look, m = musicOf(k); k.music = { ...m, on: !m.on }; if (m.on) { preview(null); ui.playing = ''; } ui.musOpen = true; change(); },
   'clean-sound'() { const k = subject().look; k.clean = k.clean === false; change(); },
+  'photo-menu'(d) { ui.pmenu = d.id; redraw(); },
+  'photo-close'() { ui.pmenu = null; redraw(); },
+  'photo-off'(d) { const r = subject(); ui.pmenu = null; if (r && r.photos) delete r.photos[d.id]; change(); },
   'club-del'(d) { delete profile().clubs[d.id]; change(); },
   'music-duck'() { const k = subject().look, m = musicOf(k); k.music = { ...m, duck: m.duck === false }; change(); },
   'music-lift'() { const k = subject().look, m = musicOf(k); k.music = { ...m, lift: !m.lift }; change(); },
@@ -2165,6 +2172,7 @@ function flash() {
 }
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets :active work on iPhone
 app.addEventListener('click', (ev) => {
+  if (ui.pmenu && ev.target.classList && ev.target.classList.contains('low')) return ACT['photo-close']();
   if (ui.pickNew && ev.target.classList && ev.target.classList.contains('low')) return ACT['new-close'](); // a tap outside the sheet closes it
   const el = ev.target.closest('button,a,[data-go]'); if (!el || el.disabled) return;
   if (el.tagName === 'BUTTON') { tapped = tapKey(el); el.classList.add('lit'); setTimeout(flash, 0); }
@@ -2206,6 +2214,7 @@ app.addEventListener('click', (ev) => {
   if (d.lookToggle) { k[d.lookToggle] = !(d.lookToggle === 'shotInfo' ? k.shotInfo !== false : d.lookToggle === 'meetPhoto' ? k.meetPhoto !== false : d.lookToggle === 'pops' ? k.pops !== false : k[d.lookToggle]); if (d.lookToggle === 'holeCards') ui.preview = k.holeCards ? 'hole' : 'play'; if (d.lookToggle === 'flyover') ui.preview = k.flyover || k.holeCards ? 'hole' : 'play'; if (['h2h', 'bag', 'stakes', 'contest', 'turn', 'potr', 'outro'].includes(d.lookToggle)) ui.preview = k[d.lookToggle] ? 'x-' + d.lookToggle : 'play'; if (d.lookToggle === 'lower') ui.preview = k.lower ? 'lower' : 'play'; if (d.lookToggle === 'pops') ui.preview = k.pops ? 'pop' : 'play'; if (d.lookToggle === 'status') ui.preview = k.status ? 'status' : 'play'; if (d.lookToggle === 'stats') ui.preview = k.stats ? 'stats' : 'final'; if (d.lookToggle === 'replay') ui.preview = k.replay ? 'replay' : 'play'; if (d.lookToggle === 'captions') ui.preview = k.captions ? 'caption' : 'play'; if (d.lookToggle === 'recap' && k.recap) ui.preview = 'recap'; if (d.lookToggle === 'meet' || d.lookToggle === 'meetPhoto') ui.preview = k.meet ? 'meet' : 'play';
     if (d.lookToggle === 'tracer' && k.tracer) ui.note = { title: 'Keep the Camera Steady', text: 'Put the phone on a tripod or prop it against your bag, behind the golfer and looking down the target line. The line follows the course if the phone moves or zooms, and a still phone gives the cleanest result.', more: 'You add each tracer in the Studio in five steps: impact, landing, apex, flight and speed.' };
     return change(); }
+  if (d.lookCardbg) { k.cardBg = d.lookCardbg; ui.preview = 'intro'; return change(); } // shown on the opening card, which is the first plain card in the video
   for (const key of ['shape', 'style', 'card', 'corner', 'theme', 'accent', 'font', 'icon']) {
     const val = d['look' + key[0].toUpperCase() + key.slice(1)];
     if (val) { k[key] = val; if (key === 'font') loadFonts([val]).then(() => paint()); return change(); }
@@ -2226,6 +2235,7 @@ app.addEventListener('click', (ev) => {
   if (d.trstyle) { r.look.traceStyle = d.trstyle; return change(); }
   if (d.trwidth) { r.look.traceWidth = +d.trwidth; return change(); }
   if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
+  if (d.useTpl === '@scratch') { r.look = fullLook(DEFAULT_LOOK); if (ideaOf(r)) Object.assign(r.look, ideaOf(r).look); loadFonts([r.look.font]).then(() => paint()); return change(); } // every choice back to its plain start, with nothing switched on
   if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); if (ideaOf(r)) Object.assign(r.look, ideaOf(r).look); if (t.pro) r.look.tracer = !!t.look.tracer; loadFonts([r.look.font]).then(() => paint()); } return change(); }
   if (d.introBg) { k.introBg = d.introBg; ui.preview = 'intro'; return change(); }
   if (d.finalBg) { k.finalBg = d.finalBg; ui.preview = 'final'; return change(); }
@@ -2333,7 +2343,7 @@ app.addEventListener('change', async (ev) => {
     r.start = +el.value || 0; const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, r.course.teeKey);
     return change();
   }
-  if (d.photo && el.files[0]) { try { await openCrop(d.photo, el.files[0]); } catch (e) { ui.msg = 'That photo could not be read.'; } return redraw(); }
+  if (d.photo && el.files[0]) { ui.pmenu = null; try { await openCrop(d.photo, el.files[0]); } catch (e) { ui.msg = 'That photo could not be read.'; } return redraw(); }
   if ('musfile' in d && el.files[0]) {
     const f = el.files[0];
     try {
