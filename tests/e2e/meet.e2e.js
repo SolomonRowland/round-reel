@@ -46,7 +46,7 @@ try {
   assert.deepEqual(labels.slice(0, 3), ['Intro', 'Dod', 'Player'], 'the opening card, then a card for each player: ' + labels.join(', '));
   await page.click('[data-sel="1"]'); await wait(400); await shot('4-studio-card');
   // and the built video is longer by the two cards
-  await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
+  await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   const secs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
   assert.ok(secs > 4 + 8 + 0.5 && secs < 4 + 8 + 12, 'opening card, two player cards and the shot: ' + secs);

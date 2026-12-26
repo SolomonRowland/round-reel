@@ -60,7 +60,7 @@ try {
   await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel]');
   const labels = await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim())); assert.deepEqual(labels.slice(0, 4), ['Intro', 'Intro clip', 'John', 'Sam'], labels.join(', '));
   await page.click('[data-sel="2"]'); await wait(800); assert.doesNotMatch(await page.textContent('.insp'), /Who Hit This Shot/i); await shot('4-studio');
-  await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
+  await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   const secs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
   assert.ok(secs > 4 + 6 && secs < 4 + 12 + 4.5 + 1, 'opening card, round intro, two player intros and the head to head card: ' + secs);

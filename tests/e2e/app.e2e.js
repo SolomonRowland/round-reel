@@ -227,7 +227,7 @@ try {
   const tr = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')), r = s.rounds.find((x) => x.id === s.current) || s.rounds[0]; return { tr: r.clips.map((c) => c.tr).filter(Boolean), on: r.look.tracer }; });
   assert.equal(tr.tr.length, 1, 'the tracer is saved on the clip'); assert.ok(tr.tr[0].a && tr.tr[0].m && tr.tr[0].b && tr.tr[0].dur > 0.25, 'as three marks and a time in the air'); assert.ok(tr.on, 'and tracers are turned on');
   assert.match(await page.textContent('body'), /Change the Tracer/, 'the shot now offers to change its tracer'); await shot('11c-studio-tracer');
-  await page.click('[data-size="720"]');
+  await page.evaluate(() => { window.RR_SIZE = 720; });
   await page.click('[data-act=export]');
   await page.waitForSelector('.modal.dark', { timeout: 5000 }); await shot('11b-building');
   let sawLeft = false; const leftWatch = setInterval(async () => { try { if (/left|almost done/.test(await page.textContent('#proglabel', { timeout: 300 }))) sawLeft = true; } catch (e) { /* the build has finished */ } }, 250);

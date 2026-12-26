@@ -57,7 +57,7 @@ try {
   await page.click('[data-sel="0"]'); await page.waitForSelector('[data-cap]');
   const typed = (await page.inputValue('[data-cap]')).replace(/welcome/i, 'WELCOME'); await page.fill('[data-cap]', typed);
   assert.ok((await clips())[0].cap.map((c) => c.t).join(' ').includes('WELCOME'), 'a fixed word is saved'); await shot('c2-studio-captions');
-  await page.click('[data-size="720"]'); await page.click('[data-act=export]');
+  await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]');
   await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
   const b64 = await page.evaluate(async () => {
     const v = document.getElementById('result'); if (!v) return null;

@@ -76,7 +76,7 @@ try {
   await page.click('[data-go=home]'); await page.waitForSelector('[data-act=create]'); assert.match(await body(), /Reel/); assert.match(await body(), /Tracer added/); assert.doesNotMatch(await body(), /Round in progress|Ready to build/); await shot('6-home');
   await page.click('[data-act=open]'); await page.waitForSelector('[data-act=export]');
   // build: an upright video of the clip's length
-  await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result', { timeout: 180000 });
+  await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]'); await page.waitForSelector('#result', { timeout: 180000 });
   const v = await page.evaluate(() => new Promise((res) => { const e = document.getElementById('result'); const go = () => res({ w: e.videoWidth, h: e.videoHeight, d: e.duration }); if (e.readyState) go(); else e.onloadedmetadata = go; }));
   assert.ok(v.h > v.w, 'the video is upright: ' + v.w + ' by ' + v.h); assert.ok(Math.abs(v.d - 5) < 0.6, 'and is just the shot, ' + v.d + ' seconds');
   // deleting the clip goes back to filming

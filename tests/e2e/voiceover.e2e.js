@@ -23,7 +23,7 @@ try {
   for (let k = 0; k < 3 && !/final|studio/.test(await page.evaluate(() => location.hash)); k++) { const b = await page.$('[data-act=finish], [data-act=end-round], [data-act=ask-yes], .modal .btn.primary'); if (b) { await b.click(); await wait(700); } }
   await page.evaluate(() => { location.hash = 'studio'; }); await wait(1500);
   const labels = await page.$$eval('[data-sel]', (b) => b.map((x) => x.textContent.trim())); assert.deepEqual(labels, ['Intro', 'Shot 1', 'Shot 2', 'Recap', 'Final']);
-  const build = async () => { await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result', { timeout: 120000 });
+  const build = async () => { await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]'); await page.waitForSelector('#result', { timeout: 120000 });
     return page.evaluate(async () => { const b = await (await fetch(document.getElementById('result').src)).blob(), buf = await new OfflineAudioContext(1, 48000, 48000).decodeAudioData(await b.arrayBuffer()), d = buf.getChannelData(0), out = []; for (let s = 0; s + 0.5 <= buf.duration; s += 0.5) { let e = 0; const a = Math.floor(s * buf.sampleRate), z = Math.floor((s + 0.5) * buf.sampleRate); for (let i = a; i < z; i++) e += d[i] * d[i]; out.push(Math.round(Math.sqrt(e / (z - a)) * 1000)); } return out.join(' '); }); };
   // music off, so the cards are silent
   await page.evaluate(() => { const b = document.querySelector('[data-act=music-on][aria-pressed=true]'); if (b) b.click(); }); await wait(300);

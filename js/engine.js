@@ -84,8 +84,8 @@ export const COUNTERS = [['', 'Off'], ['pars', 'Pars or Better'], ['birdies', 'B
 export const CONTESTS = [['ctp', 'Closest to the Pin', 'FT'], ['ld', 'Longest Drive', 'YDS']];
 
 /**
- * Pro Layout: the layout every phone starts with. Everything the app can do is switched on, in black: the broadcast
- * scoreboard with photos, hole cards, score pop-ups, stats, replays, player intros, a black tracer, captions and music.
+ * Pro Layout: the layout every phone starts with. A clean broadcast look in black and blue, with what a golf video normally has:
+ * the scoreboard with photos, round and player intros, hole cards, score pop-ups, replays, a tracer, captions, music, the scorecards and an outro.
  */
 /**
  * The new cards that Pro Layout carries: the name tag that slides in, head to head, the turn, player of the round and the outro
@@ -93,14 +93,16 @@ export const CONTESTS = [['ctp', 'Closest to the Pin', 'FT'], ['ld', 'Longest Dr
  * typed in, a shot challenge once a hole is chosen for it, and the bag once club distances are in Settings.
  */
 export const PRO_EXTRAS = { lower: true, h2h: true, turn: true, potr: true, outro: true, flyover: true, stakes: true, contest: true };
+/** What Pro Layout carries now: the cards every round has. The ones that belong to one kind of round (stakes, a shot challenge, head to head, player of the round, a flyover) are chosen on the round, or come with a Video Idea. */
+export const PRO_STANDARD = { lower: true, turn: true, outro: true, h2h: false, potr: false, flyover: false, stakes: false, contest: false };
 export const PRO_LOOK = {
-  ...DEFAULT_LOOK, style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'White', font: 'Broadcast', icon: 'Flag', corner: 'tr', glass: false,
+  ...DEFAULT_LOOK, style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'Blue', font: 'Broadcast', icon: 'Flag', corner: 'tr', glass: false,
   full: false, par: true, dist: true, shots: true, shotInfo: false, recap: true, between: 'replay', photoBoard: true, photoCards: true, // the compact scoreboard: about a quarter of the width, so the golf has the picture
   meet: true, meetPhoto: true, meetSide: 'left', holeCards: true, pops: true, stats: true, fade: true, replay: true,
   tracer: true, traceApex: true, traceColor: 'Black', traceStyle: 'line', traceWidth: 1,
   captions: true, capColor: 'white', capCard: true,
   music: { on: true, track: 'sunny', vol: 0.4, lift: true, duck: true },
-  ...EXTRA_OFF, ...PRO_EXTRAS, // the cards that need something typed in (stakes, a shot challenge, the bag) and the counter stay off until chosen
+  ...EXTRA_OFF, ...PRO_STANDARD, // the name tag on a player's first shot, the scorecard at the turn and the outro. The rest are chosen on the round
 };
 
 /**

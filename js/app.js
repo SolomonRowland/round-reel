@@ -2,7 +2,7 @@
 
 import { tidyTitles } from './titles.js';
 import {
-  FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
+  FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, PRO_STANDARD, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, youtubeKit, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   IDEAS, ideaOf, applyIdea, dropIdea, partKey, shortCut, shortLook, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
@@ -19,12 +19,12 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 113; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 114; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
 const proTpl = () => S.templates.find((t) => t.pro);
-if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 5; }
+if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 6; }
 // Version 1.8 added the best of the new cards to Pro Layout. A phone that already had it gets them once; what was changed by hand is kept.
 if (!S.proRev || S.proRev < 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.proRev = 2; }
 // Version 2.1 made Pro Layout's scoreboard the compact one, which covers about a third less of the picture.
@@ -35,10 +35,12 @@ if (S.draft && S.draft.look) { S.draft.look.shape = 'wide'; S.draft.look.fit = '
 // the hitter line is the name and the shot number: the hole line above it already gives the yardage
 if (S.proRev < 4) { proTpl().look.shotInfo = false; proTpl().look.bag = false; S.proRev = 4; } // and the bag card is his to switch on
 if (S.proRev < 5) { const k = proTpl().look; k.music = { ...(k.music || {}), on: true, track: 'sunny' }; if (k.music.vol == null) k.music.vol = 0.4; S.proRev = 5; } // the Pro Layout plays Sunny Afternoon Groove
+// Version 12.3 trimmed Pro Layout to what every round has. The cards for one kind of round are chosen on the round instead. White was the old accent; one changed by hand is kept.
+if (S.proRev < 6) { const k = proTpl().look; Object.assign(k, PRO_STANDARD); if (k.accent === 'White') k.accent = 'Blue'; S.proRev = 6; }
 let keptVideo = null; // the Studio's loaded video, carried across a redraw
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 0, folds: {} };
-/** The size the finished video is built at: the one picked, or the best the clips hold. A round filmed in 4K builds in 4K. */
-const sizeFor = (r) => ui.size || (r && r.clips.some((c) => !c.x && Math.min(c.w || 0, c.vh || 0) >= 2000) ? 2160 : 1080);
+/** The size the finished video is built at: Full HD, always. Larger sizes asked too much of a phone's browser. RR_SIZE is a switch for the tests, which build small to save time. */
+const sizeFor = () => window.RR_SIZE || 1080;
 const app = document.getElementById('app');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const where = () => (location.hash || '#home').slice(1);
@@ -484,9 +486,6 @@ function settings() {
   <button class="btn primary big" data-act="fr-add">Add a Player</button>`;
   }
   if (page === 'mic') return `${head('Camera and Microphone', 'settings')}${message()}
-  <div class="card pad col"><b>Filming Quality</b>
-    <div class="seg"><button data-big="1" aria-pressed="${p.big !== false}">4K</button><button data-big="" aria-pressed="${p.big === false}">Full HD</button></div>
-    <p class="muted">4K is the sharpest, and uses about 190 MB for each minute filmed. Full HD uses about 120 MB. A phone that cannot film 4K here uses Full HD.</p></div>
   <div class="card pad col">
     <div><b>${p.micId ? esc(p.micName || 'Chosen microphone') : 'Phone\u2019s Choice'}</b><br><span class="muted">${p.micId ? 'Used for every clip and voice recording. If it is not connected, the phone\u2019s own microphone is used.' : 'The phone picks. With an external microphone plugged in or paired, most phones switch to it by themselves.'}</span></div>
     ${ui.mics ? `<div class="opts"><button class="chip" data-mic="" aria-pressed="${!p.micId}">Phone\u2019s Choice</button>${ui.mics.map((m) => `<button class="chip" data-mic="${esc(m.id)}" aria-pressed="${p.micId === m.id}">${esc(m.name)}</button>`).join('')}</div>${ui.mics.length ? '' : '<p class="muted">No microphones were found.</p>'}` : ''}
@@ -530,7 +529,7 @@ function settings() {
     ${srow('settings/profile', SET_ICONS.profile, 'Profile', esc([p.name || 'No name yet', p.hcp !== '' && p.hcp != null ? 'Handicap ' + p.hcp : 'no handicap', a ? a.email || a.name : nclubs ? nclubs + (nclubs === 1 ? ' club' : ' clubs') + ' with distances' : 'no club distances yet'].join(' · ')))}
     ${srow('settings/rounds', SET_ICONS.rounds, 'New Rounds', (p.holes === 9 ? 9 : 18) + ' holes · ' + (p.fill !== false ? 'you are Player 1' : 'Player 1 is left empty'))}
     ${srow('settings/players', SET_ICONS.profile, 'Players', friends().length ? friends().length + (friends().length === 1 ? ' saved player' : ' saved players') : 'Save the people you play with')}
-    ${srow('settings/mic', SET_ICONS.mic, 'Camera and Microphone', (p.big !== false ? '4K, ' : 'Full HD, ') + (p.micId ? esc(p.micName || 'chosen microphone') : 'phone\u2019s microphone'))}
+    ${srow('settings/mic', SET_ICONS.mic, 'Camera and Microphone', (p.micId ? esc(p.micName || 'chosen microphone') : 'phone\u2019s microphone'))}
     ${srow('settings/look', SET_ICONS.look, 'Appearance', themeName)}
   </div>
   <div class="card">
@@ -591,7 +590,7 @@ const TOUR = [
   { t: 'Welcome to Round Reel', x: 'Film your round on this phone, tap in the scores, and get one finished video with a scoreboard on it. This tour takes under a minute.', ic: CAMERA },
   { t: 'Rounds', x: 'This tab is home. Tap Create a Video to start a Round, or a Reel for one shot with a tracer. Every round you film is listed here.', go: 'home', ic: TABS[0][2] },
   { t: 'Filming', x: 'Pick who is hitting, tap the yellow button to record, and tap it again to stop. Four icons then act on that clip: redo, swap player, highlight and note. At the end of each hole, enter the scores.', go: 'home', ic: CAMERA },
-  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, music, hole cards, a stats card and your logo. Pro Layout is ready to use, with everything switched on. Design your own, save it, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
+  { t: 'Layouts', x: 'A layout is the look of your video: scoreboard, colors, music, hole cards, a stats card and your logo. Pro Layout is ready to use, clean and consistent. Design your own, save it, and reuse it on any round.', go: 'layouts', ic: TABS[1][2] },
   { t: 'Studio', x: 'After filming, open a round here to trim clips, fix scores and add music or captions. Then build the full video, a short highlight reel and a thumbnail, and save them to your phone.', go: 'studios', ic: TABS[2][2] },
   { t: 'Shot Tracer', x: 'In the Studio, pick a shot and tap Add a Tracer. Five steps draw a line on the ball\u2019s flight: impact, landing, apex, flight and speed.', go: 'studios', ic: ['M4 20C7 6 13 3 20 12l-1.6 1.2C13 6 9 8 6 20z'] },
   { t: 'Settings and Help', x: 'The gear at the top right holds your profile, microphone and storage. The Help Center there explains every screen, and you can take this tour again any time.', go: 'home', ic: GEAR },
@@ -1169,11 +1168,11 @@ function studio() {
   const k = lookOf(r), T = timeline(r, k), total = T.reduce((a, x) => a + x.len, 0);
   ui.sel = Math.min(ui.sel, Math.max(0, T.length - 1));
   const it = T[ui.sel], clip = it && it.k === 'clip' ? r.clips[it.i] : null;
-  if (ui.trx) { if (clip && clip.id === ui.trx.id && !clip.x && !clip.au) return '<div id="trx"></div>'; ui.trx = null; } // the tracer editor takes the whole screen
-  const nextBare = clip && clip.tr ? T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.x && !x.replay && !(r.clips[x.i] || {}).tr) : -1;
+  if (ui.trx) { if (clip && clip.id === ui.trx.id && traceable(r, clip)) return '<div id="trx"></div>'; ui.trx = null; } // the tracer editor takes the whole screen
+  const nextBare = clip && clip.tr ? T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.replay && traceable(r, r.clips[x.i]) && !r.clips[x.i].tr) : -1;
   const groups = []; T.forEach((x, i) => { let g = groups[groups.length - 1]; if (!g || g.name !== x.group) groups.push(g = { name: x.group, items: [] }); g.items.push([x, i]); });
   // the tracer comes first for a golf shot: it is the one thing in the Studio that is made here rather than adjusted
-  const tracerCard = clip && !clip.x && !clip.au ? `<div class="card pad col"><h2>Shot Tracer</h2>
+  const tracerCard = traceable(r, clip) ? `<div class="card pad col"><h2>Shot Tracer</h2>
       ${clip.tr ? `
         ${k.tracer ? '' : '<p class="warn">Tracers are turned off for this video.</p><button class="btn" data-act="trace-on">Turn Tracers On</button>'}
         <div class="row"><button class="btn grow" data-act="trace-edit">Change the Tracer</button><button class="btn ghost danger" data-act="trace-del">Remove</button></div>
@@ -1188,11 +1187,10 @@ function studio() {
       <div class="prow"><span class="grow">Video Length</span><b>${time(total)}</b></div>
       <div class="prow"><span class="grow">Clips</span><b>${nclips}</b></div>
       ${(() => { const est = buildGuess(r, total); return est ? `<div class="prow"><span class="grow">Time to Build</span><b>${est}</b></div>` : ''; })()}</div>
-    <div class="col"><h2>Video Size</h2><div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${sizeFor(r) === s}">${n}</button>`).join('')}</div></div>
     <div class="col">
       ${ui.job && ui.job.running ? `<p class="muted">${ui.job.rid === r.id ? 'Building your video.' : 'Another video is being built. This one can be built when it is done.'}</p>`
     : `<button class="btn primary big" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
-      ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && sizeFor(r) !== 720 ? `<button class="btn" data-act="export-small">${sizeFor(r) === 2160 ? 'Try Full HD' : 'Try Smaller'}</button>` : ''}` : ''}
+      ${e && e.error ? `<p class="warn">${esc(e.error)}</p>` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
         <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · ${e.kept && e.at ? 'built ' + new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. Changes made since then are not in it until you build again.' : 'built in ' + Math.round(e.took) + ' seconds. ' + esc(e.note)}</p>
         ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to This Phone</button>' : ''}
@@ -1223,7 +1221,7 @@ function studio() {
       ${r.clips.length ? `<div class="card"><button class="toggle" data-act="steady-all" aria-pressed="${r.clips.every((c) => c.steady)}"><span>Steady Every Clip</span><span class="track"><i></i></span></button></div>` : ''}
     ${!r.reel && k.theme === 'Black' && k.accent === 'White' && k.meet && k.holeCards && !sameLook(latestPro(r), r.look) ? '<button class="btn" data-act="pro-latest">Use the Latest Pro Layout</button>' : ''}
     ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}`, !!ui.backing || !!window.RR_FOLDS_OPEN)}`,
-    tracer: () => tracerCard || `<p class="note">${clip && clip.au ? 'A voice recording has no picture to trace.' : clip ? 'An extra clip is not a golf shot, so it has no tracer.' : 'Tap a shot in the timeline to trace it.'}</p>`,
+    tracer: () => tracerCard || `<p class="note">${T.some((x) => x.k === 'clip' && traceable(r, r.clips[x.i])) ? 'A tracer goes on a shot played on a hole. Tap a shot in the timeline to trace it.' : 'A tracer goes on a shot played on a hole. Film one and it can be traced here.'}</p>`,
     sound: () => `    ${(() => { if (!it || it.replay || (clip && clip.au)) return ''; const vo = (r.vo || {})[partKey(it)], rec = ui.vo && ui.vo.rid === r.id && ui.vo.key === partKey(it); if (!vo && !cam.cameraSupported()) return '';
       return `<div class="card pad col"><h2>Voiceover</h2>${vo && !rec ? '<audio id="vo" controls preload="metadata" style="width:100%"></audio>' : ''}
       <div class="row"><button class="btn grow${rec ? ' primary' : ''}" id="vobtn" data-act="vo-rec" ${ui.vo && !rec ? 'disabled' : ''}>${rec ? 'Stop \u00b7 ' + time(cam.elapsed()) : vo ? 'Record Again' : 'Record a Voiceover'}</button>${vo && !rec ? '<button class="btn ghost danger" data-act="vo-del">Remove</button>' : ''}</div></div>`; })()}
@@ -1253,9 +1251,9 @@ function studio() {
   };
   return `<div class="bar"><button class="btn icon" data-go="${ui.back === 'studios' ? 'studios' : r.reel ? 'home' : r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
   ${r.reel ? '<h1>Your Reel</h1>' : ''}${message()}
-  <div class="studio"><div class="pv col"><div class="vtop col">${frame(k, clip ? `<video id="clipv" playsinline controls preload="metadata"${whole(clip, k) ? ' style="object-fit:contain"' : ''}></video>` : '')}${clip && clip.zk ? '<p class="muted">Your zoom shows in the finished video.</p>' : it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. It shows in the finished video.</p>` : ''}
+  <div class="studio"><div class="pv col"><div class="vtop col">${frame(k, clip ? `<video id="clipv" playsinline controls preload="metadata"${whole(clip, k) ? ' style="object-fit:contain"' : ''}></video>` : '')}${clip && clip.zk ? '<p class="muted">Your zoom shows in the finished video.</p>' : it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. It shows in the finished video.</p>` : ''}</div>
+    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? ((r.clips[x.i] || {}).tr ? 'tr' : '') : 'cd'}${!x.replay && (r.vo || {})[partKey(x)] ? ' vo' : ''}" ${x.k === 'clip' && (r.clips[x.i] || {}).tr ? 'title="Has a tracer"' : !x.replay && (r.vo || {})[partKey(x)] ? 'title="Has a voiceover"' : ''} style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x || x.replay ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div>
     <div class="seg stabs" role="tablist">${STABS.map(([id, n]) => `<button role="tab" data-stab="${id}" aria-pressed="${tab === id}">${n}</button>`).join('')}</div></div>
-    ${tab === 'build' && !all ? '' : `<div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? ((r.clips[x.i] || {}).tr ? 'tr' : '') : 'cd'}${!x.replay && (r.vo || {})[partKey(x)] ? ' vo' : ''}" ${x.k === 'clip' && (r.clips[x.i] || {}).tr ? 'title="Has a tracer"' : !x.replay && (r.vo || {})[partKey(x)] ? 'title="Has a voiceover"' : ''} style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x || x.replay ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div>`}</div>
   <div class="insp col">
     ${(all ? STABS.map((x) => x[0]) : [tab]).map((id) => panes[id]()).join('')}
   </div></div>`;
@@ -1436,7 +1434,7 @@ function render() {
     const fr = document.getElementById('frame'); if (fr) zoomGestures(fr);
     if (!camLoop) paintCamera();
   }
-  if (v === 'studio') { if (ui.trx) openTracer(); else loadClipPreview(); captionsAhead(); }
+  if (v === 'studio') { if (ui.trx) openTracer(); else loadClipPreview(); } // nothing else starts on its own here: captions are written by Build the Video or Write Captions
   { const on = document.querySelector('.clubrow [aria-pressed=true]') || document.querySelector('.clubrow .tip'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - (on.parentNode.clientWidth - on.offsetWidth) / 2; } // the chosen club stays in view when the page redraws
   { const tl = document.querySelector('.tl'), on = tl && tl.querySelector(`[data-sel="${ui.sel}"]`); if (on) { const a = tl.getBoundingClientRect(), b = on.getBoundingClientRect(); tl.scrollLeft += b.left - a.left - (a.width - b.width) / 2; } } // the Studio's strip stays on the part being worked on
   paint(); paintMinis();
@@ -1730,12 +1728,8 @@ function writeCaptions(missingOnly) {
   capJob = writeCaptionsNow(missingOnly).finally(() => { capJob = null; });
   return capJob;
 }
-/** Captions are written ahead of time, as soon as the Studio opens with captions on, so Build the Video has nothing to wait for. */
-function captionsAhead() {
-  const r = round(); if (!r || r.reel || !lookOf(r).captions || ui.cap || (ui.job && ui.job.running)) return;
-  const key = r.id + ':' + r.clips.map((c) => c.id).join(','); if (ui.capFor === key || !r.clips.some((c) => !c.cap)) return;
-  ui.capFor = key; writeCaptions(true); // once for each set of clips, so a failure is not tried again and again
-}
+/** A tracer goes on a shot played on a hole (or a Reel's one shot): never on a round intro, a player intro, an extra, a clip after the hole or the closing video. */
+const traceable = (r, c) => !!(r && c && !c.x && !c.au && !c.pid && !c.after && !c.end && (r.reel || (c.h >= 0 && c.h < r.holes)));
 async function writeCaptionsNow(missingOnly) {
     const r = round(), again = !missingOnly && r.clips.length && r.clips.every((c) => c.cap), todo = r.clips.filter((c) => again || !c.cap);
     if (!todo.length) return; // nothing to do
@@ -1900,10 +1894,10 @@ const ACT = {
   stroke(d) { const r = round(), w = who(r); r.sOver = { h: r.hole, key: shotKey(r, w), n: Math.max(1, nextShot(r, r.hole, w) + +d.d) }; change(); },
   cstroke(d) { const r = round(), it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c) c.s = Math.max(1, it.shot + +d.d); change(); },
   'hcp-on'() { const r = S.draft; r.hcp = { mode: 'start', ...(r.hcp || {}), on: !(r.hcp && r.hcp.on) }; change(); },
-  async 'cap-on'() { const r = round(), k = r.look; k.captions = !k.captions; change(); if (k.captions && r.clips.some((c) => !c.cap) && !ui.cap) await writeCaptions(true); }, // switching them on writes them, so there is no second button to find
+  async 'cap-on'() { const r = round(), k = r.look; k.captions = !k.captions; const write = k.captions && r.clips.some((c) => !c.cap) && !ui.cap; if (write) { ui.cap = { label: 'Getting the speech model ready\u2026' }; ui.capAt = Date.now(); } change(); if (write) await writeCaptions(true); }, // one redraw, with the progress line already in it // switching them on writes them, so there is no second button to find
   async 'cap-write'() { await writeCaptions(false); },
-  'trace-edit'() { const c = selClip(); if (!c || c.x || c.au) return; ui.trx = { id: c.id, s: {} }; render(); },
-  'trace-next'() { const r = round(), T = timeline(r, lookOf(r)), i = T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.x && !(r.clips[x.i] || {}).tr); if (i < 0) return; ui.sel = i; ui.trx = { id: T[i].id, s: {} }; render(); },
+  'trace-edit'() { const c = selClip(); if (!traceable(round(), c)) return; ui.trx = { id: c.id, s: {} }; render(); },
+  'trace-next'() { const r = round(), T = timeline(r, lookOf(r)), i = T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.replay && traceable(r, r.clips[x.i]) && !r.clips[x.i].tr); if (i < 0) return; ui.sel = i; ui.trx = { id: T[i].id, s: {} }; render(); },
   'trace-del'() { const c = selClip(); if (!c || !c.tr) return; ask('Remove this tracer?', 'The line on this shot is deleted. The clip itself is not touched.', async () => { delete c.tr; save(); }, 'Remove'); },
   'trace-on'() { round().look.tracer = true; change(); },
   async 'home-search'() {
@@ -2116,7 +2110,6 @@ const ACT = {
   'tour-back'() { tourTo(Math.max(0, ui.tour - 1)); },
   'tour-done'() { ui.tour = null; try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ } if (view() !== 'home') go('home'); else redraw(); },
   'tour-start'() { go('home'); tourTo(0); },
-  'export-small'() { ui.size = sizeFor(round()) === 2160 ? 1080 : 720; runExport(ui.hl); },
   'export-hl'() { ui.hl = true; ui.stab = 'build'; runExport(true); },
   'export-short'() { ui.hl = 'short'; ui.stab = 'build'; runExport('short'); },
   async protect() { await keepStorage(); await measureStorage(); ui.msg = ui.store && ui.store.kept ? '' : 'The phone did not agree yet. On an iPhone, add Round Reel to the Home Screen and open it from there, then try again.'; change(); },
@@ -2207,7 +2200,9 @@ app.addEventListener('click', (ev) => {
   if (d.cpoint) { r.custom.points[d.cpoint] = Math.max(-10, Math.min(20, r.custom.points[d.cpoint] + +d.d)); return change(); }
   if (d.holes) { if (d.holes === 'custom') { ui.hcustom = true; if ([9, 18].includes(r.holes)) r.holes = 3; } else { ui.hcustom = false; r.holes = +d.holes; } if (r.contest && r.contest.h >= r.holes) r.contest.h = -1; return change(); }
   if (d.teams) { delete r.idea; delete r.ideaWas; r.teams = d.teams === '1'; r.autoTeams = false; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
-  if (d.stab) { ui.stab = d.stab; ui.keepScroll = true; return redraw(); }
+  if (d.stab) { // the Tracer tab always lands on a shot played on a hole: the next one from here, or the first
+    if (d.stab === 'tracer') { const r = round(), T = r ? timeline(r, lookOf(r)) : [], ok = (x) => x.k === 'clip' && !x.replay && traceable(r, r.clips[x.i]); if (T.length && !ok(T[ui.sel] || {})) { let i = T.findIndex((x, n) => n > ui.sel && ok(x)); if (i < 0) i = T.findIndex(ok); if (i >= 0) ui.sel = i; } }
+    ui.stab = d.stab; ui.keepScroll = true; return redraw(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
   if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
   if (d.fit) { k.fit = d.fit; return change(); }
@@ -2233,7 +2228,6 @@ app.addEventListener('click', (ev) => {
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
   if (d.authmode) { ui.auth.mode = d.authmode; ui.auth.msg = ''; return redraw(); }
   if (d.tee) { const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, d.tee, true); return change(); } // only the distances move, so corrected pars stay
-  if ('big' in d && view() === 'settings') { profile().big = !!d.big; cam.setBig(profile().big !== false); cam.closeCamera(); return change(); }
   if ('mic' in d && view() === 'settings') { const p = profile(), m = (ui.mics || []).find((x) => x.id === d.mic); p.micId = m ? m.id : ''; p.micName = m ? m.name : ''; cam.setMic(p.micId); return change(); }
   if (d.themePick) { profile().theme = d.themePick; applyTheme(); return change(); }
   if (d.profHoles) { profile().holes = +d.profHoles; return change(); }
@@ -2269,7 +2263,6 @@ app.addEventListener('click', (ev) => {
     return change();
   }
   if (d.sel) { ui.sel = +d.sel; return redraw(); }
-  if (d.size) { ui.size = +d.size; return redraw(); }
 });
 app.addEventListener('input', (ev) => {
   const el = ev.target, d = el.dataset, r = subject();
@@ -2403,7 +2396,7 @@ window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamer
 loadFonts().then(() => paint());
 sceneReady.then(() => paint());
 applyTheme();
-cam.setMic(profile().micId); cam.setBig(profile().big !== false); // 4K unless Full HD was chosen
+cam.setMic(profile().micId);
 try { if (!localStorage.getItem(TOUR_KEY)) ui.tour = 0; } catch (e) { /* private mode: no tour, nothing to remember it by */ }
 measureStorage();
 sweepParts().then((n) => { if (n) measureStorage(); }).catch(() => {}); // pieces of a recording that was cut off before it was saved

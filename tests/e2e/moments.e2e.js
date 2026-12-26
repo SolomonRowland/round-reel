@@ -46,7 +46,7 @@ try {
   const labels = await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim()));
   assert.equal(labels[1], 'Card', 'the opening card, then the hole card: ' + labels.join(', '));
   await page.click('[data-sel="1"]'); await wait(400); await shot('4-studio-card');
-  await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
+  await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   const secs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
   assert.ok(secs > 4 + 2.6 + 0.5 && secs < 4 + 2.6 + 12, 'opening card, hole card and the shot: ' + secs);

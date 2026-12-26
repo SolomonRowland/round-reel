@@ -92,7 +92,7 @@ try {
   await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]'); await wait(300);
   const tr2 = (await saved()).clip.tr; near(tr2.k, 0.08, 0.02, 'the curve is saved'); assert.deepEqual([tr2.a, tr2.m, tr2.b], [tr.a, tr.m, tr.b], 'and the three marks did not move');
   // the video builds with the locked line in it
-  await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result', { timeout: 180000 });
+  await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]'); await page.waitForSelector('#result', { timeout: 180000 });
   assert.deepEqual(errors, [], 'no errors on the page');
   console.log('steady: all checks passed');
 } finally { if (browser) await browser.close(); server.kill(); }
