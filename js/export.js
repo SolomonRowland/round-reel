@@ -5,7 +5,7 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { alone, holeNo, timeline, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, infoModel, LOWER_SECONDS, COUNT_SECONDS, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
+import { alone, holeNo, timeline, partKey, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, infoModel, LOWER_SECONDS, COUNT_SECONDS, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
 import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { watchCamera, steadyPlan, steadyAt, STEADY_ZOOM } from './steady.js';
@@ -51,6 +51,19 @@ function to48k(s) {
     out[2 * i] = L[a] + (L[b] - L[a]) * f; out[2 * i + 1] = R[a] + (R[b] - R[a]) * f;
   }
   return out;
+}
+
+/** A voiceover, whole, as one channel at 48 kHz, cleaned up the way the clips are. Null when it cannot be read. */
+async function voicePcm(blob) {
+  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  try {
+    const at = await input.getPrimaryAudioTrack();
+    if (!at || !(await at.canDecode())) return null;
+    const parts = [], clean = cleaner(); let n = 0;
+    for await (const s of new AudioSampleSink(at).samples()) { const o = to48k(s); s.close(); if (!o) continue; clean(o); const m = new Float32Array(o.length / 2); for (let i = 0; i < m.length; i++) m[i] = (o[2 * i] + o[2 * i + 1]) / 2; parts.push(m); n += m.length; }
+    const out = new Float32Array(n); let p = 0; for (const m of parts) { out.set(m, p); p += m.length; }
+    return n > 4800 ? out : null;
+  } catch (e) { return null; } finally { input.dispose(); }
 }
 
 export const SIZES = { 2160: '4K, largest and slowest', 1080: 'Full HD 1080p', 720: 'HD 720p, faster and smaller' };
@@ -164,8 +177,24 @@ export async function exportRound(r, look, opts) {
   // talking the music drops to a third, quickly, then comes back slowly once it has been quiet for a moment.
   let mpos = 0, mg = 0, mtarget = 0, fadeAt = Infinity, duck = 1;
   const follow = mus && mus.duck ? ducker() : null;
+  // Voiceovers recorded in the Studio. Each starts with its part of the video and plays through, over whatever follows if
+  // it runs long. While one is playing, the clip's own sound drops to under a third, so the voice is what is heard.
+  const voices = []; let vduck = 1;
+  const speak = (data, n, at) => {
+    const s0 = Math.round(at * 48000), live = voices.filter((v) => v.start < s0 + n && v.start + v.data.length > s0);
+    if (!live.length && vduck > 0.999) return;
+    const step = 1 / (0.08 * 48000);
+    for (let i = 0; i < n; i++) {
+      let add = 0, on = false;
+      for (const v of live) { const j = s0 + i - v.start; if (j >= 0 && j < v.data.length) { add += v.data[j]; on = true; } }
+      vduck += ((on ? 0.3 : 1) - vduck) * step;
+      data[2 * i] = data[2 * i] * vduck + add; data[2 * i + 1] = data[2 * i + 1] * vduck + add;
+    }
+    for (let k = voices.length - 1; k >= 0; k--) if (voices[k].start + voices[k].data.length <= s0 + n) voices.splice(k, 1); // finished: its sound is let go
+  };
   const mix = (data, n, at) => {
-    if (!mus) return;
+    if (voices.length || vduck < 0.999) speak(data, n, at);
+    if (!mus) { if (voices.length) for (let i = 0; i < 2 * n; i++) data[i] = data[i] > 1 ? 1 : data[i] < -1 ? -1 : data[i]; return; }
     const len = mus.L.length, a = 1 / (0.3 * 48000);
     for (let i = 0; i < n; i++) {
       if (at + i / 48000 >= fadeAt) mtarget = 0;
@@ -218,7 +247,9 @@ export async function exportRound(r, look, opts) {
 
   for (const it of items) {
     cur = it;
-    level(it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k === 'info' ? 'info-' + it.kind : it.k, it.k !== 'clip' || !!it.card);
+    level(partKey(it), it.k !== 'clip' || !!it.card);
+    const vo = as && !it.replay ? (r.vo || {})[partKey(it)] : null; // a replay shares its shot's name, and the voiceover belongs to the shot
+    if (vo) { const b = await opts.getClip(vo.id).catch(() => null), pcm = b && (await voicePcm(b)); if (pcm) voices.push({ start: Math.round(t * 48000), data: pcm }); }
     // the music fades out under the last card: the winner card, or an extra card that follows it
     const tail = items[items.length - 1];
     // a round played alone has no winner card, so there the music fades under whatever card comes last
