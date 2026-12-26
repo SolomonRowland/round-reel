@@ -104,6 +104,8 @@ export const PRO_LOOK = {
   music: { on: true, track: 'sunny', vol: 0.4, lift: true, duck: true },
   ...EXTRA_OFF, ...PRO_STANDARD, // the name tag on a player's first shot, the scorecard at the turn and the outro. The rest are chosen on the round
 };
+/** Pro Match: the same look, set up for two sides going head to head. It adds the versus card before the first tee and the best player card at the end. */
+export const PRO_MATCH_LOOK = { ...PRO_LOOK, h2h: true, potr: true };
 
 /**
  * Clubs in bag order: id, name, the short label for a small button, and a typical distance in yards

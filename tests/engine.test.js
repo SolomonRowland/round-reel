@@ -503,3 +503,15 @@ test('a Short: the best shots, upright, under a minute, ending on the winner car
   r.clips = r.clips.slice(0, 2); const two = E.shortCut(r, look); assert.equal(two.filter((x) => x.k === 'clip').length, 2); assert.ok(two.every((x) => x.k !== 'clip' || x.len <= 9.01));
   r.clips = []; assert.deepEqual(E.shortCut(r, look), []);
 });
+
+test('a label in the middle of the speech is taken out too, with each word still on its time', async () => {
+  const C = await import('../js/captions.js');
+  const w = (t, a) => ({ t, a, b: a + 0.2 });
+  const lines = C.linesFromWords([w('Nice', 0), w('shot', 0.3), w('Transcribed:', 0.6), w('right', 0.9), w('at', 1.2), w('it.', 1.5), w('Transcribed', 2), w('by', 2.2), w('Jane', 2.4), w('Doe:', 2.6), w('Good', 3), w('putt.', 3.3)]);
+  assert.deepEqual(lines.map((l) => l.t), ['Nice shot right at it.', 'Good putt.']); assert.deepEqual(lines[0].w, [0, 0.3, 0.9, 1.2, 1.5]);
+  const old = { a: 0, b: 4, t: 'Nice shot Transcribed: right at it', w: [0, 1, 1.5, 2, 2.5, 3] };
+  assert.deepEqual(C.scrubLine(old), { a: 0, b: 4, t: 'Nice shot right at it', w: [0, 1, 2, 2.5, 3] });
+  assert.deepEqual(C.scrubCaptions([{ a: 0, b: 1, t: 'Transcribed:' }, { a: 1, b: 2, t: 'He transcribed the note: fine' }]), [{ a: 1, b: 2, t: 'He transcribed the note: fine' }], 'real speech is left alone');
+  assert.equal(C.captionAt({ cap: [{ a: 0, b: 2, t: 'Transcribed: nice shot' }] }, 1), 'nice shot');
+  assert.equal(C.fitCaptions([{ a: 0, b: 2, t: 'Nice one. Transcription: go in' }])[0].t, 'Nice one. go in');
+});

@@ -69,7 +69,8 @@ input[type=text],input[type=number],select{min-height:44px;border:1px solid var(
 .corners button i{position:absolute;width:18px;height:11px;border-radius:2px;background:var(--muted)}
 .corners button[aria-pressed=true]{background:var(--pine)}
 .corners button[aria-pressed=true] i{background:var(--flag)}
-.icons button{width:48px;height:48px;border-radius:10px;border:1px solid var(--line);background:var(--field);display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:13px}
+.icons{flex-wrap:nowrap!important;gap:6px}
+.icons button{flex:1 1 0;min-width:0;width:auto;height:46px;padding:0;border-radius:10px;border:1px solid var(--line);background:var(--field);display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:13px}
 .icons button[aria-pressed=true]{background:var(--pine);border-color:var(--pine);color:var(--onpine)}
 .icons svg{width:22px;height:22px}
 .av{border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;background-size:cover;background-position:center;position:relative}

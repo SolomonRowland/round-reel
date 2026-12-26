@@ -19,8 +19,11 @@ const ICONS = {
   Ball: ['M12 2a7 7 0 1 0 0 14a7 7 0 1 0 0-14z', 'M9 18h6l-1 5h-4z'],
   Trophy: ['M7 2h10v3h4v3a5 5 0 0 1-5 5 5 5 0 0 1-3 2v3h3v3H8v-3h3v-3a5 5 0 0 1-3-2 5 5 0 0 1-5-5V5h4zm-2 5v1a3 3 0 0 0 2 2.8V7zm14 0h-2v3.8A3 3 0 0 0 19 8z'],
   Star: ['M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.5 5.7 21.1l1.500-7L2 9.3l7-.8z'],
+  Club: ['M17.6 2l1.7 1-7.4 13-1.7-1z', 'M9.6 15.2l3 1.7-.7 2.9a2 2 0 0 1-2.2 1.5l-4.6-.6a1.4 1.4 0 0 1-.9-2.3z'], // an iron: the shaft, and the head at its foot
+  Target: ['M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zm0 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14z', 'M12 8.5a3.500 3.500 0 1 0 0 7a3.500 3.500 0 1 0 0-7z'], // a ring and its centre
+  Crown: ['M3 18h18v3H3z', 'M3 7l4.500 4L12 4l4.500 7L21 7l-1.500 9h-15z'],
 };
-export const ICON_NAMES = ['None', 'Flag', 'Ball', 'Trophy', 'Star'];
+export const ICON_NAMES = ['None', 'Flag', 'Ball', 'Club', 'Trophy', 'Target', 'Crown', 'Star'];
 export const iconPaths = (name) => ICONS[name] || [];
 
 const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
@@ -151,6 +154,8 @@ export function drawBoard(ctx, W, H, m, look, photos) {
   if (style === 'Blade') { blade(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
   if (style === 'Tour') { tour(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
   if (style === 'Marquee') { marquee(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
+  if (style === 'Outline') { outline(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
+  if (style === 'Colors') { colorBars(ctx, m, look, t, u, R, photos); ctx.restore(); return R; }
   const minimal = style === 'Minimal', classic = style === 'Classic';
   const fg = minimal ? '#FFFFFF' : t.fg, sub = minimal ? '#FFFFFF' : t.sub;
   if (minimal) { ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 0.9 * u; ctx.shadowOffsetY = 0.15 * u; }
@@ -368,6 +373,84 @@ function tour(ctx, m, look, t, u, R, photos) {
 }
 
 /**
+ * Outline: the picture shows through. A dark tint with a thin frame of the accent colour, the hole line and every
+ * score in that colour, and a bar of each side's own colour beside its name.
+ */
+function outline(ctx, m, look, t, u, R, photos) {
+  const hair = Math.max(1, 0.08 * u), px = 1.3 * u, rad = 0.7 * u, line = Math.max(2, 0.22 * u), ac = lum(t.ac) < 0.28 ? '#FFFFFF' : t.ac; // a dark accent would vanish on the tint
+  ctx.fillStyle = 'rgba(8,12,10,.5)'; box(ctx, R.x, R.y, R.w, R.h, rad); ctx.fill();
+  ctx.strokeStyle = ac; ctx.lineWidth = line; box(ctx, R.x + line / 2, R.y + line / 2, R.w - line, R.h - line, rad); ctx.stroke();
+  ctx.save(); box(ctx, R.x, R.y, R.w, R.h, rad); ctx.clip();
+  ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 0.5 * u;
+  let y = R.y;
+  if (m.label) { pen(ctx, look, 700, 1.5 * u); ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'left'; ctx.fillText(clipText(ctx, spaced(m.label.toUpperCase()), R.w - 2 * px), R.x + px, y + R.lh * 0.6); y += R.lh; }
+  const hh = R.hh; pen(ctx, look, 800, 1.75 * u); ctx.textAlign = 'left'; ctx.fillStyle = ac;
+  let x = R.x + px; const head = 'HOLE ' + m.hole; ctx.fillText(head, x, y + hh / 2 + 0.05 * u); x += ctx.measureText(head).width + 1.1 * u;
+  pen(ctx, look, 700, 1.6 * u); ctx.fillStyle = '#FFFFFF';
+  m.meta.forEach((p) => { const w = ctx.measureText(p).width; if (x + w <= R.x + R.w - 0.6 * u) ctx.fillText(p, x, y + hh / 2 + 0.05 * u); x += w + 1.0 * u; });
+  y += hh; ctx.fillStyle = ac; ctx.fillRect(R.x, y - line / 2, R.w, line);
+  for (const [text, weight, size, ink] of [[m.now, 700, 1.55, '#FFFFFF'], [m.info, 600, 1.45, 'rgba(255,255,255,.8)']]) {
+    if (!text) continue;
+    pen(ctx, look, weight, size * u); ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.fillText(clipText(ctx, text, R.w - 2 * px), R.x + px, y + R.nh / 2 + 0.05 * u); y += R.nh;
+  }
+  const rh = R.rh, nameSize = (R.dense ? 2.15 : 2.4) * u, scoreSize = (R.dense ? 2.2 : 2.5) * u, scoreW = (R.dense ? 5.2 : 5.8) * u;
+  m.rows.forEach((row, i) => {
+    if (i || m.now || m.info) { ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(R.x + px, y, R.w - 2 * px, hair); }
+    const mid = y + rh / 2, showSub = look.full && row.sub && !R.dense;
+    if (row.hit) { ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fillRect(R.x, y, R.w, rh); }
+    ctx.fillStyle = row.color; ctx.fillRect(R.x + px, y + rh * 0.2, 0.5 * u, rh * 0.6);
+    let nx = R.x + px + 1.3 * u;
+    if (look.photoBoard) nx += drawFaces(ctx, look, row.faces.slice(0, 2), photos, nx, mid, (R.dense ? 2.6 : 3) * u) + 0.8 * u;
+    const sx = R.x + R.w - px; ctx.textAlign = 'right'; ctx.fillStyle = row.lead ? ac : '#FFFFFF';
+    ctx.fillText(fitText(ctx, look, 800, scoreSize, row.score, scoreW), sx, mid + 0.05 * u);
+    const max = sx - scoreW - 0.6 * u - nx; ctx.textAlign = 'left'; ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(fitText(ctx, look, 700, showSub ? Math.min(nameSize, 2.2 * u) : nameSize, row.name.toUpperCase(), max), nx, mid + (showSub ? -0.95 * u : 0.05 * u));
+    if (showSub) { ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillText(fitText(ctx, look, 500, 1.5 * u, row.sub, max), nx, mid + 1.2 * u); }
+    y += rh;
+  });
+  if (m.footer) { ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(R.x + px, y, R.w - 2 * px, hair); pen(ctx, look, 600, 1.55 * u); ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'left'; ctx.fillText(clipText(ctx, m.footer, R.w - 2 * px), R.x + px, y + 1.55 * u); }
+  ctx.restore();
+}
+/**
+ * Colors: every side is a solid bar of its own colour, the way team sports show a score. The hole sits on a dark
+ * header above, the score is set in a darker block at the end of each bar, and the leader's block takes the accent colour.
+ */
+function colorBars(ctx, m, look, t, u, R, photos) {
+  const px = 1.3 * u, rad = 0.9 * u, gap = Math.max(1, 0.18 * u);
+  ctx.save(); ctx.shadowColor = t.glass ? 'transparent' : 'rgba(0,0,0,.42)'; ctx.shadowBlur = 2.4 * u; ctx.shadowOffsetY = 0.55 * u;
+  ctx.fillStyle = t.panel; box(ctx, R.x, R.y, R.w, R.h, rad); ctx.fill(); ctx.restore();
+  ctx.save(); box(ctx, R.x, R.y, R.w, R.h, rad); ctx.clip();
+  let y = R.y;
+  if (m.label) { pen(ctx, look, 700, 1.5 * u); ctx.fillStyle = t.sub; ctx.textAlign = 'left'; ctx.fillText(clipText(ctx, spaced(m.label.toUpperCase()), R.w - 2 * px), R.x + px, y + R.lh * 0.6); y += R.lh; }
+  const hh = R.hh; pen(ctx, look, 800, 1.75 * u); ctx.textAlign = 'left'; ctx.fillStyle = t.fg;
+  let x = R.x + px;
+  if (ICONS[look.icon]) { icon(ctx, look.icon, x, y + hh / 2, 1.9 * u, lum(t.ac) < 0.28 && lum(t.panel) < 0.28 ? t.fg : t.ac); x += 2.6 * u; }
+  const head = 'HOLE ' + m.hole; ctx.fillText(head, x, y + hh / 2 + 0.05 * u); x += ctx.measureText(head).width + 1.1 * u;
+  pen(ctx, look, 700, 1.6 * u); ctx.fillStyle = t.sub;
+  m.meta.forEach((p) => { const w = ctx.measureText(p).width; if (x + w <= R.x + R.w - 0.6 * u) ctx.fillText(p, x, y + hh / 2 + 0.05 * u); x += w + 1.0 * u; });
+  y += hh;
+  for (const [text, weight, size, ink] of [[m.now, 700, 1.55, t.fg], [m.info, 600, 1.45, t.sub]]) {
+    if (!text) continue;
+    ctx.fillStyle = t.sh; ctx.fillRect(R.x, y, R.w, R.nh); pen(ctx, look, weight, size * u); ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.fillText(clipText(ctx, text, R.w - 2 * px), R.x + px, y + R.nh / 2 + 0.05 * u); y += R.nh;
+  }
+  const rh = R.rh, nameSize = (R.dense ? 2.15 : 2.4) * u, scoreSize = (R.dense ? 2.2 : 2.5) * u, blockW = (R.dense ? 5.6 : 6.4) * u;
+  m.rows.forEach((row) => {
+    const mid = y + rh / 2, showSub = look.full && row.sub && !R.dense, ink = lum(row.color) > 0.62 ? '#13231C' : '#FFFFFF';
+    ctx.fillStyle = row.color; ctx.fillRect(R.x, y + gap, R.w, rh - gap);
+    if (!row.hit) { ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.fillRect(R.x, y + gap, R.w, rh - gap); } // whoever is hitting is the brightest bar
+    const bx = R.x + R.w - blockW; ctx.fillStyle = row.lead ? t.ac : 'rgba(0,0,0,.34)'; ctx.fillRect(bx, y + gap, blockW, rh - gap);
+    ctx.textAlign = 'center'; ctx.fillStyle = row.lead ? t.acf : '#FFFFFF'; ctx.fillText(fitText(ctx, look, 800, scoreSize, row.score, blockW - 1.1 * u), bx + blockW / 2, mid + gap / 2 + 0.05 * u);
+    let nx = R.x + px;
+    if (look.photoBoard) nx += drawFaces(ctx, look, row.faces.slice(0, 2), photos, nx, mid + gap / 2, (R.dense ? 2.6 : 3) * u) + 0.8 * u;
+    const max = bx - 0.9 * u - nx; ctx.textAlign = 'left'; ctx.fillStyle = ink;
+    ctx.fillText(fitText(ctx, look, 800, showSub ? Math.min(nameSize, 2.2 * u) : nameSize, row.name.toUpperCase(), max), nx, mid + gap / 2 + (showSub ? -0.95 * u : 0.05 * u));
+    if (showSub) { ctx.globalAlpha = 0.85; ctx.fillText(fitText(ctx, look, 500, 1.5 * u, row.sub, max), nx, mid + gap / 2 + 1.2 * u); ctx.globalAlpha = 1; }
+    y += rh;
+  });
+  if (m.footer) { pen(ctx, look, 600, 1.55 * u); ctx.fillStyle = t.sub; ctx.textAlign = 'left'; ctx.fillText(clipText(ctx, m.footer, R.w - 2 * px), R.x + px, y + 1.55 * u); }
+  ctx.restore();
+}
+/**
  * Marquee: the leaderboard of a televised tournament. A bar of the accent colour across the top, the header set in
  * spaced capitals, and each side's score first, in a square block of its own colour, with the name beside it.
  */
@@ -528,12 +611,15 @@ const ease = (k) => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
  * at 1 it is centered and full size, with the picture behind it dimmed.
  */
 /** The scorecard designs. Grid is the board's own colours; Color Marks fills the birdies and bogeys in colour; Paper is a clubhouse card. */
-export const CARD_STYLES = [['Grid', 'Grid'], ['Marks', 'Color Marks'], ['Paper', 'Paper Card']];
+export const CARD_STYLES = [['Grid', 'Grid'], ['Marks', 'Color Marks'], ['Paper', 'Paper Card'], ['Chalk', 'Chalkboard'], ['Ink', 'Black and White']];
 const MARKS = { eagle: '#E0A100', birdie: '#D92D2D', bogey: '#2F6FD6', worse: '#17376E' };
+// Chalkboard: the clubhouse board, chalk on dark green. Black and White: a printed card, black ink on white.
+const CHALK = { glass: false, panel: '#1E3F32', cell: '#1E3F32', bg: '#1E3F32', fg: '#F4F1E6', sub: 'rgba(244,241,230,.74)', ln: 'rgba(244,241,230,.32)', sh: 'rgba(0,0,0,.2)', head: '#14291F', wash: 'rgba(244,241,230,.1)' };
+const INK = { glass: false, panel: '#FFFFFF', cell: '#FFFFFF', bg: '#FFFFFF', fg: '#0B0B0B', sub: 'rgba(11,11,11,.7)', ln: 'rgba(11,11,11,.85)', sh: 'rgba(11,11,11,.07)', head: '#0B0B0B', wash: 'rgba(11,11,11,.1)' };
 const PAPER = { glass: false, panel: '#F5EFDC', cell: '#F5EFDC', bg: '#F5EFDC', fg: '#1C2B22', sub: 'rgba(28,43,34,.74)', ln: 'rgba(28,43,34,.28)', sh: 'rgba(28,43,34,.07)' };
 export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
-  const paper = look.card === 'Paper', marks = look.card === 'Marks';
-  const t = paper ? { ...theme(look), ...PAPER } : theme(look), e = ease(k), dense = m.rows.length > 5;
+  const skin = look.card === 'Chalk' ? CHALK : look.card === 'Ink' ? INK : look.card === 'Paper' ? PAPER : null, paper = !!skin, marks = look.card === 'Marks'; // the ruled cards share one drawing and differ in their colours
+  const t = skin ? { ...theme(look), ...skin } : theme(look), e = ease(k), dense = m.rows.length > 5;
   const PW = W * 0.92, pu = PW / 92;
   const fh = (dense ? 4 : 5.2) * pu, hrow = (dense ? 2.4 : 3.4) * pu, prow = (dense ? 2.4 : 3.6) * pu, row = (dense ? 2.75 : 5.2) * pu, foot = m.foot ? 4 * pu : 0;
   const PH = fh + hrow + prow + m.rows.length * row + foot;
@@ -549,7 +635,7 @@ export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
   box(ctx, x0, y0, PW, PH, 1.2 * pu); ctx.clip();
   ctx.textBaseline = 'middle';
   // header
-  ctx.fillStyle = paper ? '#1F4D36' : t.sh; ctx.fillRect(x0, y0, PW, fh);
+  ctx.fillStyle = paper ? skin.head || '#1F4D36' : t.sh; ctx.fillRect(x0, y0, PW, fh);
   pen(ctx, look, 700, 2.3 * pu);
   const chip = m.chip || 'HOLE ' + m.hole + ' \u00b7 PAR ' + m.par, iconW = ICONS[look.icon] ? 3 * pu : 0;
   const chipW = 1.8 * pu + iconW + ctx.measureText(chip).width + 1.8 * pu;
@@ -568,7 +654,7 @@ export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
   let y = y0 + fh;
   if (cur >= 0) { ctx.fillStyle = t.sh; ctx.fillRect(colX(cur), y, fr, hrow + prow + m.rows.length * row); }
   ctx.fillStyle = t.sh; ctx.fillRect(totX, y + hrow + prow, totW, m.rows.length * row);
-  if (paper) { ctx.fillStyle = t.ln; for (let i = 0; i <= m.cols.length; i++) ctx.fillRect(colX(i), y, Math.max(1, 0.08 * pu), hrow + prow + m.rows.length * row); ctx.fillStyle = 'rgba(31,77,54,.13)'; ctx.fillRect(x0, y, PW, hrow); }
+  if (paper) { ctx.fillStyle = t.ln; for (let i = 0; i <= m.cols.length; i++) ctx.fillRect(colX(i), y, Math.max(1, 0.08 * pu), hrow + prow + m.rows.length * row); ctx.fillStyle = skin.wash || 'rgba(31,77,54,.13)'; ctx.fillRect(x0, y, PW, hrow); }
   pen(ctx, look, 600, (dense ? 1.5 : 1.8) * pu); ctx.fillStyle = t.sub;
   ctx.textAlign = 'left'; ctx.fillText('HOLE', x0 + 1.9 * pu, y + hrow / 2);
   ctx.textAlign = 'center'; m.cols.forEach((c, i) => ctx.fillText(String(c.n), colX(i) + fr / 2, y + hrow / 2));
@@ -596,7 +682,7 @@ export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
         ctx.fillStyle = '#FFFFFF'; ctx.fillText(String(c.v), cx, cy + 0.05 * pu); return;
       }
       ctx.fillStyle = t.fg; ctx.fillText(String(c.v), cx, cy + 0.05 * pu);
-      ctx.strokeStyle = paper ? (c.d < 0 ? MARKS.birdie : MARKS.bogey) : t.fg; ctx.lineWidth = (dense ? 0.2 : 0.28) * pu;
+      ctx.strokeStyle = skin === PAPER ? (c.d < 0 ? MARKS.birdie : MARKS.bogey) : t.fg; ctx.lineWidth = (dense ? 0.2 : 0.28) * pu;
       // golf card marks: circle for a birdie, two for an eagle, square for a bogey, two for worse
       if (c.d < 0) { ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.stroke(); if (c.d < -1) { ctx.beginPath(); ctx.arc(cx, cy, d / 2 + Math.min(0.5 * pu, fr * 0.1), 0, Math.PI * 2); ctx.stroke(); } }
       if (c.d > 0) { ctx.strokeRect(cx - d / 2, cy - d / 2, d, d); if (c.d > 1) { const o = Math.min(0.5 * pu, fr * 0.1); ctx.strokeRect(cx - d / 2 - o, cy - d / 2 - o, d + 2 * o, d + 2 * o); } }

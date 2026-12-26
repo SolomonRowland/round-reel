@@ -25,8 +25,18 @@ try {
   for (let i = 0; i < 6; i++) { await page.click('[data-act=tour-next]'); await wait(150); seen.push([await title(), await tab()]); }
   assert.deepEqual(seen, [['Rounds', 'home'], ['Filming', 'home'], ['Layouts', 'layouts'], ['Studio', 'studios'], ['Shot Tracer', 'studios'], ['Settings and Help', 'home']], 'each card brings its own tab up behind it');
   await page.click('[data-act=tour-back]'); await wait(150); assert.equal(await title(), 'Shot Tracer'); await page.screenshot({ path: path.join(out, 'tour-6.png') });
-  await page.click('[data-act=tour-next]'); await page.click('[data-act=tour-done]'); await wait(150);
-  assert.equal(await page.locator('.tour').count(), 0, 'the tour closes'); assert.equal(await tab(), 'home');
+  // the first time, the tour cannot be skipped, and it leads to the profile
+  for (let i = 0; i < 5; i++) { await page.click('[data-act=tour-back]'); await wait(100); }
+  assert.equal(await title(), 'Welcome to Round Reel'); assert.equal(await page.locator('.toursheet [data-act=tour-done]').count(), 0, 'no Skip the first time');
+  for (let i = 0; i < 6; i++) { await page.click('[data-act=tour-next]'); await wait(100); }
+  assert.match(await page.textContent('[data-act=tour-done]'), /Your Profile/); await page.click('[data-act=tour-done]'); await wait(200);
+  assert.equal(await page.locator('.tour').count(), 0, 'the tour closes'); assert.equal(await page.textContent('#app h1'), 'Create Your Profile');
+  await page.screenshot({ path: path.join(out, 'welcome.png'), fullPage: true });
+  await page.click('[data-act=welcome-done]'); await wait(150); assert.match(await page.textContent('#app'), /Add your name to continue/, 'a name is needed');
+  await page.reload(); await wait(400); assert.equal(await page.textContent('#app h1'), 'Create Your Profile', 'closing the app does not get around it');
+  await page.fill('[data-prof=name]', 'Sam Snead'); await page.locator('[data-prof=name]').blur(); await page.fill('[data-prof=from]', 'Hot Springs, Virginia'); await page.locator('[data-prof=from]').blur();
+  await page.click('[data-act=welcome-done]'); await page.waitForSelector('[data-act=create]'); assert.equal(await tab(), 'home');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).profile.name), 'Sam Snead', 'the profile is saved');
   await page.reload(); await page.waitForSelector('[data-act=create]'); await wait(200); assert.equal(await page.locator('.tour').count(), 0, 'and does not come back');
   // it can be taken again from Settings, and skipped
   await page.click('[data-go=settings]'); await page.click('[data-act=tour-start]'); await page.waitForSelector('.tour'); assert.equal(await title(), 'Welcome to Round Reel');

@@ -57,7 +57,7 @@ try {
   await page.click('[data-go="settings/help"]');
   assert.equal(await page.inputValue('[data-helpq]'), 'tracer', 'the search is still there on the way back'); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/version"]'); await title('Version History'); assert.match(await page.textContent('#app'), /Update App/); assert.match(await page.textContent('#app'), /\(Current\)/); await page.click('[data-go=settings]');
-  await page.click('[data-go="settings/storage"]'); await title('Storage'); assert.match(await page.textContent('#app'), /0 rounds and 1 layout /); await page.click('[data-go=settings]');
+  await page.click('[data-go="settings/storage"]'); await title('Storage'); assert.match(await page.textContent('#app'), /0 rounds and 2 layouts /); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/rounds"]'); assert.equal(await page.getAttribute('[data-act=prof-fill]', 'aria-pressed'), 'true'); await page.click('[data-go=settings]');
   await page.click('[data-go=home]');
   await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]');
@@ -104,9 +104,9 @@ try {
   await page.click('[data-act=card-edit]'); await page.click('[data-act=course-reset]'); dr = await draft(); assert.deepEqual([dr.pars[0], dr.si[3], dr.course.tee], [4, 4, 'Blue'], 'the course numbers can be put back');
   await page.click('[data-act=course-clear]'); assert.match(await page.textContent('.modal'), /Remove this course\?.*Cancel.*Remove/s, 'removing a course asks first'); await page.click('[data-act=ask-yes]'); assert.equal((await draft()).course, undefined, 'the course can be removed');
   await page.click('[data-go=look]');
-  for (const s of ['Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Tour', 'Marquee', 'Broadcast']) { await page.click(`[data-look-style=${s}]`); await wait(150); await shot('03-look-' + s); }
+  for (const s of ['Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Tour', 'Marquee', 'Outline', 'Colors', 'Broadcast']) { await page.click(`[data-look-style=${s}]`); await wait(150); await shot('03-look-' + s); }
   await page.click('[data-preview=recap]'); await wait(1300); await shot('04-look-recap');
-  for (const c of ['Marks', 'Paper', 'Grid']) { await page.click(`[data-look-card=${c}]`); await wait(200); assert.equal((await draft()).look.card, c, 'the scorecard style is kept'); await shot('04-look-card-' + c); }
+  for (const c of ['Marks', 'Paper', 'Chalk', 'Ink', 'Grid']) { await page.click(`[data-look-card=${c}]`); await wait(200); assert.equal((await draft()).look.card, c, 'the scorecard style is kept'); await shot('04-look-card-' + c); }
   await page.click('[data-preview=intro]'); await shot('05-look-intro');
   await page.click('[data-preview=winner]'); await shot('06-look-final');
   await page.click('[data-preview=play]'); await page.click('[data-glass="1"]'); await page.click('[data-look-toggle=photoBoard]'); await wait(150); await shot('06b-look-glass');

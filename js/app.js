@@ -2,13 +2,13 @@
 
 import { tidyTitles } from './titles.js';
 import {
-  FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, PRO_STANDARD, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
+  FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_MATCH_LOOK, PRO_EXTRAS, PRO_STANDARD, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, youtubeKit, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   IDEAS, ideaOf, applyIdea, dropIdea, partKey, shortCut, shortLook, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
-import { captionAt, retime, speechOf } from './captions.js';
+import { captionAt, retime, speechOf, scrubCaptions } from './captions.js';
 import { hitMoment } from './tracer.js';
 import { tracerEditor } from './trace-edit.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage, putPart, getParts, deleteParts, sweepParts } from './store.js';
@@ -19,12 +19,15 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 119; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 120; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
+for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
-const proTpl = () => S.templates.find((t) => t.pro);
-if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Layout', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 6; }
+const proTpl = () => S.templates.find((t) => t.id === 'pro') || S.templates.find((t) => t.pro);
+const matchTpl = () => S.templates.find((t) => t.id === 'pro-match');
+const proBase = (t) => (t && t.id === 'pro-match' ? PRO_MATCH_LOOK : PRO_LOOK); // how each built-in layout came
+if (!proTpl()) { S.templates.unshift({ id: 'pro', name: 'Pro Solo', pro: true, look: JSON.parse(JSON.stringify(PRO_LOOK)) }); S.proRev = 6; }
 // Version 1.8 added the best of the new cards to Pro Layout. A phone that already had it gets them once; what was changed by hand is kept.
 if (!S.proRev || S.proRev < 2) { Object.assign(proTpl().look, PRO_EXTRAS); S.proRev = 2; }
 // Version 2.1 made Pro Layout's scoreboard the compact one, which covers about a third less of the picture.
@@ -37,6 +40,9 @@ if (S.proRev < 4) { proTpl().look.shotInfo = false; proTpl().look.bag = false; S
 if (S.proRev < 5) { const k = proTpl().look; k.music = { ...(k.music || {}), on: true, track: 'sunny' }; if (k.music.vol == null) k.music.vol = 0.4; S.proRev = 5; } // the Pro Layout plays Sunny Afternoon Groove
 // Version 12.3 trimmed Pro Layout to what every round has. The cards for one kind of round are chosen on the round instead. White was the old accent; one changed by hand is kept.
 if (S.proRev < 6) { const k = proTpl().look; Object.assign(k, PRO_STANDARD); if (k.accent === 'White') k.accent = 'Blue'; S.proRev = 6; }
+// Version 12.9: two built-in layouts. Pro Solo for a round on your own, Pro Match for two sides head to head.
+if (proTpl().name === 'Pro Layout') proTpl().name = 'Pro Solo';
+if (!matchTpl()) S.templates.splice(S.templates.indexOf(proTpl()) + 1, 0, { id: 'pro-match', name: 'Pro Match', pro: true, look: { ...JSON.parse(JSON.stringify(proTpl().look)), h2h: true, potr: true } });
 let keptVideo = null; // the Studio's loaded video, carried across a redraw
 const ui = { preview: 'play', sel: 0, msg: '', busy: '', confirm: '', exp: null, size: 0, folds: {} };
 /** The size the finished video is built at: Full HD, always. Larger sizes asked too much of a phone's browser. RR_SIZE is a switch for the tests, which build small to save time. */
@@ -425,6 +431,24 @@ function helpList() {
     ${answers.length ? `<div class="card">${answers.join('')}</div>` : ''}
     ${guides.length || answers.length ? '' : '<p class="note">Nothing matches that. Try one word, such as zoom, tracer, score or save.</p>'}`;
 }
+/** The first thing after the tour: who you are. It fills Player 1, the intro card and the scoreboard photo from then on. */
+function welcome() {
+  const p = profile();
+  return `<h1>Create Your Profile</h1>
+  <p class="note">This is you in every video. It fills in Player 1 on each new round, so you only type it once.</p>${message()}
+  <div class="card pad col">
+    <label class="col" style="gap:4px">Your Name<input type="text" data-prof="name" maxlength="16" autocapitalize="words" value="${esc(p.name)}" placeholder="As it shows on the scoreboard"></label></div>
+  <div class="card pad col">
+    <div class="row"><label class="av photo ${p.photo ? 'has' : ''}" style="box-shadow:0 0 0 3px var(--pine);${p.photo ? `background-image:url(${p.photo})` : ''}" title="Add a photo">${p.photo ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="@me" aria-label="Your photo"></label>
+      <span class="grow"><b>Your Photo</b><br><span>${p.photo ? 'Tap the circle to change it' : 'Tap the circle to add one'}</span></span></div>
+    <p class="note">When photos are switched on in a video layout, your photo shows on the scoreboard, the scorecard and your player intro card.</p></div>
+  <div class="col"><h2>About You</h2><div class="card pad col">
+    <label class="col" style="gap:4px">Nickname<input type="text" data-prof="nick" maxlength="28" value="${esc(p.nick || '')}" placeholder="The California King"></label>
+    <label class="col" style="gap:4px">From<input type="text" data-prof="from" maxlength="28" value="${esc(p.from || '')}" placeholder="San Diego, California"></label>
+    <label class="col" style="gap:4px">Known For<input type="text" data-prof="known" maxlength="40" value="${esc(p.known || '')}" placeholder="Long drives, short putts"></label>
+    <p class="note">These show on your player intro card. You can change them any time under Settings, Profile.</p></div></div>
+  <button class="btn primary big" data-act="welcome-done">Save and Start</button>`;
+}
 function settings() {
   const p = profile(), a = S.account, [page, topicId] = sub();
   if (ui.latest == null) { ui.latest = 0; checkVersion(); }
@@ -505,9 +529,9 @@ function settings() {
   <p class="note">Round Reel is in testing, so every feature is unlocked and nothing is charged. These are the plans it will launch with.</p>
   <div class="plans">
   <div class="card plan"><div class="planhead"><span class="planname">Free</span><span class="planprice">$0</span><span class="muted">Film a round and get your video</span></div>
-    ${rows([[1, 'Film Rounds and Reels'], [1, 'Scores and Every Game Format'], [1, 'Build the Video in Full HD'], [1, 'Broadcast Scoreboard', 'One style, in black'], [1, 'Shot Tracers', 'Up to 3 in each video'], [1, 'Music', 'One song'], [0, 'Pro Layout Template'], [0, 'Every Scoreboard Style, Color and Card'], [0, 'Your Logo on the Video'], [0, 'Captions and Voiceover'], [0, 'Replays, Highlights and Shorts'], [0, 'Save Your Own Layouts'], [0, 'No Round Reel Mark on the Video']])}</div>
+    ${rows([[1, 'Film Rounds and Reels'], [1, 'Scores and Every Game Format'], [1, 'Build the Video in Full HD'], [1, 'Broadcast Scoreboard', 'One style, in black'], [1, 'Shot Tracers', 'Up to 3 in each video'], [1, 'Music', 'One song'], [0, 'Pro Solo and Pro Match Templates'], [0, 'Every Scoreboard Style, Color and Card'], [0, 'Your Logo on the Video'], [0, 'Captions and Voiceover'], [0, 'Replays, Highlights and Shorts'], [0, 'Save Your Own Layouts'], [0, 'No Round Reel Mark on the Video']])}</div>
   <div class="card plan pro"><div class="planhead"><span class="row between"><span class="planname">Pro</span><i class="pill best">Best Videos</i></span><span class="planprice">$49.99<small> a year</small></span><span class="muted">Or $7.99 a month</span></div>
-    ${rows([[1, 'Everything in Free'], [1, 'Pro Layout Template', 'The clean broadcast look, ready to use'], [1, 'Every Scoreboard Style, Color and Card'], [1, 'Your Logo on the Video'], [1, 'Unlimited Shot Tracers'], [1, 'All Songs, or Your Own Music'], [1, 'Captions and Voiceover'], [1, 'Replays, Highlights and Shorts'], [1, 'Save Your Own Layouts'], [1, 'YouTube Title, Description and Thumbnail'], [1, 'No Round Reel Mark on the Video']])}
+    ${rows([[1, 'Everything in Free'], [1, 'Pro Solo and Pro Match Templates', 'The clean broadcast look, ready to use'], [1, 'Every Scoreboard Style, Color and Card'], [1, 'Your Logo on the Video'], [1, 'Unlimited Shot Tracers'], [1, 'All Songs, or Your Own Music'], [1, 'Captions and Voiceover'], [1, 'Replays, Highlights and Shorts'], [1, 'Save Your Own Layouts'], [1, 'YouTube Title, Description and Thumbnail'], [1, 'No Round Reel Mark on the Video']])}
     <div class="pad"><button class="btn primary big" disabled>Coming With the iPhone App</button></div></div>
   </div>`;
   }
@@ -618,7 +642,7 @@ const tour = () => { const i = ui.tour; if (i == null) return ''; const s = TOUR
     <div class="row"><span class="touric">${svg(s.ic).replace('width="22" height="22"', 'width="28" height="28"')}</span><div class="grow"><span class="tourn">${i + 1} of ${TOUR.length}</span><h2>${s.t}</h2></div></div>
     <p>${s.x}</p>
     <div class="tourdots">${TOUR.map((_, n) => `<i class="${n === i ? 'on' : ''}"></i>`).join('')}</div>
-    <div class="row">${i ? '<button class="btn" data-act="tour-back">Back</button>' : '<button class="btn ghost" data-act="tour-done">Skip</button>'}<button class="btn primary grow" data-act="${last ? 'tour-done' : 'tour-next'}">${last ? 'Start Using Round Reel' : 'Next'}</button></div></div></div>`; };
+    <div class="row">${i ? '<button class="btn" data-act="tour-back">Back</button>' : ui.first ? '' : '<button class="btn ghost" data-act="tour-done">Skip</button>'}<button class="btn primary grow" data-act="${last ? 'tour-done' : 'tour-next'}">${last ? (ui.first ? 'Next: Your Profile' : 'Start Using Round Reel') : 'Next'}</button></div></div></div>`; };
 const tourTo = (i) => { ui.tour = i; const s = TOUR[i]; if (s && s.go && view() !== s.go) go(s.go); else redraw(); };
 const tabs = (cur) => `<nav class="tabs" aria-label="Sections">${TABS.map(([id, n, ic]) => `<button data-go="${id}" aria-current="${cur === id ? 'page' : 'false'}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>`;
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -654,8 +678,8 @@ function layouts() {
   <div class="col"><h2>Your Layouts</h2>
   ${S.templates.length ? S.templates.map((t) => { const k = fullLook(t.look), tall = k.shape === 'tall'; return `<div class="card pad col">
     <div class="row" style="align-items:flex-start"><canvas class="mini ${tall ? 'tall' : ''}" data-mini="${t.id}" width="${tall ? 270 : 480}" height="${tall ? 480 : 270}"></canvas>
-      <div class="grow col" style="gap:4px"><b>${esc(t.name)}</b>${t.pro ? '<i class="pill on" style="align-self:flex-start">Best of Round Reel</i>' : ''}<span class="muted">${t.pro ? 'A clean broadcast look in black and blue: intros, hole cards, tracer, replays, captions, music, scorecards and an outro.' : esc(lookLine(k))}</span></div></div>
-    <div class="row wrap"><button class="btn primary grow" data-act="tpl-use" data-id="${t.id}">Use This Layout</button><button class="btn" data-act="tpl-edit" data-id="${t.id}">Edit</button>${t.pro ? (sameLook(t.look, PRO_LOOK) ? '' : '<button class="btn ghost" data-act="tpl-pro-reset">Put It Back</button>') : `<button class="btn ghost danger" data-act="tpl-del" data-id="${t.id}">Delete</button>`}</div></div>`; }).join('')
+      <div class="grow col" style="gap:4px"><b>${esc(t.name)}</b>${t.pro ? '<i class="pill on" style="align-self:flex-start">Best of Round Reel</i>' : ''}<span class="muted">${t.pro ? (t.id === 'pro-match' ? 'For two sides head to head. The Pro look, with a versus card before the first tee and a best player card at the end.' : 'For a round on your own. A clean broadcast look in black and blue: intros, hole cards, tracer, replays, captions, music, scorecards and an outro.') : esc(lookLine(k))}</span></div></div>
+    <div class="row wrap"><button class="btn primary grow" data-act="tpl-use" data-id="${t.id}">Use This Layout</button><button class="btn" data-act="tpl-edit" data-id="${t.id}">Edit</button>${t.pro ? (sameLook(t.look, proBase(t)) ? '' : `<button class="btn ghost" data-act="tpl-pro-reset" data-id="${t.id}">Put It Back</button>`) : `<button class="btn ghost danger" data-act="tpl-del" data-id="${t.id}">Delete</button>`}</div></div>`; }).join('')
     : '<p class="note">No layouts yet.</p>'}</div>${tabs('layouts')}`;
 }
 
@@ -818,6 +842,8 @@ const lookSect = (id, name, open) => `<details class="drop lk" data-fold="lk-${i
 function lookScreen() {
   const lall = !!window.RR_FOLDS_OPEN, ltab = ui.ltab === 'adv' ? 'adv' : 'ess'; // two tabs: what most videos need, and everything else. The tests lay out both
   const tpl = view() === 'layout', r = tpl ? S.tdraft : S.draft; if (!r) return go(tpl ? 'layouts' : 'home'), '';
+  if (!tpl && !r.autoPro) { r.autoPro = true; const solo = proTpl(), match = matchTpl(), many = sides(r).length > 1; // a round still on the built-in look gets the one made for it: solo, or head to head
+    if (solo && match && many && sameLook(r.look, solo.look)) r.look = fullLook(match.look); else if (solo && match && !many && sameLook(r.look, match.look)) r.look = fullLook(solo.look); }
   const k = r.look;
   return `${tpl ? head(r.tplId ? 'Edit Layout' : 'New Layout', 'layouts', 'Layouts') : head('Video Layout', 'players', 'Step 2 of 2')}
   <div class="sticky col">${frame(k)}
@@ -847,7 +873,7 @@ function lookScreen() {
     ${k.logo ? `<div class="logobox"><img src="${k.logo}" alt="Your logo"></div><div class="row"><label class="btn grow">Replace Logo<input type="file" accept="image/*" data-logo></label><button class="btn ghost danger" data-act="del-logo">Remove</button></div>`
       : `<label class="upload">${svg(['M12 3l5 5h-3.2v6h-3.6V8H7zM5 18h14v2.5H5z'])}<b>Upload Logo</b><input type="file" accept="image/*" data-logo></label>`}</div></div></details>` : ''}
   ${ltab === 'adv' || lall ? `${lookSect('board', 'Scoreboard', true)}
-  <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Tour', 'Marquee'], k.style)}</div></div>
+  <div class="col"><h2>Scoreboard Style</h2><div class="opts">${chips('look-style', ['Broadcast', 'Ticker', 'Classic', 'Minimal', 'Pills', 'Blade', 'Tour', 'Marquee', 'Outline', 'Colors'], k.style)}</div></div>
   <div class="col"><h2>Position</h2><div class="card corners">${[['tl', 'top:8px;left:8px', 'Top left'], ['tr', 'top:8px;right:8px', 'Top right'], ['bl', 'bottom:8px;left:8px', 'Bottom left'], ['br', 'bottom:8px;right:8px', 'Bottom right']].map(([c, pos, n]) => `<button data-look-corner="${c}" aria-pressed="${k.corner === c}" aria-label="${n}"><i style="${pos}"></i></button>`).join('')}</div></div>
   <div class="col"><h2>Scoreboard Background</h2><div class="seg"><button data-glass="0" aria-pressed="${!k.glass}">Solid</button><button data-glass="1" aria-pressed="${!!k.glass}">See-through</button></div></div>
   <div class="col"><h2>Label</h2><input type="text" data-look-label maxlength="22" value="${esc(k.label)}" placeholder="Course or event name, optional" aria-label="Label"></div>
@@ -1446,7 +1472,7 @@ let clipUrl = '', clipFor = '', tick = 0;
 function render() {
   if (needLogin() && view() !== 'login') return go('login');
   if (S.account && view() === 'login') return go('home');
-  const v = view(), screens = { roster, login, home, new: newScreen, reel: reelScreen, layouts, studios, settings, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
+  const v = view(), screens = { welcome, roster, login, home, new: newScreen, reel: reelScreen, layouts, studios, settings, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
   if (v !== 'film') { stopCount(); if (cam.cameraOpen() && !cam.recording()) { cam.closeCamera(); stayAwake(false); } }
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
@@ -1454,7 +1480,7 @@ function render() {
   keptVideo = ov && ov.dataset.clip && ov.readyState ? ov : null; // and the loaded video itself, so a tap in the Studio does not load the clip again
   if (v !== 'studio') ui.trx = null;
   if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
-  app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel'].includes(v) ? '' : 'tabbed';
+  app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel', 'welcome'].includes(v) ? '' : 'tabbed';
   app.innerHTML = html + photoSheet() + cropper() + asker() + noter() + misser() + building() + tour();
   tidyTitles(app);
   paintCrop();
@@ -1927,7 +1953,7 @@ const ACT = {
   'tpl-keep'() { const t = keepTpl(ui.saveName, S.draft.look); ui.saveName = ''; ui.msg = 'Saved as “' + t.name + '”. It is on the Layouts tab.'; change(); },
   'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
   'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; if (ideaOf(S.draft)) Object.assign(S.draft.look, ideaOf(S.draft).look); if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
-  'tpl-pro-reset'() { const t = proTpl(); if (t) { t.look = JSON.parse(JSON.stringify(PRO_LOOK)); t.name = 'Pro Layout'; } ui.msg = 'Pro Layout is back to how it came.'; change(); },
+  'tpl-pro-reset'(d) { const t = (d && d.id === 'pro-match' ? matchTpl() : proTpl()); if (t) { t.look = JSON.parse(JSON.stringify(proBase(t))); t.name = t.id === 'pro-match' ? 'Pro Match' : 'Pro Solo'; ui.msg = t.name + ' is back to how it came.'; } change(); },
   'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = 'studios'; save(); go('studio'); },
   open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
   'del-round'(d) {
@@ -2176,7 +2202,8 @@ const ACT = {
   pabout(d) { ui.pabout = ui.pabout === +d.i ? null : +d.i; ui.pcolor = null; redraw(); },
   'tour-next'() { tourTo(Math.min(TOUR.length - 1, ui.tour + 1)); },
   'tour-back'() { tourTo(Math.max(0, ui.tour - 1)); },
-  'tour-done'() { ui.tour = null; try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ } if (view() !== 'home') go('home'); else redraw(); },
+  'tour-done'() { ui.tour = null; const setup = ui.first && !profile().name; try { localStorage.setItem(TOUR_KEY, setup ? 'profile' : '1'); } catch (e) { /* private mode */ } ui.first = false; if (setup) return go('welcome'); if (view() !== 'home') go('home'); else redraw(); },
+  'welcome-done'() { const p = profile(); if (!String(p.name || '').trim()) { ui.msg = 'Add your name to continue.'; return redraw(); } try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ } ui.msg = ''; save(); go('home'); },
   'tour-start'() { go('home'); tourTo(0); },
   'export-hl'() { ui.hl = true; ui.stab = 'build'; runExport(true); },
   'export-short'() { ui.hl = 'short'; ui.stab = 'build'; runExport('short'); },
@@ -2468,7 +2495,7 @@ loadFonts().then(() => paint());
 sceneReady.then(() => paint());
 applyTheme();
 cam.setMic(profile().micId);
-try { if (!localStorage.getItem(TOUR_KEY)) ui.tour = 0; } catch (e) { /* private mode: no tour, nothing to remember it by */ }
+try { const seen = localStorage.getItem(TOUR_KEY); if (!seen) { ui.tour = 0; ui.first = true; } else if (seen === 'profile' && !profile().name) setTimeout(() => go('welcome'), 0); } catch (e) { /* private mode: no tour, nothing to remember it by */ }
 measureStorage();
 sweepParts().then((n) => { if (n) measureStorage(); }).catch(() => {}); // pieces of a recording that was cut off before it was saved
 render();

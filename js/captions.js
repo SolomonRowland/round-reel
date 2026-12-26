@@ -97,6 +97,36 @@ export function loadSpeech(say) {
 // a label the speech model sometimes puts in front of what was said, such as "Dictated:" or "Speaker 1:". Only the words are kept.
 const LABEL = /^\s*(dictated|dictation|transcribed|transcript|transcription|caption|captions|subtitles?|speaker(\s*\d+)?|narrator|voice ?over)\s*(by\b[^:]*)?:\s*/i;
 export const unlabel = (t) => String(t || '').replace(LABEL, '');
+const LABEL_WORD = /^(dictated|dictation|transcribed|transcript|transcription|captions?|subtitles?|speaker|narrator|voice ?over|voiceover)$/i;
+/**
+ * Which of `tokens` are words that were said. The speech model sometimes writes a label such as "Transcribed:" or
+ * "Transcribed by someone:" in front of a stretch of speech, and with long clips heard in pieces that can land in the
+ * middle of a caption line. Returns a true or false for each token: false for the label.
+ */
+export function saidWords(tokens) {
+  const keep = tokens.map(() => true);
+  for (let i = 0; i < tokens.length; i++) {
+    const t = String(tokens[i] || '').replace(/^[\s\[("']+/, '');
+    if (!LABEL_WORD.test(t.replace(/:$/, ''))) continue;
+    if (/:$/.test(t)) { keep[i] = false; continue; }
+    for (let j = i + 1; j < Math.min(tokens.length, i + 7); j++) { // "Transcribed by Jane Doe:", "Speaker 1:"
+      const n = String(tokens[j] || '');
+      if (j === i + 1 && !/^(by\b|\d+:?$|:$)/i.test(n)) break;
+      if (/:$/.test(n)) { for (let q = i; q <= j; q++) keep[q] = false; i = j; break; }
+    }
+  }
+  return keep;
+}
+/** One caption line with any such label taken out, wherever it sits, keeping each word's time in step. */
+export function scrubLine(line) {
+  const words = String(line.t || '').split(/\s+/).filter(Boolean), keep = saidWords(words);
+  if (keep.every(Boolean)) return line;
+  const timed = Array.isArray(line.w) && line.w.length === words.length, out = { ...line, t: words.filter((_, i) => keep[i]).join(' ') };
+  if (timed) out.w = line.w.filter((_, i) => keep[i]);
+  return out;
+}
+/** A clip's caption lines with labels taken out. Lines that were nothing but a label go. */
+export const scrubCaptions = (cap) => (Array.isArray(cap) ? cap.map(scrubLine).filter((l) => l.t) : cap);
 // things the speech model writes when it hears no words: sounds in brackets, and stock phrases from its training
 const NOISE = /^\s*([\[(].*[\])]|\*.*\*|you|thank you\.?|thanks for watching[.!]?|\.+|bye\.?)\s*$/i;
 const SUNG = /[\u266A\u266B\u266C\u2669]/; // the speech model marks words it takes to be sung with music notes
@@ -122,7 +152,7 @@ export function spokenOnly(chunks, pcm, rate = RATE) {
 export function fitCaptions(chunks, max = 64) {
   const out = [];
   for (const c of chunks) {
-    const text = unlabel(String(c.t || '').replace(/\s+/g, ' ').trim());
+    const text = scrubLine({ t: unlabel(String(c.t || '').replace(/\s+/g, ' ').trim()) }).t;
     if (!text || NOISE.test(text) || !(c.b > c.a)) continue;
     const words = text.split(' '), parts = []; let cur = '';
     for (const w of words) { if (cur && (cur + ' ' + w).length > max) { parts.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
@@ -140,6 +170,8 @@ export function fitCaptions(chunks, max = 64) {
 export function linesFromWords(words, max = 64) {
   const out = []; let cur = null;
   const shut = () => { if (cur) { out.push({ a: cur.a, b: Math.max(cur.b, cur.a + 0.2), t: cur.t.join(' '), w: cur.w }); cur = null; } };
+  const said = saidWords(words.map((x) => String(x.t || '').trim()));
+  words = words.filter((_, i) => said[i]); // a label anywhere in the speech, not only in front of it
   for (const x of words) {
     const t = String(x.t || '').trim(); if (!t || !(x.b >= x.a)) continue;
     if (!cur && LABEL.test(t + ' ') && /:$/.test(t)) continue; // a label in front of the words, not something that was said
@@ -202,9 +234,9 @@ export const captionLine = (clip, time) => { const c = clip && clip.cap && clip.
  * Without, the words are given their share of the line's time by length. Only the run for this moment is returned, so the screen never fills with a paragraph.
  */
 export function captionAt(clip, time, maxWords = 4, maxChars = 26) {
-  const c = clip && clip.cap && clip.cap.find((x) => time >= x.a && time < x.b + 0.25);
-  if (!c) return '';
-  const words = unlabel(c.t).split(/\s+/).filter(Boolean);
+  const c0 = clip && clip.cap && clip.cap.find((x) => time >= x.a && time < x.b + 0.25), c = c0 && scrubLine(c0);
+  if (!c || !c.t) return '';
+  const words = c.t.split(/\s+/).filter(Boolean);
   const timed = Array.isArray(c.w) && c.w.length === words.length; // each word has its own time, unless the line was retyped with more or fewer words
   if (words.length <= maxWords && words.join(' ').length <= maxChars) return timed && time < c.w[0] - 0.15 ? '' : words.join(' ');
   const runs = []; let cur = [];
