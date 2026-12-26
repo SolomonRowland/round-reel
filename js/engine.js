@@ -70,6 +70,7 @@ export const DEFAULT_LOOK = {
   shape: 'wide', corner: 'tr', style: 'Broadcast', card: 'Grid', theme: 'Black', accent: 'Yellow', font: 'Broadcast',
   icon: 'Flag', label: '', glass: false, between: 'replay', fit: 'fill', introBg: 'card', finalBg: 'color', full: true, par: true, dist: true, shots: true, recap: true,
   photoBoard: false, photoCards: true, meet: false, meetSide: 'left', meetPhoto: true, meetShape: 'round', holeCards: false, pops: true, status: false, stats: false, fade: false, replay: false, mark: '', logo: '', tracer: false, traceApex: false, traceStay: false, captions: false, capColor: 'white', capCard: true, shotInfo: true,
+  clean: true, // the clips' own sound is cleaned up when the video is built
   // the extra cards. All off until switched on, in every layout including Pro Layout.
   stakes: false, flyover: false, contest: false, turn: false, lower: false, potr: false, bag: false, h2h: false, counter: '', outro: false, outroText: '',
 };

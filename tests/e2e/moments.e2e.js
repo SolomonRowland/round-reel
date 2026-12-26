@@ -73,6 +73,12 @@ try {
   await page.click('[data-act=trim-hit]'); await page.waitForFunction(() => /Trimmed to|could not be heard/.test(document.body.textContent), null, { timeout: 30000 });
   const said = await page.evaluate(() => (document.body.textContent.match(/Trimmed to [^.]*\.|The hit could not be heard[^.]*\./) || [''])[0]);
   const c3 = (await state()).clips[2]; assert.ok(c3.b > c3.a && c3.b <= c3.dur + 0.05 && c3.a >= 0, 'the trim stays inside the clip: ' + JSON.stringify({ a: c3.a, b: c3.b, dur: c3.dur, said }));
+  // the same trim for every shot at once, with a way back
+  await page.evaluate(() => { const d = document.querySelector('details[data-fold=more]'); if (d && !d.open) d.querySelector('summary').click(); }); await page.waitForSelector('[data-act=tight-all]');
+  const before = (await state()).clips.map((c) => [c.a, c.b]);
+  await page.click('[data-act=tight-all]'); await page.waitForFunction(() => /Trimmed \d+ of \d+|could not be heard in these clips/.test(document.body.textContent), null, { timeout: 40000 });
+  for (const c of (await state()).clips) assert.ok(c.b > c.a && c.a >= 0 && c.b <= c.dur + 0.05, 'every trim stays inside its clip');
+  if (await page.$('[data-act=tight-undo]')) { await page.click('[data-act=tight-undo]'); await wait(300); assert.deepEqual((await state()).clips.map((c) => [c.a, c.b]), before, 'Undo puts the trims back'); }
   // starring that shot gives it a slow-motion replay: a Replay part follows it, and the built video is longer by it
   assert.ok(!(await page.$$eval('[data-sel]', (els) => els.map((e) => e.textContent.trim()))).includes('Replay'));
   await page.click('[data-act=cd-star]'); await wait(500);

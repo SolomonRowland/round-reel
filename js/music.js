@@ -69,6 +69,33 @@ export const DEFAULT_MUSIC = { on: false, track: 'sunny', vol: 0.5, lift: true, 
  * milliseconds and falls over a third of a second, so the gaps between words do not let the music back in; the
  * music drops quickly and comes back slowly.
  */
+/**
+ * Cleans the sound a phone records on a golf course. It returns a function that changes interleaved stereo in place.
+ * Two things are done: the low rumble of wind on the microphone is cut (everything under about 110 Hz, which is below a
+ * voice and below the crack of a hit), and the level is evened out, so quiet talking is lifted and loud talking is
+ * brought down to the same place. The quiet between words is not lifted, so the background does not swell.
+ */
+export function cleaner(rate = 48000) {
+  // a high-pass filter, run twice for a steep cut
+  const w = (2 * Math.PI * 110) / rate, cs = Math.cos(w), al = Math.sin(w) / (2 * Math.SQRT1_2), a0 = 1 + al;
+  const b0 = (1 + cs) / 2 / a0, b1 = -(1 + cs) / a0, b2 = b0, a1 = (-2 * cs) / a0, a2 = (1 - al) / a0;
+  const st = [0, 0, 0, 0, 0, 0, 0, 0]; // two filters for each side, two remembered values each
+  const hp = (x, o) => { const y = b0 * x + st[o]; st[o] = b1 * x - a1 * y + st[o + 1]; st[o + 1] = b2 * x - a2 * y; return y; };
+  const TARGET = 0.1, FLOOR = 0.02, MIN = 0.5, MAX = 3, win = 1 / (0.3 * rate), down = 1 / (0.25 * rate), up = 1 / (1.2 * rate), rest = 1 / (4 * rate);
+  let pow = 0, gain = 1;
+  const soft = (v) => { const m = v < 0 ? -v : v; if (m <= 0.8) return v; const y = 0.8 + 0.19 * Math.tanh((m - 0.8) / 0.19); return v < 0 ? -y : y; };
+  return (data) => {
+    for (let i = 0; i < data.length; i += 2) {
+      const l = hp(hp(data[i], 0), 2), r = hp(hp(data[i + 1], 4), 6);
+      pow += ((l * l + r * r) / 2 - pow) * win;
+      const env = Math.sqrt(pow);
+      if (env > FLOOR) { const want = Math.min(MAX, Math.max(MIN, TARGET / env)); gain += (want - gain) * (want < gain ? down : up); }
+      else gain += (Math.min(gain, 1) - gain) * rest; // in the quiet, a lift that was given to a voice is let go slowly
+      data[i] = soft(l * gain); data[i + 1] = soft(r * gain);
+    }
+    return data;
+  };
+}
 export function ducker(rate = 48000) {
   const AT = 0.06, TO = 0.32, up = 1 / (0.005 * rate), hold = 1 / (0.35 * rate), down = 1 / (0.12 * rate), back = 1 / (0.7 * rate);
   let env = 0, duck = 1;
