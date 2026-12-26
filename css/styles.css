@@ -567,3 +567,15 @@ video::cue{color:transparent;background:transparent;text-shadow:none}
 .tiplist span{grid-column:2;font-size:14px;line-height:1.4;color:var(--muted,#5b6a62)}
 .tiplist.big{gap:16px}.tiplist.big span{font-size:15px}
 .qsn{flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:var(--pine);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+
+/* Subscription: one table, Free on the left and Pro on the right */
+.plan.cmp .phead,.plan.cmp .prow2{display:grid;grid-template-columns:1fr 1fr}
+.plan.cmp .pc{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:12px 14px;font-size:15px;line-height:1.3;min-width:0}
+.plan.cmp .pc.pro{background:var(--tint);font-weight:600}
+.plan.cmp .pc.none{color:var(--muted)}
+.plan.cmp .phead .pc{justify-content:flex-start;padding:16px 14px 14px;font-weight:400}
+.plan.cmp .phead small{font-size:13px;line-height:1.3;color:var(--muted)}
+.plan.cmp .planprice{font-size:34px}.plan.cmp .planprice small{font-size:14px}
+.plan.cmp .prow2,.plan.cmp .phead{border-bottom:1px solid var(--line)}
+.plan.cmp .pill.best{font-size:10px;white-space:nowrap}
+@media (min-width:700px){.plan.cmp{max-width:760px}}
