@@ -25,6 +25,8 @@ export const iconPaths = (name) => ICONS[name] || [];
 
 const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 
+/** The colours of a card that fills the picture. They follow the scoreboard unless the layout gives the cards a background of their own. */
+export const cardTheme = (look) => theme(look.cardBg && COLORS[look.cardBg] ? { ...look, theme: look.cardBg, glass: false } : look);
 export function theme(look) {
   const bg = COLORS[look.theme] || COLORS.Black, dark = lum(bg) < 0.6, ac = COLORS[look.accent] || COLORS.Yellow;
   const n = parseInt(bg.slice(1), 16), glass = !!look.glass;
@@ -632,7 +634,7 @@ function wrap(ctx, text, max, maxLines) {
 /** The opening and final cards: a label chip, a headline, one line under it, and the sides along the bottom. */
 /** The card that opens a hole. `time` of `len` seconds in: the number rises in, and the facts and standings follow it. */
 export function drawHoleCard(ctx, W, H, m, look, time = 1, len = 0, pic = null) {
-  const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
+  const t = cardTheme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
   const a = len ? ease(time / 0.4) : 1, b = len ? ease((time - 0.18) / 0.45) : 1, c = len ? ease((time - 0.4) / 0.45) : 1, out = len ? Math.min(1, Math.max(0, (len - time) / 0.3)) : 1;
   ctx.save(); ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H);
   // a flyover card sits over a photo of the course when the round has one, darkened so the words stay easy to read
@@ -683,7 +685,7 @@ export function drawThumb(ctx, W, H, frame, m, look, logo) {
 }
 /** The round stats card: a column for each side, a row for each figure, the best in each row lit. Rows arrive one after another. */
 export function drawStats(ctx, W, H, m, look, time = 9, len = 0) {
-  const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3, n = m.cols.length;
+  const t = cardTheme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3, n = m.cols.length;
   ctx.save(); ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H); ctx.textBaseline = 'middle';
   const cw = Math.min(W - 8 * u, 96 * u), x0 = (W - cw) / 2, lw = tall ? 0 : cw * 0.34, colw = (cw - lw) / n, rh = tall ? 9.2 * u : 6.4 * u, hh = 6 * u;
   const total = 13 * u + hh + m.rows.length * rh, y0 = Math.max(4 * u, (H - total) / 2);
@@ -724,7 +726,7 @@ export function drawStats(ctx, W, H, m, look, time = 9, len = 0) {
  */
 export function drawInfo(ctx, W, H, m, look, photos, time = 9, len = 0, logo = null) {
   if (!m) return;
-  const t = theme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
+  const t = cardTheme(look), u = unit(W, H), tall = H > W, ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
   const a = len ? ease(time / 0.4) : 1, out = len ? Math.min(1, Math.max(0, (len - time) / 0.3)) : 1, cx = W / 2;
   const people = m.people || [], duo = people.length === 2, solo = people.length === 1 ? people[0] : null, rows = m.rows || [], grid = m.grid || [];
   const cw = Math.min(W - 8 * u, 76 * u), x0 = (W - cw) / 2, mark = m.logo && logo && (logo.naturalWidth || logo.width) ? logo : null;
@@ -960,7 +962,7 @@ export function drawMeet(ctx, W, H, m, look, photos, time = 1, len = 0) {
 }
 /** What an introduction plays over when there is no filmed intro: the board colour, with the game's name large and faint on the far side. */
 export function drawMeetBack(ctx, W, H, look, words) {
-  const t = theme(look), u = unit(W, H), right = look.meetSide === 'right', tall = H > W;
+  const t = cardTheme(look), u = unit(W, H), right = look.meetSide === 'right', tall = H > W;
   ctx.save(); ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H);
   const g = ctx.createRadialGradient(right ? W * 0.25 : W * 0.75, H * 0.5, 0, right ? W * 0.25 : W * 0.75, H * 0.5, W * 0.6); g.addColorStop(0, t.sh); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.textBaseline = 'middle'; ctx.textAlign = tall ? 'center' : right ? 'left' : 'right';
@@ -971,11 +973,11 @@ export function drawMeetBack(ctx, W, H, look, words) {
 }
 
 /** Fill the frame with the look's board colour: the plain background for the opening card and the closing scorecard. */
-export function drawPlain(ctx, W, H, look) { ctx.save(); ctx.fillStyle = theme(look).bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+export function drawPlain(ctx, W, H, look) { ctx.save(); ctx.fillStyle = cardTheme(look).bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
 
 /** `over` 0 to 1 draws the card on top of whatever is already in the frame, at that strength, with a tint so the words stay readable. */
 export function drawCard(ctx, W, H, m, look, photos, over = null) {
-  const t = theme(look), u = unit(W, H), tall = H > W, pad = 5 * u, many = m.sides.length > 6;
+  const t = cardTheme(look), u = unit(W, H), tall = H > W, pad = 5 * u, many = m.sides.length > 6;
   ctx.save();
   if (over != null) { ctx.globalAlpha = Math.max(0, Math.min(1, over)); ctx.save(); ctx.globalAlpha *= 0.72; ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   else { ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H); }
