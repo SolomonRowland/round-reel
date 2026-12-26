@@ -160,6 +160,42 @@ export function holeNo(r, i) {
   return base + ((s - base + i) % 9) + 1;
 }
 
+/**
+ * Video ideas: the kinds of golf video people already watch, each with the format, cards and words it needs.
+ * `players` is how many it takes. `hook` is the front of the YouTube title: true means the words typed as the stakes.
+ */
+export const IDEAS = [
+  { id: 'match', name: '1 v 1 Match', players: 2, format: 'match', look: { stakes: true, h2h: true }, stakes: 'Loser Buys Lunch' },
+  { id: 'scramble', name: '2 v 2 Scramble', players: 4, format: 'scramble', teams: true, look: { stakes: true }, stakes: 'Losers Buy the Drinks' },
+  { id: 'solo', name: 'Solo Round', players: 1, format: 'stroke', look: {} },
+  { id: 'break', name: 'Break 90', players: 1, format: 'stroke', holes: 18, look: { stakes: true }, stakes: 'Can I Break 90?', eye: 'THE CHALLENGE', hook: true },
+  { id: 'three', name: 'Three Club Challenge', players: 1, format: 'stroke', look: { stakes: true }, stakes: 'Three Clubs Only', eye: 'THE CHALLENGE', hook: 'Three Club Challenge' },
+  { id: 'ctp', name: 'Closest to the Pin', players: 2, format: 'stroke', look: { contest: true }, contest: 'ctp', hook: 'Closest to the Pin Challenge' },
+  { id: 'skins', name: 'Skins Game', players: 2, format: 'skins', look: { stakes: true }, stakes: 'Every Hole Is Worth a Skin' },
+];
+export const ideaOf = (r) => IDEAS.find((x) => x.id === r.idea) || null;
+/** Sets a round up for a video idea: its format, sides, cards and words. Players are not added or removed. */
+export function applyIdea(r, id) {
+  const x = IDEAS.find((i) => i.id === id); if (!x) return r;
+  dropIdea(r); // one idea at a time: what the last one switched on goes back first
+  r.ideaWas = { look: Object.fromEntries(Object.keys(x.look).map((k) => [k, !!(r.look || {})[k]])), stakes: r.stakes || '', contest: r.contest ? { ...r.contest } : null };
+  r.idea = id; r.format = x.format; if (x.holes) r.holes = x.holes;
+  r.teams = !!x.teams; r.autoTeams = !!x.teams;
+  if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; });
+  r.look = { ...(r.look || {}), ...x.look };
+  if (x.stakes) r.stakes = x.stakes;
+  if (x.contest) { const h = r.pars.slice(0, r.holes).findIndex((p) => p === 3); r.contest = { v: {}, ...(r.contest || {}), type: x.contest, h: h >= 0 ? h : Math.min(r.holes - 1, 2), auto: true }; } // the first par 3, where a closest to the pin is played
+  return r;
+}
+/** Lets go of a round's video idea. The cards and words it set go back to what they were, unless they were changed by hand since. The format stays. */
+export function dropIdea(r) {
+  const x = ideaOf(r), was = r.ideaWas; delete r.idea; delete r.ideaWas;
+  if (!x || !was) return r;
+  if (r.look) for (const k of Object.keys(x.look)) if (r.look[k] === x.look[k]) r.look[k] = was.look[k];
+  if (x.stakes && r.stakes === x.stakes) r.stakes = was.stakes;
+  if (x.contest && r.contest && r.contest.auto) { if (was.contest) r.contest = was.contest; else delete r.contest; }
+  return r;
+}
 export function newRound(base = {}) {
   return {
     id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -543,7 +579,11 @@ const upper = (x) => String(x || '').trim().toUpperCase();
 const handicapOf = (r, p) => { const v = p.hcpx != null && p.hcpx !== '' ? +p.hcpx : p.hcp; return v != null && v !== '' && (r.hcp && r.hcp.on || +v > 0) ? String(Math.round((+v || 0) * 10) / 10) : ''; };
 const faceOf = (r, p) => { const s = sides(r).find((x) => x.members.includes(p)); return { id: p.id, initial: ((p.name || '?').trim()[0] || '?').toUpperCase(), color: s ? s.color : COLORS.Blue }; };
 /** The hole a shot challenge is played on, or -1 when none is set up. */
-export const contestHole = (r) => (r.contest && r.contest.h >= 0 && r.contest.h < r.holes ? r.contest.h : -1);
+export const contestHole = (r) => {
+  if (!r.contest) return -1;
+  if (r.contest.auto) { const h = r.pars.slice(0, r.holes).findIndex((p) => p === 3); if (h >= 0) return h; } // set by a video idea: the first par 3, whatever course is picked afterwards
+  return r.contest.h >= 0 && r.contest.h < r.holes ? r.contest.h : -1;
+};
 /**
  * Each player's distance in the shot challenge, best first. A typed figure wins; for Longest Drive a player with
  * nothing typed gets the yards noted on their tee shot at that hole.
@@ -602,7 +642,7 @@ export function infoModel(r, look, kind) {
   const S = sides(r);
   if (kind === 'stakes') {
     const text = (r.stakes || '').trim(); if (!text) return null;
-    return { eye: 'THE STAKES', title: upper(text), sub: formatName(r) + ' \u00b7 ' + r.holes + ' holes', people: S.length === 2 ? S.map((s) => ({ face: faces(s)[0], name: upper(s.name), color: s.color, lines: [] })) : null, vs: S.length === 2 };
+    return { eye: (ideaOf(r) || {}).eye || 'THE STAKES', title: upper(text), sub: formatName(r) + ' \u00b7 ' + r.holes + ' holes', people: S.length === 2 ? S.map((s) => ({ face: faces(s)[0], name: upper(s.name), color: s.color, lines: [] })) : null, vs: S.length === 2 };
   }
   if (kind === 'h2h') {
     if (S.length !== 2) return null;
@@ -860,7 +900,8 @@ export function youtubeKit(r, look) {
   const names = S.map((s) => s.name.trim()).filter(Boolean), clock = (t) => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + sec : m + ':' + sec; };
   const who = names.length === 1 ? names[0] : names.length === 2 ? names[0] + ' vs ' + names[1] : names.length <= 4 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names.length + ' Players';
   const what = names.length === 1 ? Holes + (course ? ' at ' + course : '') : formatName(r) + (course ? ' at ' + course : ', ' + Holes);
-  let title = (who + ' | ' + what).replace(/\s+/g, ' ').trim();
+  const idea = ideaOf(r), hook = idea && idea.hook ? (idea.hook === true ? (r.stakes || '').trim() : idea.hook) : ''; // a video made from an idea leads with it
+  let title = (hook ? hook + ' | ' + who + (course ? ' at ' + course : '') : who + ' | ' + what).replace(/\s+/g, ' ').trim();
   if (title.length > 100) title = title.slice(0, 97).trim() + '...';
   // chapters: the start of each part of the video
   const chapters = []; let t = 0, last = null;

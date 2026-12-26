@@ -5,7 +5,7 @@ import {
   FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, youtubeKit, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
-  CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
+  IDEAS, ideaOf, applyIdea, dropIdea, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf } from './captions.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 106; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 107; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -679,6 +679,7 @@ function players() {
   freshen(r);
   const f = rules(r), c = r.custom;
   return `${head('Format and Players', 'home', 'Step 1 of 2')}
+  <div class="col"><h2>Video Idea</h2>${dropdown('idea', 'Video Idea', (ideaOf(r) || { name: 'Start From an Idea' }).name, chips('idea', IDEAS, r.idea))}${ideaOf(r) && r.players.length < ideaOf(r).players ? `<p class="muted">${esc(ideaOf(r).name)} takes ${ideaOf(r).players} players. Tap Add a Player.</p>` : ''}</div>
   <div class="col"><h2>Format</h2>${dropdown('format', 'Format', (FORMATS.find((x) => x.id === r.format) || f).name, chips('format', FORMATS, r.format))}<p class="muted">${r.players.length === 1 && !r.teams ? 'With one player this is a solo round: your strokes and your score to par, with no winner or versus cards.' : esc(f.note)}</p></div>
   ${r.format === 'custom' && c ? `<div class="card pad col"><h2>Design Your Game</h2>
     <label class="col" style="gap:4px">Name<input type="text" data-custom-name maxlength="22" value="${esc(c.name)}"></label>
@@ -1800,7 +1801,7 @@ const ACT = {
   'tpl-save'() { const d = S.tdraft; if (!d) return; keepTpl(d.tplName, d.look, d.tplId); S.tdraft = null; save(); go('layouts'); },
   'tpl-keep'() { const t = keepTpl(ui.saveName, S.draft.look); ui.saveName = ''; ui.msg = 'Saved as “' + t.name + '”. It is on the Layouts tab.'; change(); },
   'tpl-del'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; ask('Delete this layout?', 'This deletes the saved layout “' + t.name + '”. Rounds and videos already made with it are not affected.', async () => { S.templates = S.templates.filter((x) => x.id !== d.id); save(); }); },
-  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
+  'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; if (ideaOf(S.draft)) Object.assign(S.draft.look, ideaOf(S.draft).look); if (t.pro) S.draft.look.tracer = !!t.look.tracer; save(); go('players'); },
   'tpl-pro-reset'() { const t = proTpl(); if (t) { t.look = JSON.parse(JSON.stringify(PRO_LOOK)); t.name = 'Pro Layout'; } ui.msg = 'Pro Layout is back to how it came.'; change(); },
   'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = 'studios'; save(); go('studio'); },
   open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
@@ -2097,8 +2098,12 @@ app.addEventListener('click', (ev) => {
     if (d.rshape) t.shape = d.rshape; else t.par = +d.rpar;
     return change();
   }
+  if (d.idea && r === S.draft) { // a video idea sets the format, the sides and the cards in one tap. Tapping the chosen one lets go of it
+    if (r.idea === d.idea) dropIdea(r); else { applyIdea(r, d.idea); ui.hcustom = false; ui.padd = r.players.length < ideaOf(r).players; }
+    return change();
+  }
   if (d.format) {
-    r.format = d.format; if (d.format === 'custom' && !r.custom) r.custom = newCustom();
+    delete r.idea; delete r.ideaWas; r.format = d.format; if (d.format === 'custom' && !r.custom) r.custom = newCustom();
     // team games switch Sides to Teams; leaving one switches back, unless Teams was picked by hand
     if (TEAM_FORMATS.includes(d.format)) { if (!r.teams) { r.teams = true; r.autoTeams = true; r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); } }
     else if (r.autoTeams) { r.teams = false; r.autoTeams = false; }
@@ -2108,7 +2113,7 @@ app.addEventListener('click', (ev) => {
   if (d.ccount) { r.custom.count = d.ccount; return change(); }
   if (d.cpoint) { r.custom.points[d.cpoint] = Math.max(-10, Math.min(20, r.custom.points[d.cpoint] + +d.d)); return change(); }
   if (d.holes) { if (d.holes === 'custom') { ui.hcustom = true; if ([9, 18].includes(r.holes)) r.holes = 3; } else { ui.hcustom = false; r.holes = +d.holes; } if (r.contest && r.contest.h >= r.holes) r.contest.h = -1; return change(); }
-  if (d.teams) { r.teams = d.teams === '1'; r.autoTeams = false; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
+  if (d.teams) { delete r.idea; delete r.ideaWas; r.teams = d.teams === '1'; r.autoTeams = false; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
   if (d.preview) { ui.preview = d.preview; redraw(); if (d.preview === 'recap') paint(true); return; }
   if (d.between) { k.between = d.between; ui.preview = 'recap'; return change(); }
   if (d.fit) { k.fit = d.fit; return change(); }
@@ -2142,7 +2147,7 @@ app.addEventListener('click', (ev) => {
   if (d.trstyle) { r.look.traceStyle = d.trstyle; return change(); }
   if (d.trwidth) { r.look.traceWidth = +d.trwidth; return change(); }
   if (d.hcpmode) { r.hcp = { ...(r.hcp || {}), on: true, mode: d.hcpmode }; return change(); }
-  if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); if (t.pro) r.look.tracer = !!t.look.tracer; loadFonts([r.look.font]).then(() => paint()); } return change(); }
+  if (d.useTpl) { const t = S.templates.find((x) => x.id === d.useTpl); if (t) { r.look = fullLook(t.look); if (ideaOf(r)) Object.assign(r.look, ideaOf(r).look); if (t.pro) r.look.tracer = !!t.look.tracer; loadFonts([r.look.font]).then(() => paint()); } return change(); }
   if (d.introBg) { k.introBg = d.introBg; ui.preview = 'intro'; return change(); }
   if (d.finalBg) { k.finalBg = d.finalBg; ui.preview = 'final'; return change(); }
   if (d.mlev) { const it = timeline(r, lookOf(r))[ui.sel]; if (it) { r.mlev = r.mlev || {}; r.mlev[partKey(it)] = +d.mlev; } return change(); }
@@ -2212,7 +2217,7 @@ app.addEventListener('input', (ev) => {
   else if (d.lookText) { r.look[d.lookText] = el.value.slice(0, 44); save(); paint(); }
   else if ('xto' in d) { ui.xto = el.value; redraw(); }
   else if (d.rx === 'stakes') { r.stakes = el.value.slice(0, 40); save(); paint(); }
-  else if (d.rx === 'contestH') { r.contest = { type: 'ctp', v: {}, ...(r.contest || {}), h: +el.value }; save(); if (view() === 'studio') redraw(); else paint(); }
+  else if (d.rx === 'contestH') { r.contest = { type: 'ctp', v: {}, ...(r.contest || {}), h: +el.value, auto: false }; save(); if (view() === 'studio') redraw(); else paint(); }
   else if (d.cv) { const n = parseFloat(el.value), c = (r.contest = { type: 'ctp', h: -1, ...(r.contest || {}) }); c.v = c.v || {}; if (n > 0) c.v[d.cv] = Math.min(999, Math.round(n * 10) / 10); else delete c.v[d.cv]; save(); paint(); }
   else if ('hnote' in d) { r.hnotes = r.hnotes || {}; const v = el.value.slice(0, 44); if (v.trim()) r.hnotes[+d.hnote] = v; else delete r.hnotes[+d.hnote]; save(); paint(); }
 

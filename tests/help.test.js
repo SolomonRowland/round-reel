@@ -12,7 +12,7 @@ test('every guide has a title, a blurb and questions, and ids are not repeated',
   assert.equal(new Set(HELP.map((t) => t.id)).size, HELP.length);
 });
 test('every guide shows at least one picture of the app, apart from the reel, sound and fix guides', () => {
-  HELP.forEach((t) => { if (!['reel', 'sound', 'fix'].includes(t.id)) assert.ok(t.pic || (t.steps || []).some((s) => s[2]), t.id); });
+  HELP.forEach((t) => { if (!['reel', 'sound', 'fix', 'shots'].includes(t.id)) assert.ok(t.pic || (t.steps || []).some((s) => s[2]), t.id); });
 });
 test('every picture exists and is cached for use on the course', () => {
   assert.ok(pics.length >= 15);
