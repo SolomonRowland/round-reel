@@ -106,6 +106,13 @@ export const PRO_LOOK = {
 };
 /** Pro Match: the same look, set up for two sides going head to head. It adds the versus card before the first tee and the best player card at the end. */
 export const PRO_MATCH_LOOK = { ...PRO_LOOK, h2h: true, potr: true };
+/**
+ * Quick Start: the simple layout, for a first video and for the Free plan. A compact black scoreboard, the opening
+ * card, the scorecard after each hole, the final card, one song and a fade between holes. No tracer, no captions,
+ * no replays and no extra cards, so there is nothing to set up. The match one adds who leads at each tee.
+ */
+export const QUICK_LOOK = { ...DEFAULT_LOOK, ...EXTRA_OFF, theme: 'Black', accent: 'Yellow', style: 'Broadcast', full: false, shotInfo: false, fade: true, tracer: false, captions: false, replay: false, meet: false, holeCards: false, stats: false, status: false, music: { on: true, track: 'sunny', vol: 0.4, lift: true, duck: true } };
+export const QUICK_MATCH_LOOK = { ...QUICK_LOOK, status: true };
 
 /**
  * Clubs in bag order: id, name, the short label for a small button, and a typical distance in yards

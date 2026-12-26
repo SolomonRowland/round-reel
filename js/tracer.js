@@ -45,6 +45,21 @@ function curve(a, m, b) {
  * (view) and how thin the far end of the line is drawn (far). `upright` says the clip is taller than wide.
  * Tracers drawn before Version 44 were kept as a start, a pull point and an end; they keep their line.
  */
+/**
+ * A putt's line: one smooth curve through the ball, three points along the roll and the place it stops. Each point
+ * bends the line on its own, so a putt can break one way and then the other. Returns where each point sits along
+ * the line (0 to 1, by distance), which is how `through` finds its way.
+ */
+function stops(pts) { const at = [0]; for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.max(1e-6, Math.sqrt(hyp(pts[i - 1], pts[i])))); return at.map((v) => v / at[at.length - 1]); }
+function through(pts, at, t) {
+  t = clamp(t, 0, 1); let i = 0; while (i < pts.length - 2 && t > at[i + 1]) i++;
+  const p1 = pts[i], p2 = pts[i + 1], t1 = at[i], t2 = at[i + 1], u = (t - t1) / (t2 - t1);
+  // the slope at each point looks at its neighbours, so the curve passes through every point without a corner
+  const slope = (k) => { const lo = Math.max(0, k - 1), hi = Math.min(pts.length - 1, k + 1), dt = at[hi] - at[lo]; return [(pts[hi][0] - pts[lo][0]) / dt, (pts[hi][1] - pts[lo][1]) / dt]; };
+  const m1 = slope(i), m2 = slope(i + 1), h = t2 - t1, u2 = u * u, u3 = u2 * u;
+  const f = (d) => (2 * u3 - 3 * u2 + 1) * p1[d] + (u3 - 2 * u2 + u) * h * m1[d] + (-2 * u3 + 3 * u2) * p2[d] + (u3 - u2) * h * m2[d];
+  return [f(0), f(1)];
+}
 export function shapeOf(tr, upright) {
   let sh;
   if (tr.a && tr.m && tr.b) sh = curve(tr.a, tr.m, tr.b);
@@ -56,6 +71,7 @@ export function shapeOf(tr, upright) {
     for (let i = 0; i < 12; i++) { t = curve(a, m, b).tm; m = bez(a, c, b, t); }
     sh = curve(a, m.map(r4), b);
   }
+  if (tr.putt && tr.p && tr.q && tr.a && tr.m && tr.b) { sh.pts = [tr.a, tr.p, tr.m, tr.q, tr.b]; sh.at = stops(sh.pts); sh.air = false; sh.tm = sh.at[2]; } // a putt rolls: no top, and the line goes through all five points
   const dur = Math.max(0.2, tr.dur || 3);
   sh.view = sh.air ? view(sh.ratio, dur, camera(sh, dur, !!upright)) : null;
   const K = sh.view ? sh.view.K : ROLL_K;
@@ -68,6 +84,7 @@ export function shapeOf(tr, upright) {
 const late = (sh, t) => { if (t <= sh.tm) return 0; const g = (x) => (x - sh.tm) * (x - sh.tm) * (1 - x); return g(t) / g(sh.tn); };
 /** The point of the line at `t` (0 at the hit, 1 at the landing), in the clip's own picture. */
 export function pointAt(sh, t) {
+  if (sh.pts) return through(sh.pts, sh.at, t);
   const q = bez(sh.a, sh.c, sh.b, t);
   if (sh.k) q[0] += sh.k * late(sh, t);
   return q;
@@ -220,9 +237,9 @@ export function tidy(d) {
   if (d.sync && d.sync.length) tr.sync = d.sync.filter((s) => s[0] > 0 && s[0] < tr.dur);
   if (tr.sync && !tr.sync.length) delete tr.sync;
   if (d.yd > 0) { tr.yd = Math.min(999, Math.round(d.yd)); if (d.ft) tr.ft = true; }
-  if (Math.abs(d.k) > 0.0015) tr.k = clamp(r4(d.k), -0.5, 0.5);
+  if (!d.putt && Math.abs(d.k) > 0.0015) tr.k = clamp(r4(d.k), -0.5, 0.5);
   if (d.ap > 0) tr.ap = Math.min(999, Math.round(d.ap));
-  if (d.putt) tr.putt = true; // a putt: the line goes as soon as the ball has dropped or stopped
+  if (d.putt) { tr.putt = true; if (d.p && d.q) { tr.p = d.p.map(r4); tr.q = d.q.map(r4); } } // a putt: the line goes as soon as the ball has dropped or stopped
   const cam = trimCam(d.cam, tr.t0, tr.dur); if (cam) tr.cam = cam; // how the camera moved, so the line stays on the course
   return tr;
 }

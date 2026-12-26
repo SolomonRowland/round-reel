@@ -159,3 +159,17 @@ test('the hit is found by its sound: a sharp crack in a quiet clip, and nothing 
   near(T.hitMoment(pcm, rate), 2.437, 0.01, 'the crack');
   assert.equal(T.hitMoment(noise, rate), -1); assert.equal(T.hitMoment(new Float32Array(100), rate), -1); assert.equal(T.hitMoment(new Float32Array(rate * 3), rate), -1, 'silence');
 });
+
+test('a putt is one smooth line through five points, so it can break both ways', async () => {
+  const T = await import('../js/tracer.js');
+  const tr = { putt: true, a: [0.5, 0.9], p: [0.56, 0.75], m: [0.5, 0.6], q: [0.44, 0.45], b: [0.5, 0.3], t0: 1, dur: 3 };
+  const sh = T.shapeOf(tr); assert.equal(sh.air, false);
+  const near = (x, y) => Math.abs(x - y) < 1e-6;
+  [tr.a, tr.p, tr.m, tr.q, tr.b].forEach((pt, i) => { const q = T.pointAt(sh, sh.at[i]); assert.ok(near(q[0], pt[0]) && near(q[1], pt[1]), 'through point ' + i); });
+  const xs = Array.from({ length: 41 }, (_, i) => T.pointAt(sh, i / 40)[0]); assert.ok(Math.max(...xs) > 0.55 && Math.min(...xs) < 0.45, 'right of the line, then left of it');
+  const ys = Array.from({ length: 41 }, (_, i) => T.pointAt(sh, i / 40)[1]); for (let i = 1; i < ys.length; i++) assert.ok(ys[i] < ys[i - 1] + 1e-9, 'it keeps going up the picture, with no loop');
+  const at = T.traceAt(tr, sh, 2.5); assert.ok(at.t > 0.5 && at.t < 1, 'it rolls out and slows: ' + at.t);
+  const saved = T.tidy({ ...tr, sync: [], k: 0.2 }); assert.deepEqual(saved.p, [0.56, 0.75]); assert.equal(saved.putt, true); assert.equal(saved.k, undefined);
+  // an older putt with only a middle point keeps its line
+  assert.equal(T.shapeOf({ putt: true, a: tr.a, m: tr.m, b: tr.b, t0: 1, dur: 3 }).pts, undefined);
+});
