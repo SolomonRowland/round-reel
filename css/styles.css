@@ -557,3 +557,13 @@ button.av.photo{padding:0}
 /* Round Reel draws its own captions into the picture. The browser's player must not add a second line of its own on top. */
 video::-webkit-media-text-track-container,video::-webkit-media-text-track-display{display:none!important}
 video::cue{color:transparent;background:transparent;text-shadow:none}
+
+/* Filming tips: the sheet before the first filming, and Settings, Pro Tips */
+.tour.tips{bottom:0;align-items:center}
+.tiplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;counter-reset:tip}
+.tiplist li{counter-increment:tip;display:grid;grid-template-columns:28px 1fr;column-gap:10px;row-gap:2px;align-items:start}
+.tiplist li:before{content:counter(tip);grid-row:1/3;width:28px;height:28px;border-radius:50%;background:var(--pine);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+.tiplist b{font-size:16px;color:var(--ink)}
+.tiplist span{grid-column:2;font-size:14px;line-height:1.4;color:var(--muted,#5b6a62)}
+.tiplist.big{gap:16px}.tiplist.big span{font-size:15px}
+.qsn{flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:var(--pine);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}

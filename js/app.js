@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 121; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 122; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -391,6 +391,8 @@ function seatIn(r, key) {
   return true;
 }
 const SET_ICONS = {
+  quick: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-2 5.5 6 3.5-6 3.5z'],
+  tips: ['M12 2l2.9 6.3 6.6.7-5 4.6 1.5 6.7L12 16.9 5.9 20.3l1.5-6.7-5-4.6 6.7-.7z'],
   profile: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z'],
   golf: ['M6.5 20V4h2v1l10 3.5-10 3.5v8z'],
   rounds: ['M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z'],
@@ -521,6 +523,21 @@ function settings() {
   <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match Phone']].map(([id, n]) => `<button data-theme-pick="${id}" aria-pressed="${p.theme === id}">${n}</button>`).join('')}</div>
   <p class="muted">This changes the app only. The look of your videos is set in each layout.</p>
   ${saveBtn}`;
+  if (page === 'tips') return `${head('Pro Tips', 'settings')}
+    <p class="note">How to film golf that looks good, most important first.</p>
+    <div class="card pad"><ol class="tiplist big">${TIPS.map(([t, x]) => `<li><b>${t}</b><span>${x}</span></li>`).join('')}</ol></div>`;
+  if (page === 'start') return `${head('Quick Start', 'settings')}
+    <p class="note">From nothing to a finished video in seven steps. Tap a step to go there.</p>
+    <div class="card">${[
+      ['settings/profile', 'Set Up Your Profile', 'Your name and photo fill in Player 1 on every round'],
+      ['layouts', 'Pick or Design a Layout', 'Pro Solo and Pro Match are ready, or build your own look'],
+      ['home', 'Create a Video', 'Tap Create a Video, choose Round, then set the course, players and game'],
+      ['settings/tips', 'Film Each Shot', 'Pick who is hitting, tap record, tap again to stop. Read the Pro Tips first'],
+      ['settings/help', 'Enter the Scores', 'After each hole, tap in what everyone made. The scoreboard does the rest'],
+      ['studios', 'Open the Studio', 'Trim clips, add a tracer, set the moment the putt drops, write captions'],
+      ['studios', 'Build and Save', 'On the Build tab, tap Build Video, then save it to your phone or share it'],
+    ].map(([to, t, x], i) => `<button class="srow" data-go="${to}"><span class="qsn">${i + 1}</span><span class="t"><b>${t}</b><span>${x}</span></span><span class="go">${svg(CHEV)}</span></button>`).join('')}</div>
+    <button class="btn" data-act="tour-start">Take the Tour</button>`;
   if (page === 'plan') {
     // What each plan holds. Nothing is charged for yet and nothing is locked: this page shows what the plans will be.
     const YES = '<i class="mk y" aria-label="Included">' + svg(['M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6 11-11L19.1 6.6z']) + '</i>', NO = '<i class="mk n" aria-label="Not included">' + svg(['M18.3 7.1 16.9 5.7 12 10.6 7.1 5.7 5.7 7.1 10.6 12l-4.9 4.9 1.4 1.4 4.9-4.9 4.9 4.9 1.4-1.4-4.9-4.9z']) + '</i>';
@@ -575,6 +592,8 @@ function settings() {
     ${srow('settings/plan', SET_ICONS.plan, 'Subscription', 'Free and Pro \u00b7 everything is unlocked while Round Reel is in testing')}
   </div>
   <div class="card">
+    ${srow('settings/start', SET_ICONS.quick, 'Quick Start', 'Seven steps from nothing to a finished video')}
+    ${srow('settings/tips', SET_ICONS.tips, 'Pro Tips', 'How to film golf that looks good')}
     ${srow('settings/help', SET_ICONS.help, 'Help Center', 'Guides for filming, the Shot Tracer, scoring and saving')}
     ${srow('settings/version', SET_ICONS.version, 'Version History', 'Version ' + VNAME + ' · ' + (newer ? 'Version ' + versionName(ui.latest) + ' is ready' : ui.latest > 0 ? 'you have the newest' : ui.latest === -1 ? 'could not check' : 'checking…'), newer ? 'Update' : '')}
     ${srow('settings/storage', SET_ICONS.storage, 'Storage', (ui.store ? mb(ui.store.usage) + ' used · ' : '') + S.rounds.length + (S.rounds.length === 1 ? ' round' : ' rounds') + ' on this phone')}
@@ -637,6 +656,27 @@ const TOUR = [
   { t: 'Shot Tracer', x: 'In the Studio, pick a shot and tap Add a Tracer. Five steps draw a line on the ball\u2019s flight: impact, landing, apex, flight and speed.', go: 'studios', ic: ['M4 20C7 6 13 3 20 12l-1.6 1.2C13 6 9 8 6 20z'] },
   { t: 'Settings and Help', x: 'The gear at the top right holds your profile, microphone and storage. The Help Center there explains every screen, and you can take this tour again any time.', go: 'home', ic: GEAR },
 ];
+/** What makes a clip look good, most important first. The first four are shown once before the first filming; all of them are Settings, Pro Tips. */
+const TIPS_KEY = 'round-reel-tips';
+const TIPS = [
+  ['Be Still', 'Hold the phone with both hands, elbows in, and stay calm. A steady picture is the biggest difference between a home video and a real one, and the Shot Tracer needs it.'],
+  ['Start Early, Stop Late', 'Start recording before the swing starts, and keep filming until the ball has landed and stopped. You can always trim a clip. You cannot add what was never filmed.'],
+  ['Stand Back', 'Film from a distance so the whole golfer is in the picture, head to feet, with room above for the ball to fly.'],
+  ['Zoom on Purpose', 'Pick your zoom before the swing and leave it. If you zoom while filming, make it one slow, deliberate move.'],
+  ['Get a Gimbal or a Tripod', 'A phone gimbal or a small tripod is the best thing you can buy for golf video. Walking shots turn smooth and swing shots stay locked.'],
+  ['Film Down the Line', 'For full swings, stand behind the golfer looking at the target. That is the view where a tracer looks best and the ball is easiest to follow.'],
+  ['Put the Sun Behind You', 'Light on the golfer, not in the lens. Wipe the lens before the round, too.'],
+  ['Talk to the Camera', 'Say the hole, the distance and the club before the shot, and react after it. Stay close to the phone so the wind does not drown you out. Captions pick up what you say.'],
+  ['Film the Putt From Behind', 'Get low behind the ball or behind the hole, and keep rolling until the ball drops. That is the moment Set Score uses in the Studio.'],
+  ['Film More Than Golf', 'The walk, the view, the laugh after a bad bounce. Add them as extras. They are what make a round feel like a story.'],
+  ['Get the Phone Ready', 'Charge it, free up storage, and turn on Do Not Disturb so a call does not cut a clip.'],
+  ['Film What You Like', 'There is no wrong way. Short clips, steady hands, and have fun with it.'],
+];
+const tipsDue = () => { if (window.RR_TIPS != null ? !window.RR_TIPS : navigator.webdriver) return false; try { return !localStorage.getItem(TIPS_KEY); } catch (e) { return false; } };
+const tipsSheet = () => (view() === 'film' && ui.tour == null && tipsDue() ? `<div class="tour tips" role="dialog" aria-label="Filming tips"><div class="toursheet col">
+    <div class="row"><span class="touric">${svg(CAMERA).replace('width="22" height="22"', 'width="28" height="28"')}</span><div class="grow"><span class="tourn">Before You Film</span><h2>Four Quick Tips</h2></div></div>
+    <ol class="tiplist">${TIPS.slice(0, 4).map(([t, x]) => `<li><b>${t}</b><span>${x}</span></li>`).join('')}</ol>
+    <div class="row"><button class="btn ghost" data-act="tips-more">More Pro Tips</button><button class="btn primary grow" data-act="tips-done">Got It</button></div></div></div>` : '');
 const tour = () => { const i = ui.tour; if (i == null) return ''; const s = TOUR[i], last = i === TOUR.length - 1;
   return `<div class="tour" role="dialog" aria-label="Tour, step ${i + 1} of ${TOUR.length}"><div class="toursheet col">
     <div class="row"><span class="touric">${svg(s.ic).replace('width="22" height="22"', 'width="28" height="28"')}</span><div class="grow"><span class="tourn">${i + 1} of ${TOUR.length}</span><h2>${s.t}</h2></div></div>
@@ -1485,7 +1525,7 @@ function render() {
   if (v !== 'studio') ui.trx = null;
   if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
   app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel', 'welcome'].includes(v) ? '' : 'tabbed';
-  app.innerHTML = html + photoSheet() + cropper() + asker() + noter() + misser() + building() + tour();
+  app.innerHTML = html + photoSheet() + cropper() + asker() + noter() + misser() + building() + tour() + tipsSheet();
   tidyTitles(app);
   paintCrop();
   if (v === 'film') {
@@ -2211,6 +2251,8 @@ const ACT = {
   'tour-done'() { ui.tour = null; const setup = ui.first && !profile().name; try { localStorage.setItem(TOUR_KEY, setup ? 'profile' : '1'); } catch (e) { /* private mode */ } ui.first = false; if (setup) return go('welcome'); if (view() !== 'home') go('home'); else redraw(); },
   'welcome-done'() { const p = profile(); if (!String(p.name || '').trim()) { ui.msg = 'Add your name to continue.'; return redraw(); } try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ } ui.msg = ''; save(); go('home'); },
   'tour-start'() { go('home'); tourTo(0); },
+  'tips-done'() { try { localStorage.setItem(TIPS_KEY, '1'); } catch (e) { /* private mode */ } redraw(); },
+  'tips-more'() { try { localStorage.setItem(TIPS_KEY, '1'); } catch (e) { /* private mode */ } go('settings/tips'); },
   'export-hl'() { ui.hl = true; ui.stab = 'build'; runExport(true); },
   'export-short'() { ui.hl = 'short'; ui.stab = 'build'; runExport('short'); },
   async protect() { await keepStorage(); await measureStorage(); ui.msg = ui.store && ui.store.kept ? '' : 'The phone did not agree yet. On an iPhone, add Round Reel to the Home Screen and open it from there, then try again.'; change(); },

@@ -116,6 +116,8 @@ export function tracerEditor(root, o) {
       <p>Play the clip and watch the ball. Pause where it lands, <b>tap the landing spot</b>, then press Set Landing.</p>
       <p class="muted">Ball left the picture? Tap where it left.</p>
       <button class="btn trx-go" data-tx="setB" ${d.b ? '' : 'disabled'}>Set Landing</button>
+      <p class="muted">Clip stops before the ball comes down? Tap where it was heading, then press this instead. The line will still be in flight when the clip ends.</p>
+      <button class="btn" data-tx="setCut" ${d.b ? '' : 'disabled'}>The Clip Ends Before It Lands</button>
       <button class="btn ghost" data-tx="tohit">Undo Impact</button>`;
     if (s.step === 'apex') return `${steps(3)}<h2>Set apex</h2>
       <p>${putt ? 'Drag the <b>Middle</b> dot onto the path the ball rolled along, or tap the spot,' : 'Drag <b>Top</b> to the highest point the ball reached, or tap that spot,'} then press Set Apex.</p>
@@ -128,7 +130,7 @@ export function tracerEditor(root, o) {
       <button class="btn" data-tx="next">Next: Match the Speed</button>
       <button class="btn ghost" data-tx="toapex">Back to the Apex</button>
       <button class="btn ghost" data-tx="again">Start Over</button>`;
-    return `${steps(5)}<h2>Match the speed</h2>
+    return `${steps(5)}<h2>Match the speed</h2>${d.cut ? '<p class="note">This clip ends before the ball lands, so the line is still in flight at the end. Use Time in the Air below if it runs too fast or too slow.</p>' : ''}
       <p><b>Hold the ring</b> and keep it on the ball. The clip plays in slow motion while you hold, and the line learns the ball\u2019s speed.</p>
       <div class="row"><button class="btn grow" data-tx="tostart">Back to the Hit</button><button class="btn grow" data-tx="watch">${icon(PLAY)} Watch It</button></div>
       ${n ? `<p class="note">Speed matched to the ball at ${n === 1 ? 'one moment' : n + ' moments'}. <button class="btn ghost" data-tx="unsync" style="min-height:32px">Undo the Matching</button></p>` : ''}
@@ -339,6 +341,9 @@ export function tracerEditor(root, o) {
   function landed() {
     const d = s.d;
     const air = s.landAt - d.t0; d.dur = Math.round((air > 0.25 ? air : Math.max(0.3, Math.min(guess, hi - d.t0))) * 100) / 100;
+    // The clip was cut before the ball came down: the flight is taken to be a little over half done when the picture
+    // stops, so the line is still on its way. Time in the Air on the last step sets it exactly.
+    if (s.cutShort) { const seen = Math.max(0.3, hi - d.t0); d.dur = Math.round(Math.max(seen + 0.6, seen / 0.6) * 100) / 100; d.cut = true; } else delete d.cut;
     d.m = topFor(d.a, d.b, putt, (c.w || W) / (c.vh || H)); d.k = 0; s.step = 'apex';
   }
   /* ---------- did the phone move? ---------- */
@@ -380,12 +385,13 @@ export function tracerEditor(root, o) {
       const d = s.d; if (!d.a) return;
       // the sound of the hit is known far more finely than one picture: when the clip is still on the picture the sound fell in, the hit is put at the sound
       const on = cur(); d.t0 = s.heard >= 0 && s.heard >= on - 0.002 && s.heard < on + frame ? Math.max(lo, s.heard - 0.006) : on;
-      delete d.b; delete d.m; d.sync = []; s.step = 'land'; s.jumped = false; s.dirty = true; camStart(); go();
+      delete d.b; delete d.m; d.sync = []; s.cutShort = false; s.step = 'land'; s.jumped = false; s.dirty = true; camStart(); go();
     },
     clearA: () => { delete s.d.a; s.snapped = false; refresh(); paint(); },
+    setCut: () => { s.cutShort = true; act.setB(); },
     setB: () => { const d = s.d; if (!d.b) return; if (!v.paused) v.pause(); s.landAt = cur(); s.dirty = true; if (s.cam === 'run') s.step = 'wait'; else landed(); go(); },
     setM: () => { s.step = 'flight'; s.dirty = true; go(); },
-    toland: () => { delete s.d.m; s.step = 'land'; go(); },
+    toland: () => { delete s.d.m; s.cutShort = false; s.step = 'land'; go(); },
     toapex: () => { s.step = 'apex'; go(); },
     next: () => { s.step = 'speed'; go(); if (v.paused) seek(Math.min(hi, s.d.t0 + frame * 1.5)); },
     prev: () => { s.step = 'flight'; go(); },

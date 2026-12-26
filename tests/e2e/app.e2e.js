@@ -35,7 +35,7 @@ try {
   // settings: the gear opens a list with one row per section, and each row opens its own page
   const title = (t) => page.waitForFunction((x) => (document.querySelector('h1') || {}).textContent === x, t); // a tap changes the page a moment later
   await page.click('.gear'); await page.waitForSelector('.srow');
-  assert.deepEqual(await page.locator('.srow b').allTextContents(), ['Profile', 'New Rounds', 'Players', 'Camera and Microphone', 'Appearance', 'Subscription', 'Help Center', 'Version History', 'Storage'], 'the sections of Settings');
+  assert.deepEqual(await page.locator('.srow b').allTextContents(), ['Profile', 'New Rounds', 'Players', 'Camera and Microphone', 'Appearance', 'Subscription', 'Quick Start', 'Pro Tips', 'Help Center', 'Version History', 'Storage'], 'the sections of Settings');
   await shot('01a-settings'); await noSideScroll('settings');
   await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); await page.fill('[data-prof=name]', 'Solo');
   await page.fill('[data-prof=hcp]', '12'); assert.equal(await page.locator('[data-club]').count(), 0, 'the bag starts empty'); await page.selectOption('[data-clubadd]', 'driver'); await page.selectOption('[data-clubadd]', '5w'); await page.click('[data-act=club-del][data-id="5w"]'); assert.equal(await page.locator('[data-club]').count(), 1, 'a club can be taken out'); await page.fill('[data-club=driver]', '255'); await noSideScroll('profile'); await page.click('[data-act=set-save]'); await page.waitForSelector('.srow');
