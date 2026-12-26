@@ -864,6 +864,28 @@ export function timeline(r, look) {
  * The best shots are the ones you starred and the ones that made a birdie or better. When that is fewer
  * than three, the last shot of every hole joins them, so there is always something to show.
  */
+export const SHORT_SECONDS = 58; // a Short stays under a minute, which every app that plays them allows
+/** How the video looks as a Short: upright, with only the scoreboard and the pop-ups, and nothing that needs a wide picture. */
+export const shortLook = (look) => ({ ...look, ...EXTRA_OFF, shape: 'tall', fit: 'fill', corner: 'tr', full: false, holeCards: false, status: false, fade: false, meet: false, stats: false, replay: false, counter: '', introBg: 'card', finalBg: 'color' });
+/**
+ * A Short cut from the round: the best shots, each kept to a few seconds from just before the hit, then the winner
+ * card. The shots are the ones the highlight reel picks. With more than fit, starred shots and scores under par stay.
+ */
+export function shortCut(r, look) {
+  const hl = highlightReel(r, { ...shortLook(look), shape: look.shape });
+  let shots = hl.filter((x) => x.k === 'clip' && !x.replay);
+  if (!shots.length) return [];
+  const end = hl.find((x) => x.k === 'winner'), room = SHORT_SECONDS - (end ? end.len : 0), MIN = 4, MAX = 9;
+  const most = Math.max(1, Math.floor(room / MIN));
+  if (shots.length > most) { const rank = (x) => (x.star ? 2 : 0) + (x.pop ? 1 : 0), keep = new Set(shots.map((x, i) => [x, i]).sort((a, b) => rank(b[0]) - rank(a[0]) || a[1] - b[1]).slice(0, most).map((p) => p[0])); shots = shots.filter((x) => keep.has(x)); }
+  const each = Math.min(MAX, room / shots.length);
+  const cut = shots.map((x) => {
+    const c = r.clips[x.i] || {}, hit = c.tr ? c.tr.t0 : c.hit, from = hit != null && hit - 1.5 > x.a && hit < x.b ? hit - 1.5 : x.a; // start just before the hit, when it is known
+    const a = Math.round(from * 10) / 10, b = Math.min(x.b, a + each);
+    return { ...x, a, b, len: Math.max(0, b - a), fadeIn: false, fadeOut: false };
+  }).filter((x) => x.len > 0.5);
+  return cut.length ? [...cut, ...(end ? [end] : [])] : [];
+}
 /** The name a part of the video is known by, for the things kept against it: its music level and its voiceover. */
 export const partKey = (it) => (it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k === 'info' ? 'info-' + it.kind : it.k);
 export function highlightReel(r, look) {

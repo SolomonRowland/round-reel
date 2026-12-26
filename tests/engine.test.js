@@ -489,3 +489,17 @@ test('video ideas set the format, the sides, the cards and the words', () => {
   d.look.stakes = true; E.applyIdea(d, 'match'); E.dropIdea(d); assert.equal(d.look.stakes, true, 'a card that was on before the idea stays on');
   for (const x of E.IDEAS) assert.ok(E.FORMATS.some((f) => f.id === x.format) && x.name && x.players >= 1, x.id);
 });
+
+test('a Short: the best shots, upright, under a minute, ending on the winner card', () => {
+  const r = round('stroke', false, [[4, 5, 4, 4], [3, 4, 5, 4], [4, 6, 4, 6]]); r.players = r.players.slice(0, 2); r.holes = 3; r.pars = [4, 4, 4]; r.done = true;
+  r.clips = []; for (let h = 0; h < 3; h++) for (let n = 0; n < 6; n++) r.clips.push({ id: 'c' + h + n, h, who: n % 2 ? 'p2' : 'p1', a: 0, b: 20, dur: 20, star: true });
+  r.clips[0].hit = 6; r.clips[1].tr = { t0: 9, dur: 3 };
+  const look = { ...E.PRO_LOOK }, sc = E.shortCut(r, look), shots = sc.filter((x) => x.k === 'clip'), total = sc.reduce((a, x) => a + x.len, 0);
+  assert.ok(total <= E.SHORT_SECONDS + 0.01, 'under a minute: ' + total);
+  assert.equal(sc[sc.length - 1].k, 'winner'); assert.ok(!sc.some((x) => x.k === 'intro' || x.k === 'final' || x.replay), 'no opening card, scorecard or replay');
+  assert.ok(shots.length >= 6 && shots.length < 18, 'more shots than fit are thinned out: ' + shots.length); assert.ok(shots.every((x) => x.len >= 4 - 0.01 && x.len <= 9.01));
+  assert.equal(shots.find((x) => x.id === 'c00').a, 4.5, 'a shot starts just before its hit'); assert.equal(shots.find((x) => x.id === 'c01').a, 7.5, 'or just before its tracer');
+  const k = E.shortLook(look); assert.equal(k.shape, 'tall'); assert.equal(k.holeCards, false); assert.equal(k.stakes, false);
+  r.clips = r.clips.slice(0, 2); const two = E.shortCut(r, look); assert.equal(two.filter((x) => x.k === 'clip').length, 2); assert.ok(two.every((x) => x.k !== 'clip' || x.len <= 9.01));
+  r.clips = []; assert.deepEqual(E.shortCut(r, look), []);
+});
