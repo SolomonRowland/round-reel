@@ -9,7 +9,7 @@ import { alone, holeNo, timeline, boardModel, fullModel, introModel, finalModel,
 import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { watchCamera, steadyPlan, steadyAt, STEADY_ZOOM } from './steady.js';
-import { ducker } from './music.js';
+import { ducker, cleaner } from './music.js';
 import { captionAt } from './captions.js';
 
 const CARD_CAPTION = 0.7; // on the opening and winner cards the players sit along the bottom, so captions ride above them
@@ -348,12 +348,13 @@ export async function exportRound(r, look, opts) {
       })();
       const ajob = (async () => {
         if (!as || !at || it.rate || !(await at.canDecode())) return; // a replay is silent: slowed sound is a growl, and the music carries it
-        const sink = new AudioSampleSink(at), first = await at.getFirstTimestamp();
+        const sink = new AudioSampleSink(at), first = await at.getFirstTimestamp(), clean = look.clean !== false ? cleaner() : null;
         await silence(aEnd, Math.max(0, base - aEnd));
         for await (const s of sink.samples(first + it.a, first + it.b)) {
           if (s.timestamp < first + it.a - 0.03) { s.close(); continue; }
           const o = to48k(s); s.close();
           if (!o) continue;
+          if (clean) clean(o);
           mix(o, o.length / 2, aEnd);
           const smp = new AudioSample({ data: o, format: 'f32', numberOfChannels: 2, sampleRate: 48000, timestamp: aEnd });
           aEnd += o.length / 2 / 48000; await as.add(smp); smp.close();

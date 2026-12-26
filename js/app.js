@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 105; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 106; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -179,7 +179,8 @@ function musicPanel(r, k, noFile) {
     <label class="col" style="gap:0">Volume<input type="range" min="0.1" max="1" step="0.05" value="${m.vol}" data-musvol aria-label="Music volume"></label>
     <div class="card"><button class="toggle" data-act="music-duck" aria-pressed="${m.duck !== false}"><span>Lower when someone talks<br><span class="muted">The music dips under voices and comes back when they stop</span></span><span class="track"><i></i></span></button></div>
     <div class="card"><button class="toggle" data-act="music-lift" aria-pressed="${m.lift}"><span>Lift on the cards<br><span class="muted">A little louder on the opening, scorecards and final card, then back down for the golf</span></span><span class="track"><i></i></span></button></div>
-    <p class="muted">Tap play to hear a sample. Music from Spotify or Apple Music cannot be used, because those apps do not allow their songs to be copied into a video. A file you own works.</p>` : ''}`;
+    <p class="muted">Tap play to hear a sample. Music from Spotify or Apple Music cannot be used, because those apps do not allow their songs to be copied into a video. A file you own works.</p>` : ''}
+  <div class="card"><button class="toggle" data-act="clean-sound" aria-pressed="${k.clean !== false}"><span>Clean Up Clip Sound<br><span class="muted">Cuts wind rumble and evens out voices when the video is built</span></span><span class="track"><i></i></span></button></div>`;
 }
 /** A small confirm screen before anything is deleted for good. */
 /**
@@ -870,7 +871,7 @@ function lookScreen() {
   <div class="col">
     ${k.logo ? `<div class="logobox"><img src="${k.logo}" alt="Your logo"></div><div class="row"><label class="btn grow">Replace Logo<input type="file" accept="image/*" data-logo></label><button class="btn ghost danger" data-act="del-logo">Remove</button></div>`
       : `<label class="upload">${svg(['M12 3l5 5h-3.2v6h-3.6V8H7zM5 18h14v2.5H5z'])}<b>Upload Logo</b><input type="file" accept="image/*" data-logo></label>`}</div>
-  ${lookSect('music', 'Music', false, false)}
+  ${lookSect('music', 'Music and Sound', false, false)}
   <div class="col">${musicPanel(r, k, tpl).replace(/<p class="muted">[^<]*<\/p>/g, '')}</div></div></details>
   ${tpl ? `${message()}<button class="btn primary big" data-act="tpl-save">Save Layout</button>`
     : `<div class="card pad col"><h2>Save This Layout</h2><div class="row"><input type="text" data-save-name maxlength="24" value="${esc(ui.saveName || '')}" placeholder="Name, for example Saturday Skins" aria-label="Name for this layout"><button class="btn" data-act="tpl-keep">Save</button></div></div>
@@ -1205,7 +1206,7 @@ function studio() {
         ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to This Phone</button>' : ''}
         <a class="btn" href="${e.url}" download="${e.name}">Download the File</a>
         ${e.mp4 ? '' : '<p class="muted">This browser made a WebM file. Safari on iPhone makes MP4.</p>'}` : ''}</div>
-    ${drop('mus', `Music<br><span class="muted">${musicOf(k).on ? 'On \u00b7 ' + esc(musicOf(k).track === 'own' ? 'your own file' : (TRACKS.find((t) => t.id === musicOf(k).track) || {}).name || '') : 'Off'}</span>`, musicPanel(r, k).replace(/<p class="muted">[^<]*<\/p>/g, ''), ui.musOpen || !!window.RR_FOLDS_OPEN)}
+    ${drop('mus', `Music and Sound<br><span class="muted">${musicOf(k).on ? 'On \u00b7 ' + esc(musicOf(k).track === 'own' ? 'your own file' : (TRACKS.find((t) => t.id === musicOf(k).track) || {}).name || '') : 'Off'}</span>`, musicPanel(r, k).replace(/<p class="muted">[^<]*<\/p>/g, ''), ui.musOpen || !!window.RR_FOLDS_OPEN)}
     <details class="drop" data-fold="caps" ${(ui.folds.caps ?? !!window.RR_FOLDS_OPEN) ? 'open' : ''}><summary><span class="grow">Captions<br><span class="muted">${k.captions ? (ui.cap ? esc(ui.cap.label) : 'On') : 'Off'}</span></span></summary><div class="col">
       <div class="card"><button class="toggle" data-act="cap-on" aria-pressed="${!!k.captions}"><span>Show captions on the video</span><span class="track"><i></i></span></button></div>
       ${k.captions ? `<div class="col"><h2>Caption Text</h2><div class="seg"><button data-capcolor="white" aria-pressed="${k.capColor !== 'black'}">White</button><button data-capcolor="black" aria-pressed="${k.capColor === 'black'}">Black</button></div></div>
@@ -1221,6 +1222,7 @@ function studio() {
       <button class="btn" data-act="thumb">Make a Thumbnail from This Frame</button>
       ${ui.thumb ? `<img class="result" id="thumb" src="${ui.thumb.url}" alt="Your thumbnail">${ui.thumb.file && navigator.canShare && navigator.canShare({ files: [ui.thumb.file] }) ? '<button class="btn primary" data-act="thumb-save">Save to This Phone</button>' : `<a class="btn primary" href="${ui.thumb.url}" download="${ui.thumb.name}">Download</a>`}` : ''}</div></details>`}
     ${drop('more', `Round and Clips<br><span class="muted">${r.clips.length} ${r.clips.length === 1 ? 'clip' : 'clips'} on this phone${r.backed ? ' \u00b7 backed up ' + new Date(r.backed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>`, `${r.reel ? '' : '<button class="btn" data-act="roster" data-from="studio">Edit Players</button>'}
+      ${(() => { const t = ui.tight && ui.tight.rid === r.id ? ui.tight : null; return r.clips.some((c) => !c.x && !c.au && c.dur > 6) ? `<button class="btn" data-act="tight-all" ${t && t.busy ? 'disabled' : ''}>${t && t.busy ? `Listening for the Hit \u00b7 ${Math.min(t.of, t.n + 1)} of ${t.of}` : 'Tighten Every Clip'}</button>${t && t.was ? '<button class="btn ghost" data-act="tight-undo">Undo the Trims</button>' : ''}` : ''; })()}
       ${r.clips.length ? `<div class="card"><button class="toggle" data-act="steady-all" aria-pressed="${r.clips.every((c) => c.steady)}"><span>Steady Every Clip</span><span class="track"><i></i></span></button></div>` : ''}
     ${!r.reel && k.theme === 'Black' && k.accent === 'White' && k.meet && k.holeCards && !sameLook(latestPro(r), r.look) ? '<button class="btn" data-act="pro-latest">Use the Latest Pro Layout</button>' : ''}
     ${r.clips.length ? `<button class="btn" data-act="backup" ${ui.backing ? 'disabled' : ''}>${ui.backing ? 'Getting the Clips Ready' : 'Back Up Clips'}</button>` : ''}`, !!ui.backing || !!window.RR_FOLDS_OPEN)}
@@ -1468,6 +1470,16 @@ function hearHit(c) {
     return at < 0 ? -1 : c.a + at;
   })().catch(() => -1);
   return heard[key];
+}
+/** Trims a clip to a few seconds before the hit and long enough after it for the ball to come down. False when the hit could not be heard. A tracer's own stretch of the clip is never cut into. */
+async function tighten(c) {
+  const at = await hearHit({ id: c.id, size: c.size, dur: c.dur, a: 0, b: c.dur });
+  if (at < 0) return false;
+  const hit = Math.min(Math.max(0, at), c.dur); // a hit heard past the end of the clip's own length is taken as its last moment
+  let a = Math.max(0, hit - TRIM_BEFORE), b = Math.min(c.dur, hit + TRIM_AFTER); if (b - a < 1) a = Math.max(0, b - 1);
+  if (c.tr) { a = Math.min(a, Math.max(0, (c.tr.t0 || 0) - 1)); b = Math.max(b, Math.min(c.dur, (c.tr.t0 || 0) + (c.tr.dur || 0) + 1.5)); }
+  c.a = Math.round(a * 10) / 10; c.b = Math.min(c.dur, Math.round(b * 10) / 10); // rounding never pushes the end past the clip
+  return true;
 }
 /** Leaving the tracer lands on the clip that was being traced, even when the tracer added or moved parts of the video. */
 function backToClip(r, c) { const i = timeline(r, lookOf(r)).findIndex((x) => x.k === 'clip' && x.id === c.id); if (i >= 0) ui.sel = i; ui.keepScroll = true; }
@@ -1910,6 +1922,7 @@ const ACT = {
   async 'ask-yes'() { if (!ui.ask) return; const run = ui.ask.run; ui.ask = null; await run(); change(); },
   sample(d) { playSample(subject(), d.id); },
   'music-on'() { const k = subject().look, m = musicOf(k); k.music = { ...m, on: !m.on }; if (m.on) { preview(null); ui.playing = ''; } ui.musOpen = true; change(); },
+  'clean-sound'() { const k = subject().look; k.clean = k.clean === false; change(); },
   'music-duck'() { const k = subject().look, m = musicOf(k); k.music = { ...m, duck: m.duck === false }; change(); },
   'music-lift'() { const k = subject().look, m = musicOf(k); k.music = { ...m, lift: !m.lift }; change(); },
 
@@ -2030,24 +2043,29 @@ const ACT = {
     } catch (e) { if (!e || e.name !== 'AbortError') ui.msg = 'The clips could not be shared from here. Try again, or build the video and save that.'; }
     ui.backing = false; redraw();
   },
+  // The same trim for every golf shot in the round, one clip after another. The trims as they were are kept until the Studio is left, so one tap puts them back.
+  async 'tight-all'() {
+    const r = round(); if (!r || ui.tight && ui.tight.busy) return;
+    const shots = r.clips.filter((c) => !c.x && !c.au && c.dur > 6), was = Object.fromEntries(shots.map((c) => [c.id, [c.a, c.b]])), job = (ui.tight = { busy: true, n: 0, of: shots.length, rid: r.id });
+    redraw(); let done = 0, cut = 0;
+    for (const c of shots) { const len = c.b - c.a; if (await tighten(c)) { done++; cut += Math.max(0, len - (c.b - c.a)); } job.n++; if (ui.tight === job) redraw(); }
+    save(); if (ui.tight !== job) return;
+    ui.tight = done ? { rid: r.id, was } : null;
+    ui.msg = !shots.length ? 'There are no shots long enough to trim.' : !done ? 'The hit could not be heard in these clips. Trim them with the Start and End sliders.' : `Trimmed ${done} of ${shots.length} ${shots.length === 1 ? 'shot' : 'shots'} around the hit${cut >= 1 ? ', ' + time(cut) + ' shorter' : ''}.`;
+    redraw();
+  },
+  'tight-undo'() { const r = round(), t = ui.tight; if (!r || !t || !t.was) return; r.clips.forEach((c) => { const w = t.was[c.id]; if (w) { c.a = w[0]; c.b = Math.min(c.dur, w[1]); } }); ui.tight = null; ui.msg = 'The trims are back as they were.'; change(); },
   async thumb() { try { await makeThumb(); } catch (e) { ui.msg = 'The thumbnail could not be made from this frame. Pick a clip and try again.'; } redraw(); },
   async 'thumb-save'() { try { await navigator.share({ files: [ui.thumb.file] }); } catch (e) { /* closed without saving */ } },
   // Auto trim: the hit is found by its sound in the whole clip, and the clip is cut to a few seconds before it and
   // long enough after it for the ball to come down. A tracer's own stretch of the clip is never cut into.
   async 'trim-hit'() {
-    const r = round(), c = selClip(); if (!c || ui.trimming) return;
+    const c = selClip(); if (!c || ui.trimming) return;
     ui.trimming = true; redraw();
-    const at = await hearHit({ id: c.id, size: c.size, dur: c.dur, a: 0, b: c.dur });
+    const ok = await tighten(c);
     ui.trimming = false;
-    if (at < 0) ui.msg = 'The hit could not be heard in this clip. Use the Start and End sliders instead.';
-    else {
-      const hit = Math.min(Math.max(0, at), c.dur); // a hit heard past the end of the clip's own length is taken as its last moment
-      let a = Math.max(0, hit - TRIM_BEFORE), b = Math.min(c.dur, hit + TRIM_AFTER); if (b - a < 1) a = Math.max(0, b - 1);
-      if (c.tr) { a = Math.min(a, Math.max(0, (c.tr.t0 || 0) - 1)); b = Math.max(b, Math.min(c.dur, (c.tr.t0 || 0) + (c.tr.dur || 0) + 1.5)); }
-      c.a = Math.round(a * 10) / 10; c.b = Math.min(c.dur, Math.round(b * 10) / 10); save(); // rounding never pushes the end past the clip
-      ui.msg = 'Trimmed to ' + time(c.b - c.a) + ' around the hit. Move the sliders if it cut too much.';
-    }
-    redraw();
+    ui.msg = ok ? 'Trimmed to ' + time(c.b - c.a) + ' around the hit. Move the sliders if it cut too much.' : 'The hit could not be heard in this clip. Use the Start and End sliders instead.';
+    save(); redraw();
   },
   async share() { try { await navigator.share({ files: [ui.exp.file] }); } catch (e) { /* closed without saving */ } },
 };
