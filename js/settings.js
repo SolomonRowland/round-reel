@@ -6,6 +6,7 @@ export const FIRST = 1;
 /** The name people see for release number `n`: 1 is 1.0, 2 is 1.1, 11 is 2.0, 101 is 11.0. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [107, 'December 25, 2026', ['Video Ideas: the Format and Players page starts with Start From an Idea. Pick 1 v 1 Match, 2 v 2 Scramble, Solo Round, Break 90, Three Club Challenge, Closest to the Pin or Skins Game, and the format, sides, cards and stakes words are set in one tap. Everything it sets can still be changed.', 'A video made from Break 90, Three Club Challenge or Closest to the Pin leads its YouTube title with the idea.', 'Help Center: a new Shot List and Gear guide. The ten clips every golf video has, where to stand for each, and the three cheap things worth buying.']],
   [106, 'December 25, 2026', ['Tighten Every Clip: one button in the Studio, under Round and Clips, trims the dead time off every shot. It listens for the hit and keeps three seconds before it and eight after. Undo the Trims puts them back, and each clip\u2019s sliders still work.', 'Clean Up Clip Sound: when the video is built, wind rumble is cut and voices are evened out, so quiet talking is lifted and loud talking is brought down. It is on for every video. The switch is under Music and Sound.']],
   [105, 'December 25, 2026', ['YouTube: a new section in the Studio writes what YouTube asks for when you upload. A title, a description with a chapter for every hole so viewers can jump to it, and tags, each with a Copy button, plus a button that opens the YouTube upload page.']],
   [104, 'December 25, 2026', ['Captions: if the speech model downloads and then never starts, the app notes it and runs the model a second, simpler way the next time Round Reel is opened. If captions stalled on your phone, close the app, open it and try once more.', 'The lists you pick from, such as course results and saved players in Add a Player, are plain tidy rows again.']],
@@ -117,6 +118,7 @@ export const HELP = [
       ['Build the video', 'After the last hole tap Finish the Round, then Review and Export. In the Studio tap Build the Video, and when it is done, Save to This Phone.', 'export'],
     ],
     qa: [
+      ['What is a Video Idea?', ['A ready-made kind of golf video. On the Format and Players page, tap Start From an Idea and pick one: 1 v 1 Match, 2 v 2 Scramble, Solo Round, Break 90, Three Club Challenge, Closest to the Pin or Skins Game.', 'It sets the format, the sides, the cards that suit it and the words on the stakes card in one tap. Everything it sets can still be changed. Tap the chosen idea again to let go of it.']],
       ['What do I need?', ['A phone with Safari or Chrome and some free space. Clips are large, and a full round can take a few GB until you build the video and delete the round.', 'You do not need a signal on the course once the app has been opened. Finding a course, signing in and writing captions for the first time do need one.']],
       ['Can I stop and carry on later?', ['Yes. Everything is saved as you go. Open the Rounds tab and tap Continue Filming.', 'You can also end early with End the Round Here. The final scorecard then covers the holes you played.']],
       ['How do I put Round Reel on my Home Screen?', ['In Safari, tap the Share button, then Add to Home Screen. It then opens full screen like any other app, and the phone is less likely to clear its saved clips.']],
@@ -211,6 +213,28 @@ export const HELP = [
       ['My course does not come up', ['Search with one word from its name, such as Edgebrook, and leave out the town and words like golf club. Find Courses Near Me works when you are at the course.', 'If it is still missing, tap Enter Holes by Hand, or set par and yards for each hole as you film.']],
       ['A par or a distance is wrong', ['Tap Something Wrong? Fix a Hole on the Format and Players page, or open the Hole box on the filming page and change it there. Put the Course\u2019s Numbers Back undoes your changes.']],
       ['Where does the course data come from?', ['From OpenGolfAPI, a free public list of about 16,800 courses in the United States, built on OpenStreetMap. Nearly all have par and tee ratings. Some are missing the distance for a few holes, and you can type those in.']],
+    ],
+  },
+  {
+    id: 'shots', title: 'Shot List and Gear', blurb: 'The ten clips every golf video has, where to stand, and a cheap kit',
+    steps: [
+      ['The opening', 'On the first tee, with everyone in the picture. Say who is playing, where you are, the game and what is on the line. Twenty seconds is plenty. Use Film Round Intro.'],
+      ['Every tee shot, from behind', 'Stand straight behind the ball on the line to the target, three or four steps back, with the phone at chest height. The ball flies away from you and stays in the picture, which is what a tracer needs.'],
+      ['Approach shots', 'The same spot: behind the ball, on the line to the flag. Start recording before the practice swing ends and keep going until the ball stops.'],
+      ['Putts', 'Stand behind the hole, looking back at the player, or crouch behind the player on the line of the putt. Keep recording until the ball stops or drops.'],
+      ['The reaction', 'Do not stop recording when the ball lands. The groan, the laugh and the club twirl are what people remember. Tighten Every Clip will not cut them off: it keeps eight seconds after the hit.'],
+      ['Walk and talk', 'Every few holes, film ten seconds of someone saying where the match stands and what just happened. Pick Extra under Who Is Hitting so it is not counted as a shot.'],
+      ['The course', 'A slow, steady look at the best hole of the day. A photo works too: Add Course Photos puts it behind the hole cards.'],
+      ['The turn', 'After nine holes, one clip of the scores and how everyone feels. The Turn card can go in front of it.'],
+      ['The big moment', 'A chip in, a long putt, a ball in the water. Tap the star on the saved clip so it gets a replay and goes into the highlights and the Short.'],
+      ['The closing', 'After the last putt, tap Film a Closing. Shake hands, say who won, and tell people what the next video will be.'],
+    ],
+    tips: ['Film sideways. Every round is a wide video, and a phone held sideways fills the frame.', 'Keep the sun behind you when you can. A player in front of a bright sky turns into a dark shape.', 'Stand still while recording. Lean on the bag or the cart if you have no tripod.', 'Stay out of the player\u2019s eye line and keep quiet until the ball is gone. Never stand ahead of the ball.', 'Do not zoom much. A zoomed picture shakes more and the ball leaves it sooner.', 'Talk more than feels natural. A video with voices keeps people watching, and captions are written from what you say.'],
+    qa: [
+      ['What gear do I need?', ['Only the phone. Three cheap things make the biggest difference after that.', 'A small tripod with a phone clamp, or a clamp that grips the cart or the bag. It ends the shake and lets everyone be in the shot.', 'A wind cover for the microphone. A small foam or fur cover over the bottom of the phone cuts wind noise more than any software. A clip-on wireless microphone is the step up, and the app can use one.', 'A battery pack and a cable. Filming a round drains a phone well before the last hole.']],
+      ['How should I set up the phone before the round?', ['Charge it fully and free up space. Settings, Storage in Round Reel shows how much room is left.', 'Turn on Do Not Disturb so a call does not stop a recording, and clean the camera lens.']],
+      ['How long should the finished video be?', ['Nine holes with two players usually makes a video of ten to twenty minutes once the clips are trimmed, which suits YouTube well. Tighten Every Clip does the trimming in one tap.', 'For a round that runs long, Build Highlights makes a shorter video from your best shots.']],
+      ['Who films when everyone is playing?', ['Take turns: whoever is not hitting films. With two players, a tripod behind the tee does the tee shots, and you film each other from the fairway in.']],
     ],
   },
   {

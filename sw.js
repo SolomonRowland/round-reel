@@ -1,6 +1,6 @@
 // Keeps the app opening on the course with no signal. The network is tried first so updates show
 // up right away; the saved copy is used when there is no signal, or a signal too weak to answer in three seconds.
-const CACHE = 'round-reel-shell-v106';
+const CACHE = 'round-reel-shell-v107';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/titles.js', 'js/engine.js', 'js/graphics.js', 'js/store.js', 'js/capture.js', 'js/export.js', 'js/music.js', 'js/courses.js', 'js/settings.js', 'js/captions.js', 'js/tracer.js', 'js/steady.js', 'js/trace-edit.js', 'js/account.js', 'js/config.js', 'assets/par3.jpg', 'assets/help/channel.jpg', 'assets/help/export.jpg', 'assets/help/film.jpg', 'assets/help/look-hole-card.jpg', 'assets/help/look.jpg', 'assets/help/new.jpg', 'assets/help/players.jpg', 'assets/help/recap.jpg', 'assets/help/saved.jpg', 'assets/help/scores.jpg', 'assets/help/settings.jpg', 'assets/help/studio.jpg', 'assets/help/switches.jpg', 'assets/help/thumbnail.jpg', 'assets/help/tracer.jpg',
   'vendor/mediabunny.min.mjs', 'vendor/mediabunny-aac-encoder.min.mjs', 'audio/sunny-afternoon-groove.m4a', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 

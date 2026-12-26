@@ -471,3 +471,21 @@ test('the YouTube kit: a title that keeps the result quiet, and a chapter for ev
   r.players = r.players.slice(0, 1); const solo = E.youtubeKit(r, E.DEFAULT_LOOK);
   assert.equal(solo.title, 'Solomon | 3 Holes at Pine Hills'); assert.match(solo.description, /^Solomon plays 3 holes at Pine Hills, every shot on camera\./);
 });
+
+test('video ideas set the format, the sides, the cards and the words', () => {
+  const d = E.newRound({ holes: 9 }); d.players.length = 1; d.look = { ...E.DEFAULT_LOOK };
+  E.applyIdea(d, 'match'); assert.equal(d.format, 'match'); assert.equal(d.teams, false); assert.ok(d.look.stakes && d.look.h2h); assert.equal(d.stakes, 'Loser Buys Lunch');
+  assert.equal(E.infoModel(d, d.look, 'stakes').eye, 'THE STAKES');
+  E.applyIdea(d, 'scramble'); assert.equal(d.format, 'scramble'); assert.equal(d.teams, true); assert.ok(d.players.every((p) => p.team < d.teamDefs.length));
+  E.applyIdea(d, 'break'); assert.equal(d.holes, 18); assert.equal(d.teams, false); assert.equal(E.infoModel(d, d.look, 'stakes').eye, 'THE CHALLENGE');
+  d.players[0].name = 'Solomon'; d.course = { name: 'Pine Hills' }; assert.equal(E.youtubeKit(d, d.look).title, 'Can I Break 90? | Solomon at Pine Hills');
+  d.stakes = 'Can I Break 80?'; assert.match(E.youtubeKit(d, d.look).title, /^Can I Break 80\? \| /, 'the title follows the words typed');
+  E.applyIdea(d, 'ctp'); assert.ok(d.look.contest); assert.equal(d.contest.type, 'ctp'); assert.equal(E.contestHole(d), 2, 'no par 3 known yet');
+  d.pars[6] = 3; assert.equal(E.contestHole(d), 6, 'the challenge moves to the first par 3 once the course is known');
+  d.contest.auto = false; d.contest.h = 1; assert.equal(E.contestHole(d), 1, 'a hole picked by hand stays');
+  assert.equal(E.applyIdea(d, 'nothing'), d); assert.equal(d.idea, 'ctp');
+  E.applyIdea(d, 'solo'); assert.ok(!d.look.contest && !d.look.stakes && !d.look.h2h, 'the cards of the idea before are switched back off'); assert.equal(d.contest.h, 1, 'the hole picked by hand is kept');
+  E.applyIdea(d, 'skins'); assert.equal(d.stakes, 'Every Hole Is Worth a Skin'); E.dropIdea(d); assert.equal(d.idea, undefined); assert.equal(d.stakes, 'Can I Break 80?', 'the words typed before come back'); assert.equal(d.format, 'skins');
+  d.look.stakes = true; E.applyIdea(d, 'match'); E.dropIdea(d); assert.equal(d.look.stakes, true, 'a card that was on before the idea stays on');
+  for (const x of E.IDEAS) assert.ok(E.FORMATS.some((f) => f.id === x.format) && x.name && x.players >= 1, x.id);
+});
