@@ -461,7 +461,7 @@ test('the YouTube kit: a title that keeps the result quiet, and a chapter for ev
   r.course = { name: 'Pine Hills' }; r.stakes = 'Loser Buys Lunch'; r.done = true;
   r.clips = [0, 1, 2].map((h) => ({ id: 'c' + h, h, who: 'p1', a: 0, b: 20 }));
   const y = E.youtubeKit(r, { ...E.DEFAULT_LOOK, holeCards: true, recap: true });
-  assert.equal(y.title, 'Solomon vs John | Stroke Play at Pine Hills');
+  assert.equal(y.title, 'Solomon vs John | Stroke Play at Pine Hills'); assert.equal(y.short, 'Solomon vs John | Best Shots at Pine Hills #Shorts');
   assert.equal(y.chapters[0][0], 0, 'the first chapter is at the start');
   assert.deepEqual(y.chapters.map((c) => c[1]), ['Hole 1 (Par 4, 385 yards)', 'Hole 2 (Par 3, 150 yards)', 'Hole 3 (Par 5)', 'Final Scorecard'], 'an opening card shorter than ten seconds is part of the first hole');
   assert.ok(y.chapters.every((c, i, a) => !i || c[0] - a[i - 1][0] >= 10), 'chapters are at least ten seconds apart');

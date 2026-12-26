@@ -948,5 +948,7 @@ export function youtubeKit(r, look) {
   const description = [first, ...(lines.length ? ['', 'Chapters', ...lines] : []), '', 'Filmed and edited on a phone with Round Reel.', '', hash.join(' ')].join('\n');
   const tags = ['golf', 'golf vlog', 'golf course vlog', R.name.toLowerCase(), names.length === 2 ? 'golf match' : names.length === 1 ? 'solo round' : 'golf with friends', ...(course ? [course.toLowerCase()] : []), holes, ...names.map((x) => x.toLowerCase())]
     .filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
-  return { title, description, tags, chapters };
+  // the same round as a Short: a title of its own, with the tag that tells YouTube what it is
+  let short = ((hook || who) + ' | Best Shots' + (course ? ' at ' + course : '')).replace(/\s+/g, ' ').trim(); if (short.length > 91) short = short.slice(0, 88).trim() + '...';
+  return { title, description, tags, chapters, short: short + ' #Shorts' };
 }
