@@ -137,7 +137,7 @@ try {
   for (let hole = 0; hole < 2; hole++) {
     if (hole === 1) { // distance and club for the next shot; the owner's own bag points out a club
       assert.equal(await page.locator('[data-nextclub]').count(), 0, 'no club is asked for while filming');
-      await page.click('[data-who]:nth-child(2)'); await page.fill('[data-nextyd]', '152'); await shot('08f-film-details');
+      await page.click('[data-who]:nth-child(2)'); assert.equal(await page.locator('[data-nextyd]').count(), 0, 'the tee shot does not ask for the distance twice'); await page.fill('[data-yards]', '152'); await page.locator('[data-yards]').blur(); await shot('08f-film-details');
     }
     await page.click('#rec'); await wait(2200);
     if (hole === 0) await shot('08-film-recording');
