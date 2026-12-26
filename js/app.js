@@ -7,7 +7,7 @@ import {
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   IDEAS, ideaOf, applyIdea, dropIdea, partKey, shortCut, shortLook, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawSetTag, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawSetTag, drawBoard, drawFull, drawCard, setCardLogo, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf, scrubCaptions } from './captions.js';
 import { hitMoment } from './tracer.js';
 import { tracerEditor } from './trace-edit.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 131; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 132; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -85,7 +85,7 @@ function photosOf(r) {
 }
 /** The channel logo as a picture, once it has loaded. It is kept small, inside the layout itself, so templates carry it. */
 function logoOf(k) {
-  const url = k && k.logo; if (!url) return null;
+  const url = (k && k.logo) || profile().logo; if (!url) return null; // a layout's own logo, or else the one on the Profile
   let img = imgCache.get(url);
   if (!img) { img = new Image(); img.onload = () => paint(); img.src = url; imgCache.set(url, img); }
   return img.complete && img.naturalWidth ? img : null;
@@ -494,6 +494,11 @@ function settings() {
       ${ui.hc && ui.hc.busy ? '<p class="muted">Searching\u2026</p>' : ''}${ui.hc && ui.hc.err ? `<p class="warn">${esc(ui.hc.err)}</p>` : ''}
       ${ui.hc && ui.hc.results ? (ui.hc.results.length ? `<div class="card">${ui.hc.results.slice(0, 8).map((x) => `<button class="prow pick" data-act="home-pick" data-id="${esc(x.id)}"><span class="grow"><b>${esc(x.name)}</b><br><span class="muted">${esc([[x.city, x.state].filter(Boolean).join(', '), x.holes ? x.holes + ' holes' : ''].filter(Boolean).join(' \u00b7 '))}</span></span></button>`).join('')}</div>` : '<p class="muted">No courses were found with that name. What you typed is kept as it is.</p>') : ''}</div>
     <p class="muted">Your handicap goes with you into every new round and is used in games that play with handicaps.</p></div></div>
+  <div class="col"><h2>Your Logo</h2><div class="card pad col">
+    ${p.logo ? `<div class="logobox"><img src="${p.logo}" alt="Your logo"></div>` : ''}
+    <div class="row"><button class="btn grow" data-act="prof-logo-rr">Use the Round Reel Logo</button><label class="btn grow">${p.logo ? 'Replace' : 'Upload'}<input type="file" accept="image/*" data-proflogo></label></div>
+    ${p.logo ? '<button class="btn ghost danger" data-act="prof-logo-del">Remove</button>' : ''}
+    <p class="muted">Goes in the corner of every video, and on the opening and closing cards. A layout with a logo of its own uses that one.</p></div></div>
   <div class="col"><h2>About Me</h2><div class="card pad col">
     <div class="row"><label class="av photo ${p.photo ? 'has' : ''}" style="box-shadow:0 0 0 3px var(--pine);${p.photo ? `background-image:url(${p.photo})` : ''}" title="Add a photo">${p.photo ? '' : svg(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'])}<input type="file" accept="image/*" data-photo="@me" aria-label="Your photo"></label>
       <span class="grow">Your photo${p.photo ? '' : '<br><span class="muted">Tap the circle to add one</span>'}</span>${p.photo ? '<button class="btn ghost danger" data-act="prof-photo-del">Remove</button>' : ''}</div>
@@ -1433,6 +1438,7 @@ function animateFull(ctx, W, H, r, k, h, under) {
   raf = requestAnimationFrame(step);
 }
 function paint(animate) {
+  setCardLogo(logoOf(lookOf(round() || {}) || {}));
   const cv = document.getElementById('cv'), v = view(), r = subject();
   if (cv && v === 'reel' && S.rdraft) { // the Reel's setup page shows its label on a sample picture
     const x = cv.getContext('2d'), kk = { ...lastLook(), shape: S.rdraft.shape, corner: 'tr' };
@@ -2163,6 +2169,8 @@ const ACT = {
   'music-lift'() { const k = subject().look, m = musicOf(k); k.music = { ...m, lift: !m.lift }; change(); },
 
   ccarry() { S.draft.custom.carry = S.draft.custom.carry === false; change(); },
+  async 'prof-logo-rr'() { try { const b = await (await fetch('icons/icon-512.png')).blob(); profile().logo = await readLogo(b); save(); } catch (e) { ui.msg = 'The logo could not be loaded. Try again when you are online.'; } redraw(); },
+  'prof-logo-del'() { delete profile().logo; save(); redraw(); },
   'del-logo'() { const r = subject(); if (r && r.look) r.look.logo = ''; save(); redraw(); },
   'del-bg'(d) { ask('Remove this photo?', 'The photo is taken out of the cards between holes and deleted from Round Reel. It stays in your phone\u2019s own photo library.', async () => { const r = S.draft; r.bgs = (r.bgs || []).filter((x) => x !== d.id); await deleteClip(d.id).catch(() => {}); save(); }, 'Remove'); },
   'crop-cancel'() { ui.crop = null; redraw(); },
@@ -2543,6 +2551,7 @@ app.addEventListener('change', async (ev) => {
     } catch (e) { ui.msg = 'That music file could not be read. Try an MP3 or M4A file.'; }
     return change();
   }
+  if ('proflogo' in d && el.files[0]) { try { profile().logo = await readLogo(el.files[0]); save(); } catch (e) { ui.msg = 'That picture could not be read.'; } return redraw(); }
   if ('logo' in d && el.files[0]) { try { r.look.logo = await readLogo(el.files[0]); ui.preview = 'play'; save(); } catch (e) { ui.msg = 'That picture could not be read.'; } return change(); }
   if ('bgs' in d && el.files.length) { try { await addBgs(r, [...el.files]); } catch (e) { ui.msg = 'A photo could not be read.'; } return change(); }
   if ('import' in d && el.files.length) return importFiles([...el.files]);

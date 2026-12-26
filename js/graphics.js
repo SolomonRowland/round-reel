@@ -1085,6 +1085,9 @@ export function drawMeetBack(ctx, W, H, look, words) {
 export function drawPlain(ctx, W, H, look) { ctx.save(); ctx.fillStyle = cardTheme(look).bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
 
 /** `over` 0 to 1 draws the card on top of whatever is already in the frame, at that strength, with a tint so the words stay readable. */
+let cardLogo = null;
+/** The logo that goes in the corner of the opening and closing cards, or null for none. */
+export function setCardLogo(img) { cardLogo = img && (img.naturalWidth || img.width) ? img : null; }
 export function drawCard(ctx, W, H, m, look, photos, over = null) {
   const t = cardTheme(look), u = unit(W, H), tall = H > W, pad = 5 * u, many = m.sides.length > 6;
   ctx.save();
@@ -1120,6 +1123,7 @@ export function drawCard(ctx, W, H, m, look, photos, over = null) {
     ctx.fillText(fitText(ctx, look, 700, (many ? 2.4 : 3.2) * u, s.name, right - nx), nx, cy0 + ch / 2 + (showSub ? -1.2 * u : 0.05 * u));
     if (showSub) { ctx.fillStyle = t.sub; ctx.fillText(fitText(ctx, look, 500, 2 * u, s.sub, right - nx), nx, cy0 + ch / 2 + 1.7 * u); }
   });
+  if (cardLogo) { const lh = 7 * u, lw = Math.min(lh * 3, ((cardLogo.naturalWidth || cardLogo.width) / (cardLogo.naturalHeight || cardLogo.height)) * lh); ctx.drawImage(cardLogo, W - 3 * u - lw, H - 3 * u - lh, lw, lh); } // the logo, bottom right
   ctx.restore();
 }
 

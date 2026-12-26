@@ -6,7 +6,7 @@ import {
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
 import { alone, holeNo, timeline, partKey, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, infoModel, LOWER_SECONDS, COUNT_SECONDS, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, SET_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
-import { drawSetTag, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
+import { drawSetTag, drawBoard, drawFull, drawCard, setCardLogo, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { watchCamera, steadyPlan, steadyAt, STEADY_ZOOM } from './steady.js';
 import { ducker, cleaner } from './music.js';
@@ -74,6 +74,7 @@ export const SIZES = { 2160: '4K, largest and slowest', 1080: 'Full HD 1080p', 7
  * @param opts { size: 1080 | 720, getClip(id) -> Promise<Blob>, photos, onProgress(fraction, label) }
  */
 export async function exportRound(r, look, opts) {
+  setCardLogo(opts.logo || null);
   const short = opts.size === 720 ? 720 : opts.size === 2160 ? 2160 : 1080, long = Math.round((short * 16) / 9);
   const W = look.shape === 'tall' ? short : long, H = look.shape === 'tall' ? long : short;
   const say = opts.onProgress || (() => {});
