@@ -1250,7 +1250,7 @@ function ribbon(ctx, pts, k) {
  * Returns where the ball is, or null when nothing was drawn.
  */
 export const TRACE_HOLD = 1, TRACE_FADE = 0.8; // after the ball lands the whole line stays this long, then takes this long to run off: it lets go at the tee first and follows the flight to where the ball came down
-const START_FADE = 0.2; // how much of the flight, from the hit, has its line faded away
+const START_FADE = 0.3; // how much of the flight, from the hit, has its line faded away
 let layerCv = null;
 /** A spare canvas the size of the frame, kept between frames. None where canvases cannot be made, and the line is then drawn straight on. */
 function traceLayer(W, H) {
@@ -1306,8 +1306,8 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
   }
   if (layer) {
     c.restore();
-    const A = P(cut * at.t), f = still ? START_FADE : Math.min(START_FADE, at.t * 0.7), E = P(Math.min(1, cut * at.t + f)), R = Math.min(H * 0.26, Math.hypot(E[0] - A[0], E[1] - A[1]));
-    if (R > 1) { const g = c.createRadialGradient(A[0], A[1], 0, A[0], A[1], R); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.45, 'rgba(0,0,0,.92)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalCompositeOperation = 'destination-out'; c.fillStyle = g; c.beginPath(); c.arc(A[0], A[1], R, 0, 7); c.fill(); c.globalCompositeOperation = 'source-over'; }
+    const A = P(cut * at.t), sf = tr.putt ? 0.36 : START_FADE /* a putt: the first few feet stay clear, so the line is not drawn over the putter */, f = still ? sf : Math.min(sf, at.t * 0.7), E = P(Math.min(1, cut * at.t + f)), R = Math.min(H * 0.38, Math.hypot(E[0] - A[0], E[1] - A[1]));
+    if (R > 1) { const g = c.createRadialGradient(A[0], A[1], 0, A[0], A[1], R); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.35, 'rgba(0,0,0,.9)'); g.addColorStop(0.7, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalCompositeOperation = 'destination-out'; c.fillStyle = g; c.beginPath(); c.arc(A[0], A[1], R, 0, 7); c.fill(); c.globalCompositeOperation = 'source-over'; }
     ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.drawImage(layer, 0, 0);
   }
   ctx.shadowColor = dark ? 'rgba(255,255,255,.7)' : color;
