@@ -950,6 +950,27 @@ export function drawStatus(ctx, W, H, m, look, time = 1, len = 0) {
   ctx.fillStyle = t.fg; pen(ctx, look, 700, 2.3 * u); ctx.fillText(txt, x + lw + 1.8 * u, y + hh / 2 + 0.1 * u);
   ctx.restore();
 }
+/**
+ * The result tag for Set Score: BIRDIE, PAR, DOUBLE BOGEY, tucked against the scoreboard `rect` (under it when the
+ * board is at the top, over it when it is at the bottom) from the moment the score was made. `time` of `len` seconds in.
+ */
+export function drawSetTag(ctx, W, H, rect, m, look, time = 1, len = 0) {
+  if (!m || !rect) return;
+  const t = theme(look), u = unit(W, H), ease = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
+  const k = len ? ease(time / 0.3) * ease((len - time) / 0.4) : 1, top = (look.corner || 'tr')[0] === 't', hh = 3.6 * u, gap = 0.8 * u;
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  pen(ctx, look, 800, 1.9 * u); const ww = ctx.measureText(m.word).width;
+  pen(ctx, look, 600, 1.7 * u); const name = m.name ? clipText(ctx, m.name.toUpperCase(), Math.max(0, rect.w - ww - 5.4 * u)) : '', nw = name ? ctx.measureText(name).width + 1.2 * u : 0;
+  const w = Math.min(rect.w, 1 * u + 1.6 * u + nw + ww + 1.6 * u), x = (look.corner || 'tr')[1] === 'l' ? rect.x : rect.x + rect.w - w, y = top ? rect.y + rect.h + gap : rect.y - gap - hh;
+  ctx.globalAlpha = k; ctx.translate(0, (top ? -1 : 1) * (1 - k) * hh * 0.6);
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 1.8 * u; ctx.shadowOffsetY = 0.4 * u;
+  ctx.fillStyle = t.bg; box(ctx, x, y, w, hh, 0.9 * u); ctx.fill(); ctx.shadowColor = 'transparent';
+  ctx.fillStyle = m.color || t.ac; box(ctx, x, y, 1 * u, hh, [0.9 * u, 0, 0, 0.9 * u]); ctx.fill();
+  let tx = x + 1 * u + 1.2 * u;
+  if (name) { ctx.fillStyle = t.fg; ctx.globalAlpha = k * 0.75; pen(ctx, look, 600, 1.7 * u); ctx.fillText(name, tx, y + hh / 2 + 0.1 * u); tx += nw; ctx.globalAlpha = k; }
+  ctx.fillStyle = m.d < 0 ? (t.good || t.fg) : t.fg; pen(ctx, look, 800, 1.9 * u); ctx.fillText(m.word, tx, y + hh / 2 + 0.1 * u);
+  ctx.restore();
+}
 /** BIRDIE, EAGLE and the like, called out over the picture: it pops in low in the frame, holds, and fades. `time` of `len` seconds in. */
 export function drawPop(ctx, W, H, m, look, time = 0.8, len = 0) {
   const t = theme(look), u = unit(W, H), tall = H > W;

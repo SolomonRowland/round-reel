@@ -148,6 +148,7 @@ export const FINAL_SECONDS = 6; // the full closing scorecard
 export const WINNER_SECONDS = 4; // then the winner card that ends the video
 export const INFO_SECONDS = 4.5; // each extra card: stakes, head to head, the bag, a shot challenge, the turn, player of the round, the outro
 export const LOWER_SECONDS = 3.5; // a player's name tag over their first shot
+export const SET_SECONDS = 3.5; // the result tag under the scoreboard, from the moment the score is set
 export const COUNT_SECONDS = 4; // the running tally over the start of a shot
 
 export const fmtPar = (n) => (n === 0 ? 'E' : n > 0 ? '+' + n : '\u2212' + Math.abs(n));
@@ -490,10 +491,12 @@ export function reelModel(r, details) {
   };
 }
 
-export function boardModel(r, h, look, shot, who, details) {
+export function boardModel(r, h, look, shot, who, details, settled) {
   if (r.reel) return reelModel(r, details);
-  const { S, carry } = calc(r, h);
-  const lead = h > 0 ? leaderTest(r, S) : () => false;
+  // `settled`: the sides whose score on this hole already counts, because the moment it was made has gone by (Set Score)
+  const on = settled && settled.length && r.scores[h] ? { ...r, scores: { ...r.scores, [h]: Object.fromEntries(Object.entries(r.scores[h]).filter(([id]) => settled.includes(id))) } } : null;
+  const { S, carry } = on ? calc(on, h + 1) : calc(r, h);
+  const lead = h > 0 || on ? leaderTest(r, S) : () => false;
   const yd = r.yards[h];
   return {
     hole: holeNo(r, h),
@@ -705,6 +708,40 @@ export function infoModel(r, look, kind) {
 }
 
 /** The name golf gives a score that beats par, or '' for anything else. */
+/** What a score on a hole is called: BIRDIE, PAR, DOUBLE BOGEY. */
+export function resultWord(strokes, par) {
+  const d = strokes - par;
+  return popWord(strokes, par) || (d === 0 ? 'PAR' : d === 1 ? 'BOGEY' : d === 2 ? 'DOUBLE BOGEY' : d === 3 ? 'TRIPLE BOGEY' : '+' + d);
+}
+/** The clip `c` has a Set Score moment that falls inside what is kept of it. */
+export const hasMoment = (c) => !!c && c.sc != null && c.sc > c.a && c.sc < c.b;
+/**
+ * Set Score. A shot can carry the moment the score was made (`sc`, a time in the clip): the putt dropping. From then
+ * on the scoreboard counts that hole, and a tag under it says what was made. In stroke play with every golfer on
+ * their own, each side's score counts from its own moment. In every other game a hole is decided between the sides,
+ * so the board changes for everyone at the last moment marked on the hole.
+ * Each shot of the hole gets `settled` (the sides already counted as it starts) and a marked one gets
+ * `set: { at, ids, tag }`: seconds into the shot, who counts from then, and the tag.
+ */
+function setMoments(r, out, first, h) {
+  if (r.reel || !r.scores[h]) return;
+  const U = units(r), each = rules(r).score === 'par' && !r.teams, done = [];
+  const shots = out.slice(first).filter((x) => x.k === 'clip' && !x.x && !x.replay && x.h === h), marked = shots.filter((x) => hasMoment(r.clips[x.i]));
+  if (!marked.length) return;
+  for (const it of shots) {
+    if (done.length) it.settled = [...done];
+    if (!marked.includes(it)) continue;
+    const u = U.find((x) => x.id === shotKey(r, it.who)) || (U.length === 1 ? U[0] : null), n = u ? r.scores[h][u.id] : null;
+    (each ? (u ? [u.id] : []) : it === marked[marked.length - 1] ? U.map((x) => x.id) : []).forEach((id) => { if (!done.includes(id)) done.push(id); });
+    it.set = { at: Math.round((r.clips[it.i].sc - it.a) * 100) / 100, ids: [...done], tag: n != null ? { word: resultWord(n, parOf(r, h)), name: U.length > 1 ? u.name : '', color: u.color, d: n - parOf(r, h) } : null };
+    if (u) shots.forEach((x) => { if (x.pop && shotKey(r, x.who) === u.id) x.pop.off = true; }); // the tag says it at the moment itself, so not again at the end of the shot
+  }
+}
+/** A replay that follows a shot shows the board as that shot left it. */
+function settleReplays(out, first) {
+  out.slice(first).forEach((x, i, all) => { if (!x.replay) return; const src = all.slice(0, i).reverse().find((y) => y.k === 'clip' && !y.replay && y.i === x.i), s = src && (src.set ? src.set.ids : src.settled); if (s && s.length) x.settled = [...s]; });
+}
+
 export function popWord(strokes, par) {
   const d = strokes - par;
   return strokes === 1 && par > 2 ? 'HOLE IN ONE' : d <= -3 ? 'ALBATROSS' : d === -2 ? 'EAGLE' : d === -1 ? 'BIRDIE' : '';
@@ -834,6 +871,7 @@ export function timeline(r, look) {
       if (!word) return;
       for (let i = out.length - 1; i >= first; i--) { const it = out[i]; if (it.k === 'clip' && !it.x && it.h === h && shotKey(r, it.who) === u.id && it.len >= 1) { it.pop = { word, name: u.name, color: u.color }; break; } }
     });
+    setMoments(r, out, first, h);
     // A slow-motion replay follows every starred shot and every shot that made a birdie or better. With a tracer it is
     // the moment of the hit and the flight; without one, where the hit is not known, it is the last seconds of the clip.
     if (look.replay) for (let i = out.length - 1; i >= first; i--) {
@@ -844,6 +882,7 @@ export function timeline(r, look) {
       if (b - a < 1) continue;
       out.splice(i + 1, 0, { k: 'clip', replay: true, rate: REPLAY_RATE, label: 'Replay', group: it.group, h: it.h, i: it.i, id: it.id, shot: it.shot, who: it.who, z: it.z, a, b, len: (b - a) / REPLAY_RATE, club: it.club, yd: it.yd, ft: it.ft });
     }
+    settleReplays(out, first);
     if (finished && contestHole(r) === h) info('contest', 'Hole ' + holeNo(r, h), 'Challenge', { h });
     if (finished && look.recap) out.push({ k: 'recap', group: 'Hole ' + holeNo(r, h), h, label: 'Recap', len: RECAP_SECONDS });
     // extras filmed after the hole was finished play after its scorecard

@@ -1,13 +1,13 @@
 // The screens. State lives in one object, every change saves it and redraws the current screen.
 
-import { tidyTitles } from './titles.js';
+import { tidyTitles, titleCase } from './titles.js';
 import {
   FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_MATCH_LOOK, PRO_EXTRAS, PRO_STANDARD, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
-  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, youtubeKit, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
+  boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, youtubeKit, MEET_SECONDS, POP_SECONDS, SET_SECONDS, resultWord, hasMoment, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   IDEAS, ideaOf, applyIdea, dropIdea, partKey, shortCut, shortLook, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
 } from './engine.js';
-import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
+import { FONTS, ICON_NAMES, iconPaths, drawSetTag, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf, scrubCaptions } from './captions.js';
 import { hitMoment } from './tracer.js';
 import { tracerEditor } from './trace-edit.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 120; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 121; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -1259,6 +1259,7 @@ function studio() {
       ${clip && r.clips.some((c) => c.un && c !== clip) ? '<button class="btn" data-act="next-un">Next Unsorted Clip</button>' : ''}
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${r.reel ? 'Delete and Film Again' : 'Delete This Clip'}</button></div>` : ''}
     ${r.reel ? `<details class="card pad" data-fold="rtag" ${ui.folds.rtag ? 'open' : ''}><summary><b>Label</b></summary><div class="col" style="margin-top:10px">${reelFields(r.tag, false)}</div></details>` : ''}
+    ${setCard(r, clip)}
     ${clip ? `<div class="card pad col"><h2>${clip.x ? 'Clip notes' : 'Shot details'}</h2>
       ${clip.x ? '' : `<div class="row" style="align-items:flex-end"><label class="grow col" style="gap:4px">Yards to the pin<input type="number" inputmode="numeric" min="1" max="700" data-cdyd value="${clip.yd || ''}" placeholder="Yards" aria-label="Yards to the pin"></label></div>
       <label class="col" style="gap:4px">Club<select data-cdclub aria-label="Club"><option value="">Not noted</option>${CLUBS.map(([id, n]) => `<option value="${id}" ${clip.club === id ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -1420,14 +1421,17 @@ function paint(animate) {
         const at = vid ? clipTime(vid) : 0, mid = vid && (!vid.paused || at > c.tr.t0); // once the hit has gone by, the picture is as the video has it: the line fades after landing and stays gone at the end
         drawTrace(ctx, W, H, c.tr, mid ? at : Infinity, traceMap(c.w, c.vh, W, H, whole(c, k)), k, undefined, at);
       }
-      drawBoard(ctx, W, H, boardModel(r, it.h, k, it.shot, it.who, it), k, ph);
+      // Set Score: once the moment has gone by, the board counts the hole and the result tag sits against it
+      const ts = vid && c ? clipTime(vid) - it.a : 0, hit = it.set && ts >= it.set.at, bm = boardModel(r, it.h, k, it.shot, it.who, it, hit ? it.set.ids : it.settled);
+      drawBoard(ctx, W, H, bm, k, ph);
+      if (hit && it.set.tag && ts < it.set.at + SET_SECONDS) drawSetTag(ctx, W, H, boardRect(W, H, bm, k), it.set.tag, k, vid.paused ? 1 : ts - it.set.at, vid.paused ? 0 : SET_SECONDS);
     }
     if (it && it.k === 'clip' && !it.au && !it.card) drawMark(ctx, W, H, k, logoOf(k));
     if (it && it.replay) drawReplayTag(ctx, W, H, k);
     if (it && it.status) { const vid = document.getElementById('clipv'), ts = vid ? clipTime(vid) - it.a : 0, n = Math.min(STATUS_SECONDS, it.len - 0.3); if (!vid || vid.paused) drawStatus(ctx, W, H, it.status, k); else if (ts >= 0.3 && ts < 0.3 + n) drawStatus(ctx, W, H, it.status, k, ts - 0.3, n); }
     if (it && it.lower) { const vid = document.getElementById('clipv'), at = it.status ? 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3) : 0.4, ts = vid ? clipTime(vid) - it.a : 0, n = Math.min(LOWER_SECONDS, it.len - at); if (!vid || vid.paused) { if (!it.status) drawLower(ctx, W, H, it.lower, k); } else if (n >= 1.2 && ts >= at && ts < at + n) drawLower(ctx, W, H, it.lower, k, ts - at, n); }
     if (it && it.count && !it.replay) { const vid = document.getElementById('clipv'), ts = vid ? clipTime(vid) - it.a : 0, n = Math.min(COUNT_SECONDS, it.len - 0.4); if (!vid || vid.paused) drawCount(ctx, W, H, it.count, k); else if (ts >= 0.4 && ts < 0.4 + n) drawCount(ctx, W, H, it.count, k, ts - 0.4, n); }
-    if (it && it.pop) { const vid = document.getElementById('clipv'), ts = vid && !vid.paused ? clipTime(vid) - it.a : -1; if (ts >= it.len - POP_SECONDS) drawPop(ctx, W, H, it.pop, k, ts - (it.len - POP_SECONDS), POP_SECONDS); }
+    if (it && it.pop && !it.pop.off) { const vid = document.getElementById('clipv'), ts = vid && !vid.paused ? clipTime(vid) - it.a : -1; if (ts >= it.len - POP_SECONDS) drawPop(ctx, W, H, it.pop, k, ts - (it.len - POP_SECONDS), POP_SECONDS); }
     if (it && it.meet && it.meet.length) { // players introduced over the filmed intro: the card for this moment, or the first one while the clip is still
       const vid = document.getElementById('clipv'), on = vid && !vid.paused, ts = vid ? clipTime(vid) - it.a : 0, e = it.meet.find((x) => ts >= x.at && ts < x.at + (x.dur || MEET_SECONDS));
       if (on && e) drawMeet(ctx, W, H, meetModel(r, e.pid), k, ph, ts - e.at, e.dur || MEET_SECONDS); else if (!on && !it.card) drawMeet(ctx, W, H, meetModel(r, (e || it.meet[0]).pid), k, ph);
@@ -1979,6 +1983,8 @@ const ACT = {
   },
   'cd-steady'() { const c = selClip(); if (c) { if (c.steady) delete c.steady; else c.steady = true; } change(); },
   'steady-all'() { const r = round(); if (!r) return; const on = !r.clips.every((c) => c.steady); r.clips.forEach((c) => { if (on) c.steady = true; else delete c.steady; }); change(); },
+  'set-score'() { const c = selClip(), vid = document.getElementById('clipv'); if (!c || !vid) return; const t = Math.round(clipTime(vid) * 100) / 100; if (!(t > c.a + 0.05 && t < c.b - 0.05)) { ui.msg = 'Play or drag to the moment the ball drops first, then tap Set Score Here.'; return redraw(); } c.sc = t; ui.msg = ''; change(); },
+  'set-score-off'() { const c = selClip(); if (c) delete c.sc; change(); },
   'cd-star'() { const c = selClip(); if (c) { if (c.star) delete c.star; else c.star = true; } change(); },
   'lc-star'() { const c = lastClip(); if (c) { if (c.star) delete c.star; else c.star = true; } change(); },
   'lc-who'() { ui.fixWho = !ui.fixWho; ui.noteOpen = false; redraw(); },
@@ -2252,6 +2258,16 @@ const ACT = {
   async share() { try { await navigator.share({ files: [ui.exp.file] }); } catch (e) { /* closed without saving */ } },
 };
 /** The clip picked in the Studio timeline. */
+/** Set Score, in the Edit tab: mark the moment in this shot when the score was made, so the scoreboard changes right then. */
+const scoreable = (r, c) => !!(r && c && !r.reel && !c.x && !c.au && !c.pid && !c.after && !c.end && c.h >= 0 && c.h < r.holes && r.scores[c.h]);
+function setCard(r, c) {
+  if (!scoreable(r, c)) return '';
+  const U = units(r), u = U.find((x) => x.id === shotKey(r, c.who)) || (U.length === 1 ? U[0] : null), n = u ? r.scores[c.h][u.id] : null, on = hasMoment(c);
+  const made = n != null ? `${U.length > 1 ? esc(u.name) + ': ' : ''}${n} on hole ${holeNo(r, c.h)}, ${titleCase(resultWord(n, parOf(r, c.h)).toLowerCase())}` : '';
+  return `<div class="card pad col"><h2>Set Score</h2>
+    <p class="note">${on ? `The scoreboard changes ${(c.sc - c.a).toFixed(1)} seconds into this shot.` : 'Play to the moment the ball drops, pause, then tap Set Score Here.'}${made ? ' ' + made + '.' : ''}</p>
+    <div class="row"><button class="btn ${on ? '' : 'primary'} grow" data-act="set-score">${on ? 'Move It Here' : 'Set Score Here'}</button>${on ? '<button class="btn ghost" data-act="set-score-off">Clear</button>' : ''}</div></div>`;
+}
 const selClip = () => { const r = round(), it = r && timeline(r, lookOf(r))[ui.sel]; return (it && it.k === 'clip' && r.clips[it.i]) || null; };
 const lastLook = () => (S.lastLook || window.RR_NO_NOTES ? { ...DEFAULT_LOOK, ...(S.lastLook || {}), tracer: false } : { ...DEFAULT_LOOK, ...clone((proTpl() || { look: PRO_LOOK }).look) }); // a first round starts on Pro Layout, with everything on
 
