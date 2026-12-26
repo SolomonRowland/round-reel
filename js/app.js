@@ -5,7 +5,7 @@ import {
   FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, youtubeKit, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
-  IDEAS, ideaOf, applyIdea, dropIdea, partKey, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
+  IDEAS, ideaOf, applyIdea, dropIdea, partKey, shortCut, shortLook, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf } from './captions.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 108; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 109; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -1203,7 +1203,8 @@ function studio() {
       <div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${sizeFor(r) === s}">${n}</button>`).join('')}</div>
       ${ui.job && ui.job.running ? `<p class="muted">${ui.job.rid === r.id ? 'Building your video.' : 'Another video is being built. This one can be built when it is done.'}</p>`
     : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}
-      ${(() => { const hl = r.reel ? [] : highlightReel(r, k), n = hl.filter((x) => x.k === 'clip').length; return n && n < T.filter((x) => x.k === 'clip' && !x.x).length ? `<button class="btn" data-act="export-hl">Build Highlights \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(hl.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}`}
+      ${(() => { const hl = r.reel ? [] : highlightReel(r, k), n = hl.filter((x) => x.k === 'clip').length; return n && n < T.filter((x) => x.k === 'clip' && !x.x).length ? `<button class="btn" data-act="export-hl">Build Highlights \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(hl.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}
+      ${(() => { const sc = r.reel ? [] : shortCut(r, k), n = sc.filter((x) => x.k === 'clip').length; return n ? `<button class="btn" data-act="export-short">Build a Short \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(sc.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}`}
       ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && sizeFor(r) !== 720 ? `<button class="btn" data-act="export-small">${sizeFor(r) === 2160 ? 'Try Full HD' : 'Try Smaller'}</button>` : ''}` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
         <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · ${e.kept && e.at ? 'built ' + new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. Changes made since then are not in it until you build again.' : 'built in ' + Math.round(e.took) + ' seconds. ' + esc(e.note)}</p>
@@ -1512,6 +1513,7 @@ async function tighten(c) {
   let a = Math.max(0, hit - TRIM_BEFORE), b = Math.min(c.dur, hit + TRIM_AFTER); if (b - a < 1) a = Math.max(0, b - 1);
   if (c.tr) { a = Math.min(a, Math.max(0, (c.tr.t0 || 0) - 1)); b = Math.max(b, Math.min(c.dur, (c.tr.t0 || 0) + (c.tr.dur || 0) + 1.5)); }
   c.a = Math.round(a * 10) / 10; c.b = Math.min(c.dur, Math.round(b * 10) / 10); // rounding never pushes the end past the clip
+  c.hit = Math.round(hit * 100) / 100; // kept, so a Short can start each shot just before it
   return true;
 }
 /** Leaving the tracer lands on the clip that was being traced, even when the tracer added or moved parts of the video. */
@@ -1753,7 +1755,7 @@ function restoreBuilt(r) {
   }).catch(() => { ui.vidLoad = ''; });
 }
 async function runExport(hl) {
-  const r = round(), k = lookOf(r);
+  const r = round(), k = lookOf(r), short = hl === 'short';
   if (ui.job && ui.job.running) return; // one build at a time
   if (ui.exp && ui.exp.url) URL.revokeObjectURL(ui.exp.url);
   const job = (ui.job = ui.exp = { running: true, p: 0, label: 'Starting', t0: Date.now(), rid: r.id }); ui.built = null; redraw();
@@ -1776,20 +1778,23 @@ async function runExport(hl) {
   await keepOn(); exportLock = keepOn;
   try {
     const { exportRound } = await import('./export.js');
-    const out = await exportRound(r, k, {
-      size: sizeFor(r), getClip, putClip, photos: photosOf(r), logo: logoOf(k), items: hl ? highlightReel(r, k) : null, music: await musicForExport(r, k),
+    // a Short is upright and never larger than Full HD, which is all a phone screen shows
+    const out = await exportRound(r, short ? shortLook(k) : k, {
+      size: short ? Math.min(1080, sizeFor(r)) : sizeFor(r), getClip, putClip, photos: photosOf(r), logo: logoOf(k), items: short ? shortCut(r, k) : hl ? highlightReel(r, k) : null, music: await musicForExport(r, k),
       onProgress: (p, label) => { job.p = p; if (label) job.label = label; progress(p, job.label); },
     });
     if (capNote) out.note = [out.note, capNote].filter(Boolean).join(' ');
-    const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + (hl ? '-highlights' : '') + '.' + out.ext;
+    const name = 'round-reel-' + new Date(r.created).toISOString().slice(0, 10) + (short ? '-short' : hl ? '-highlights' : '') + '.' + out.ext;
     job.running = false; ui.job = null;
     if (here() || ui.exp === job) ui.exp = { ...out, url: URL.createObjectURL(out.blob), name, file: new File([out.blob], name, { type: out.blob.type }) };
     if (!here()) ui.built = { rid: r.id };
-    r.built = Date.now();
-    // The finished video is kept on the phone, one for each round, so it is there the next time the Studio is opened.
-    // A new build takes the place of the old one. If the phone has no room for it, the video is still on the page to save.
-    try { await putClip('built-' + r.id, out.blob); r.vid = { name, ext: out.ext, type: out.blob.type, w: out.w, h: out.h, seconds: out.seconds, size: out.size, took: out.took, note: out.note || '', mp4: !!out.mp4, at: r.built }; } catch (e) { delete r.vid; }
-    if (ui.exp && ui.exp.blob === out.blob) ui.vidFor = r.id; save(); measureStorage();
+    if (!short) { // a Short is on the page to save, and does not take the place of the round's kept video
+      r.built = Date.now();
+      // The finished video is kept on the phone, one for each round, so it is there the next time the Studio is opened.
+      // A new build takes the place of the old one. If the phone has no room for it, the video is still on the page to save.
+      try { await putClip('built-' + r.id, out.blob); r.vid = { name, ext: out.ext, type: out.blob.type, w: out.w, h: out.h, seconds: out.seconds, size: out.size, took: out.took, note: out.note || '', mp4: !!out.mp4, at: r.built }; } catch (e) { delete r.vid; }
+    if (ui.exp && ui.exp.blob === out.blob) ui.vidFor = r.id; }
+    save(); measureStorage();
   } catch (e) {
     console.error(e);
     const hid = job.hid; job.running = false; ui.job = null; // the phone stops the work when the page is hidden, which is the usual reason a build fails
@@ -2081,6 +2086,7 @@ const ACT = {
   'tour-start'() { go('home'); tourTo(0); },
   'export-small'() { ui.size = sizeFor(round()) === 2160 ? 1080 : 720; runExport(ui.hl); },
   'export-hl'() { ui.hl = true; runExport(true); },
+  'export-short'() { ui.hl = 'short'; runExport('short'); },
   async protect() { await keepStorage(); await measureStorage(); ui.msg = ui.store && ui.store.kept ? '' : 'The phone did not agree yet. On an iPhone, add Round Reel to the Home Screen and open it from there, then try again.'; change(); },
   // Every raw clip of this round, handed to the phone's own share sheet so it can go to Files, Photos or a computer.
   async backup() {
