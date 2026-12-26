@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 118; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 119; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -392,6 +392,7 @@ const SET_ICONS = {
   look: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 16V5a7 7 0 0 1 0 14z'],
   help: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 14.5h-2v-2h2zm1.6-6.9-.8.8c-.6.6-.8 1-.8 2.1h-2V13c0-1 .3-1.8 1-2.5l1.1-1.1c.3-.3.4-.6.4-1a1.5 1.5 0 0 0-3 0h-2a3.5 3.5 0 1 1 7 0c0 .8-.3 1.6-.9 2.2z'],
   version: ['M12 5V2L7.5 6 12 10V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z'],
+  plan: ['M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.5 5.7 21.1l1.5-7L2 9.3l7-.8z'],
   storage: ['M5 4h14a1 1 0 0 1 1 1v4H4V5a1 1 0 0 1 1-1zm-1 7h16v4H4zm0 6h16v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM6.5 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2z'],
   guide: ['M6 3h9l4 4v14H6zm8 1.5V8h3.5zM8.5 11h7v1.5h-7zm0 3h7v1.5h-7zm0 3h5v1.5h-5z'],
 };
@@ -496,6 +497,20 @@ function settings() {
   <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match Phone']].map(([id, n]) => `<button data-theme-pick="${id}" aria-pressed="${p.theme === id}">${n}</button>`).join('')}</div>
   <p class="muted">This changes the app only. The look of your videos is set in each layout.</p>
   ${saveBtn}`;
+  if (page === 'plan') {
+    // What each plan holds. Nothing is charged for yet and nothing is locked: this page shows what the plans will be.
+    const YES = '<i class="mk y" aria-label="Included">' + svg(['M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6 11-11L19.1 6.6z']) + '</i>', NO = '<i class="mk n" aria-label="Not included">' + svg(['M18.3 7.1 16.9 5.7 12 10.6 7.1 5.7 5.7 7.1 10.6 12l-4.9 4.9 1.4 1.4 4.9-4.9 4.9 4.9 1.4-1.4-4.9-4.9z']) + '</i>';
+    const rows = (list) => list.map(([on, t, sub]) => `<div class="prow">${on ? YES : NO}<span class="grow${on ? '' : ' off'}">${t}${sub ? `<br><span class="muted">${sub}</span>` : ''}</span></div>`).join('');
+    return `${head('Subscription', 'settings')}${message()}
+  <p class="note">Round Reel is in testing, so every feature is unlocked and nothing is charged. These are the plans it will launch with.</p>
+  <div class="plans">
+  <div class="card plan"><div class="planhead"><span class="planname">Free</span><span class="planprice">$0</span><span class="muted">Film a round and get your video</span></div>
+    ${rows([[1, 'Film Rounds and Reels'], [1, 'Scores and Every Game Format'], [1, 'Build the Video in Full HD'], [1, 'Broadcast Scoreboard', 'One style, in black'], [1, 'Shot Tracers', 'Up to 3 in each video'], [1, 'Music', 'One song'], [0, 'Pro Layout Template'], [0, 'Every Scoreboard Style, Color and Card'], [0, 'Your Logo on the Video'], [0, 'Captions and Voiceover'], [0, 'Replays, Highlights and Shorts'], [0, 'Save Your Own Layouts'], [0, 'No Round Reel Mark on the Video']])}</div>
+  <div class="card plan pro"><div class="planhead"><span class="row between"><span class="planname">Pro</span><i class="pill best">Best Videos</i></span><span class="planprice">$49.99<small> a year</small></span><span class="muted">Or $7.99 a month</span></div>
+    ${rows([[1, 'Everything in Free'], [1, 'Pro Layout Template', 'The clean broadcast look, ready to use'], [1, 'Every Scoreboard Style, Color and Card'], [1, 'Your Logo on the Video'], [1, 'Unlimited Shot Tracers'], [1, 'All Songs, or Your Own Music'], [1, 'Captions and Voiceover'], [1, 'Replays, Highlights and Shorts'], [1, 'Save Your Own Layouts'], [1, 'YouTube Title, Description and Thumbnail'], [1, 'No Round Reel Mark on the Video']])}
+    <div class="pad"><button class="btn primary big" disabled>Coming With the iPhone App</button></div></div>
+  </div>`;
+  }
   if (page === 'version') return `${head('Version History', 'settings')}${message()}
   <div class="card pad col">
     <div><b>Version ${VNAME}</b><br><span class="muted">${versionLine()}</span></div>
@@ -531,6 +546,9 @@ function settings() {
     ${srow('settings/players', SET_ICONS.profile, 'Players', friends().length ? friends().length + (friends().length === 1 ? ' saved player' : ' saved players') : 'Save the people you play with')}
     ${srow('settings/mic', SET_ICONS.mic, 'Camera and Microphone', (p.micId ? esc(p.micName || 'chosen microphone') : 'phone\u2019s microphone'))}
     ${srow('settings/look', SET_ICONS.look, 'Appearance', themeName)}
+  </div>
+  <div class="card">
+    ${srow('settings/plan', SET_ICONS.plan, 'Subscription', 'Free and Pro \u00b7 everything is unlocked while Round Reel is in testing')}
   </div>
   <div class="card">
     ${srow('settings/help', SET_ICONS.help, 'Help Center', 'Guides for filming, the Shot Tracer, scoring and saving')}

@@ -430,6 +430,23 @@ details.drop>.col{padding:2px 14px 14px}
 .pills{display:flex;flex-wrap:wrap;gap:6px}
 .pill{font-style:normal;font-size:13px;font-weight:600;padding:3px 10px;border-radius:12px;background:var(--soft);color:var(--ink);border:1px solid var(--line)}
 .pill.on{background:var(--sel);border-color:var(--pine);color:var(--pine)}
+/* The Subscription page: two plans side by side on a wide screen, one over the other on a phone */
+.plans{display:grid;gap:16px;grid-template-columns:1fr}
+@media (min-width:700px){.plans{grid-template-columns:1fr 1fr;align-items:start}}
+.plan{overflow:hidden}
+.plan.pro{border:2px solid var(--pine);box-shadow:0 6px 24px rgba(23,105,74,.14)}
+.planhead{display:flex;flex-direction:column;gap:2px;padding:18px 16px 14px;border-bottom:1px solid var(--line)}
+.plan.pro .planhead{background:var(--tint)}
+.planname{font-family:var(--display);font-size:24px;letter-spacing:.03em;text-transform:uppercase;color:var(--pine)}
+.planprice{font-family:var(--display);font-size:40px;line-height:1.05;color:var(--ink)}
+.planprice small{font-family:inherit;font-size:16px;color:var(--muted);letter-spacing:.02em}
+.pill.best{background:var(--pine);border-color:var(--pine);color:var(--onpine,#fff)}
+.plan .prow{align-items:flex-start;gap:12px;min-height:0;padding:11px 16px}
+.plan .prow .off{color:var(--muted)}
+.mk{flex:none;width:24px;height:24px;border-radius:12px;display:flex;align-items:center;justify-content:center}
+.mk svg{width:16px;height:16px}
+.mk.y{background:#1F8A4C;color:#fff}
+.mk.n{background:var(--rec);color:#fff}
 .pill.live{background:var(--warnbg);border-color:transparent;color:var(--warnink)}
 
 /* settings: one row per section, each opening its own page */
