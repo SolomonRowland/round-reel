@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 128; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 129; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -365,6 +365,7 @@ const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: 
 function applyTheme() {
   const t = profile().theme, dark = t === 'dark' || (t === 'auto' && darkQuery && darkQuery.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.colors = profile().colors === 'green' ? 'green' : 'blue'; // Blue and Black is being tried out; Green and Yellow is one tap away under Appearance
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#0E1512' : '#FFFFFF';
 }
 if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyTheme);
@@ -525,6 +526,8 @@ function settings() {
   ${saveBtn}`;
   if (page === 'look') return `${head('Appearance', 'settings')}${message()}
   <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match Phone']].map(([id, n]) => `<button data-theme-pick="${id}" aria-pressed="${p.theme === id}">${n}</button>`).join('')}</div>
+  <h2>App Colors</h2>
+  <div class="seg">${[['blue', 'Blue and Black'], ['green', 'Green and Yellow']].map(([id, n]) => `<button data-colors-pick="${id}" aria-pressed="${(p.colors === 'green' ? 'green' : 'blue') === id}">${n}</button>`).join('')}</div>
   <p class="muted">This changes the app only. The look of your videos is set in each layout.</p>
   ${saveBtn}`;
   if (page === 'tips') return `${head('Pro Tips', 'settings')}
@@ -2389,6 +2392,7 @@ app.addEventListener('click', (ev) => {
   if (d.tee) { const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, d.tee, true); return change(); } // only the distances move, so corrected pars stay
   if ('mic' in d && view() === 'settings') { const p = profile(), m = (ui.mics || []).find((x) => x.id === d.mic); p.micId = m ? m.id : ''; p.micName = m ? m.name : ''; cam.setMic(p.micId); return change(); }
   if (d.themePick) { profile().theme = d.themePick; applyTheme(); return change(); }
+  if (d.colorsPick) { profile().colors = d.colorsPick; applyTheme(); return change(); }
   if (d.profHoles) { profile().holes = +d.profHoles; return change(); }
   if (d.vtee) { ui.course.viewTee = d.vtee; return redraw(); }
   if (d.trcolor) { r.look.traceColor = d.trcolor; return change(); }

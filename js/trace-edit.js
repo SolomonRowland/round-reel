@@ -16,6 +16,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const icon = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
 const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z', BACK1 = 'M14.6 5l1.9 1.9L11.4 12l5.1 5.1L14.6 19l-7-7z', FWD1 = 'M9.4 5L7.5 6.9 12.6 12l-5.1 5.1L9.4 19l7-7z';
+const HOT = () => getComputedStyle(document.documentElement).getPropertyValue('--hot').trim() || '#FDC82F'; // the app's highlight color
 const NAMES = { a: 'Ball', m: 'Top', b: 'Lands', n: 'Curve', p: 'Bend', q: 'Bend' };
 
 /**
@@ -164,8 +165,8 @@ export function tracerEditor(root, o) {
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 4 * px;
     ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fillStyle = on ? 'rgba(253,200,47,.28)' : 'rgba(255,255,255,.16)'; ctx.fill();
-    ctx.lineWidth = (small ? 1.6 : 2) * px; ctx.strokeStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.stroke();
-    if (!small) { ctx.shadowBlur = 0; ctx.fillStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.beginPath(); ctx.arc(p[0], p[1], 1.8 * px, 0, 7); ctx.fill(); }
+    ctx.lineWidth = (small ? 1.6 : 2) * px; ctx.strokeStyle = on ? HOT() : '#FFFFFF'; ctx.stroke();
+    if (!small) { ctx.shadowBlur = 0; ctx.fillStyle = on ? HOT() : '#FFFFFF'; ctx.beginPath(); ctx.arc(p[0], p[1], 1.8 * px, 0, 7); ctx.fill(); }
     ctx.restore();
   }
   /** The dots' names, as small tags beside them. A tag that would sit on another tag or dot is left out. */
@@ -210,7 +211,7 @@ export function tracerEditor(root, o) {
     ctx.clearRect(0, 0, W, H);
     const d = s.d, t = cur(), sh = d.a && d.m && d.b && s.step !== 'hit' && s.step !== 'land' ? shapeOf(live(), map.upright) : null;
     head = null;
-    const ring = (on) => { ctx.save(); ctx.beginPath(); ctx.arc(head[0], head[1], 17 * px, 0, 7); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 5 * px; ctx.fillStyle = on ? 'rgba(253,200,47,.18)' : 'rgba(255,255,255,.1)'; ctx.fill(); ctx.lineWidth = 3 * px; ctx.strokeStyle = on ? '#FDC82F' : '#FFFFFF'; ctx.stroke(); ctx.restore(); };
+    const ring = (on) => { ctx.save(); ctx.beginPath(); ctx.arc(head[0], head[1], 17 * px, 0, 7); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 5 * px; ctx.fillStyle = on ? 'rgba(253,200,47,.18)' : 'rgba(255,255,255,.1)'; ctx.fill(); ctx.lineWidth = 3 * px; ctx.strokeStyle = on ? HOT() : '#FFFFFF'; ctx.stroke(); ctx.restore(); };
     const following = !!(s.drag && s.drag.follow);
     if (sh && !v.paused) { // playing: exactly what the video will show
       const got = drawTrace(ctx, W, H, live(), t, map, look, sh);
