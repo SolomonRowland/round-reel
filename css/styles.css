@@ -553,3 +553,7 @@ details.drop.lk>.col{gap:14px;padding-top:6px}
 ul.miss{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px}
 
 button.av.photo{padding:0}
+
+/* Round Reel draws its own captions into the picture. The browser's player must not add a second line of its own on top. */
+video::-webkit-media-text-track-container,video::-webkit-media-text-track-display{display:none!important}
+video::cue{color:transparent;background:transparent;text-shadow:none}

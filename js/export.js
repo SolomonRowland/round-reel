@@ -5,8 +5,8 @@ import {
   Input, BlobSource, ALL_FORMATS, VideoSampleSink, AudioSampleSink, Output, Mp4OutputFormat, WebMOutputFormat,
   BufferTarget, StreamTarget, CanvasSource, AudioSampleSource, AudioSample, QUALITY_HIGH, QUALITY_MEDIUM, getFirstEncodableVideoCodec, canEncodeAudio,
 } from '../vendor/mediabunny.min.mjs';
-import { alone, holeNo, timeline, partKey, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, infoModel, LOWER_SECONDS, COUNT_SECONDS, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
-import { drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
+import { alone, holeNo, timeline, partKey, boardModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, infoModel, LOWER_SECONDS, COUNT_SECONDS, formatName, zoomAt, RECAP_GROW_SECONDS, INTRO_SECONDS, WINNER_SECONDS, MEET_SECONDS, POP_SECONDS, SET_SECONDS, STATUS_SECONDS, FADE_SECONDS } from './engine.js';
+import { drawSetTag, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawReplayTag, drawPlain, drawCover, boardRect, loadFonts, drawTrace, traceMap, drawCaption } from './graphics.js';
 import { shapeOf } from './tracer.js';
 import { watchCamera, steadyPlan, steadyAt, STEADY_ZOOM } from './steady.js';
 import { ducker, cleaner } from './music.js';
@@ -117,6 +117,7 @@ export async function exportRound(r, look, opts) {
   // A clip filmed the other way round (upright into a wide video, or the reverse) either fills the
   // frame and loses its edges, or is shown whole over a soft blurred copy of itself.
   const layer = document.createElement('canvas'); layer.width = W; layer.height = H; const lctx = layer.getContext('2d');
+  const layer2 = document.createElement('canvas'); layer2.width = W; layer2.height = H; const l2ctx = layer2.getContext('2d'); // the scoreboard after a Set Score moment
   const tiny = document.createElement('canvas'); tiny.width = Math.max(8, Math.round(W / 48)); tiny.height = Math.max(8, Math.round(H / 48));
   const tctx = tiny.getContext('2d'), whole = document.createElement('canvas'), wctx = whole.getContext('2d');
   // Where a clip's frame is painted: the spare canvas, or straight onto the frame while a clip plays, which saves a full copy of every frame.
@@ -321,9 +322,12 @@ export async function exportRound(r, look, opts) {
       if (!it.au && (!vt || !(await vt.canDecode()))) { input.dispose(); continue; }
       if (it.au && !at) { input.dispose(); continue; }
       if (!it.x) lastClip[it.h] = it; // the replay behind the scorecard uses the last golf shot
-      const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who, it);
+      const base = t, bm = it.x ? null : boardModel(r, it.h, look, it.shot, it.who, it, it.settled);
       // The scoreboard does not change during a shot. It is drawn once, with its shadows and words, and laid over each frame.
       if (bm) { lctx.clearRect(0, 0, W, H); drawBoard(lctx, W, H, bm, look, opts.photos); }
+      // Set Score: a second board for after the moment the score was made, and the result tag that goes with it
+      const set = bm && it.set ? it.set : null, bm2 = set ? boardModel(r, it.h, look, it.shot, it.who, it, set.ids) : null, setRect = bm2 && set.tag ? boardRect(W, H, bm2, look) : null;
+      if (bm2) { l2ctx.clearRect(0, 0, W, H); drawBoard(l2ctx, W, H, bm2, look, opts.photos); }
       // a card that plays over this clip: the opening card over the start of the intro, or the closing scorecard over the closing video
       const meets = it.meet ? it.meet.map((x) => ({ at: x.at, dur: x.dur || MEET_SECONDS, m: meetModel(r, x.pid) })) : null;
       const im = it.card === 'intro' ? introModel(r, look) : null, fm2 = it.card === 'final' ? finalCardModel(r) : null, wm = fm2 && !alone(r) ? finalModel(r) : null, winAt = it.len - WINNER_SECONDS;
@@ -341,7 +345,7 @@ export async function exportRound(r, look, opts) {
         if (it.status && ts >= 0.3 && ts < 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3)) drawStatus(ctx, W, H, it.status, look, ts - 0.3, Math.min(STATUS_SECONDS, it.len - 0.3));
         if (it.lower) { const at = it.status ? 0.3 + Math.min(STATUS_SECONDS, it.len - 0.3) : 0.4, n = Math.min(LOWER_SECONDS, it.len - at); if (n >= 1.2 && ts >= at && ts < at + n) drawLower(ctx, W, H, it.lower, look, ts - at, n); } // the name tag waits for the standings bar, which uses the same spot
         if (it.count && !it.replay && ts >= 0.4 && ts < 0.4 + Math.min(COUNT_SECONDS, it.len - 0.4)) drawCount(ctx, W, H, it.count, look, ts - 0.4, Math.min(COUNT_SECONDS, it.len - 0.4));
-        if (it.pop && ts >= it.len - POP_SECONDS) drawPop(ctx, W, H, it.pop, look, ts - (it.len - POP_SECONDS), POP_SECONDS); // BIRDIE and the like, over the end of the shot that made it
+        if (it.pop && !it.pop.off && ts >= it.len - POP_SECONDS) drawPop(ctx, W, H, it.pop, look, ts - (it.len - POP_SECONDS), POP_SECONDS); // BIRDIE and the like, over the end of the shot that made it
         if (meets) { const e = meets.find((x) => ts >= x.at && ts < x.at + x.dur); if (e) drawMeet(ctx, W, H, e.m, look, opts.photos, ts - e.at, e.dur); } // players introduced over the filmed intro
       };
       const vjob = (async () => {
@@ -366,7 +370,7 @@ export async function exportRound(r, look, opts) {
           const d = (s.duration || 1 / 30) / rate, out = ts / rate; // a replay plays the same frames, each held longer
           if (held) held.close(); held = s; put(s, it.a + ts);
           if (tr && moving) tm = tmap(zoomAt(clip, it.a + ts));
-          if (tr) nudge(ctx, sp, high, it.a + ts, () => drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh)); if (bm) ctx.drawImage(layer, 0, 0); overlay(out); caption(out); veil(out, it.len);
+          if (tr) nudge(ctx, sp, high, it.a + ts, () => drawTrace(ctx, W, H, tr, it.a + ts, tm, look, tsh)); if (bm) ctx.drawImage(set && out >= set.at ? layer2 : layer, 0, 0); if (setRect && out >= set.at && out < set.at + SET_SECONDS) drawSetTag(ctx, W, H, setRect, set.tag, look, out - set.at, SET_SECONDS); overlay(out); caption(out); veil(out, it.len);
           await vs.add(base + out, d); frames++; end = out + d;
           heldAt = it.a + ts;
           if (frames % 6 === 0) say((base + out) / total, '');

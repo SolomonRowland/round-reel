@@ -154,3 +154,24 @@ test('the extra cards are off to begin with outside Pro Layout, and each lands i
   assert.equal(E.infoModel({ ...r, holes: 9 }, on, 'turn'), null, 'no turn in a nine hole round');
   assert.ok(!E.highlightReel(r, on).some((x) => x.k === 'info' || x.lower || x.count), 'the highlight reel leaves them out');
 });
+
+test('Set Score: the board counts a hole from the marked moment, with a tag for what was made', async () => {
+  const E = await import('../js/engine.js');
+  const r = round(); r.clips[1].sc = 6; r.clips[2].sc = 7.5; // Bo's par putt at 6 seconds, then Ann's birdie putt at 7.5
+  const T = E.timeline(r, { ...DEFAULT_LOOK, replay: true }).filter((x) => x.k === 'clip' && x.h === 0);
+  const [a1, b1, a2, rep] = T;
+  assert.equal(a1.set, undefined); assert.equal(a1.settled, undefined);
+  assert.deepEqual(b1.set, { at: 6, ids: ['p2'], tag: { word: 'PAR', name: 'Bo', color: b1.set.tag.color, d: 0 } });
+  assert.deepEqual(a2.settled, ['p2']); assert.deepEqual(a2.set.ids, ['p2', 'p1']); assert.equal(a2.set.tag.word, 'BIRDIE'); assert.equal(a2.set.at, 7.5);
+  assert.ok(a2.pop && a2.pop.off, 'the tag says it, so the pop-up at the end of the shot is not drawn');
+  assert.ok(rep.replay); assert.deepEqual(rep.settled, ['p2', 'p1'], 'the replay keeps the new score');
+  const score = (settled) => Object.fromEntries(E.boardModel(r, 0, DEFAULT_LOOK, 1, 'p1', null, settled).rows.map((x) => [x.name, x.score]));
+  assert.deepEqual(score(), { ANN: 'E', BO: 'E' }); assert.deepEqual(score(['p2']), { ANN: 'E', BO: 'E' }, 'a par changes nothing');
+  assert.deepEqual(score(['p2', 'p1']), { ANN: '\u22121', BO: 'E' }, 'the birdie counts from its moment');
+  // a moment outside what is kept of the clip does nothing
+  r.clips[2].sc = 12; assert.equal(E.timeline(r, { ...DEFAULT_LOOK }).filter((x) => x.h === 0 && x.k === 'clip')[2].set, undefined);
+  // match play is decided between the sides: the board changes for both at the last moment marked on the hole
+  const m = round(); m.format = 'match'; m.clips[1].sc = 6; m.clips[2].sc = 7.5;
+  if (E.rules(m).score === 'holes') { const M = E.timeline(m, { ...DEFAULT_LOOK }).filter((x) => x.k === 'clip' && x.h === 0); assert.deepEqual(M[1].set.ids, []); assert.deepEqual(M[2].set.ids, ['p1', 'p2']); }
+  assert.equal(E.resultWord(6, 4), 'DOUBLE BOGEY'); assert.equal(E.resultWord(1, 3), 'HOLE IN ONE'); assert.equal(E.resultWord(8, 4), '+4');
+});
