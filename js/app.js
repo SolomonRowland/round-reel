@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 116; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 117; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -884,7 +884,7 @@ function lookScreen() {
   ${tpl ? `${message()}<button class="btn primary big" data-act="tpl-save">Save Layout</button>`
     : `<div class="card pad col"><h2>Save This Layout</h2><div class="row"><input type="text" data-save-name maxlength="24" value="${esc(ui.saveName || '')}" placeholder="Name, for example Saturday Skins" aria-label="Name for this layout"><button class="btn" data-act="tpl-keep">Save</button></div></div>
   ${message()}
-  <button class="btn primary big" data-act="start">${svg(CAMERA)} Start Filming</button>`}`;
+  <button class="btn primary big" data-act="start">${desk() ? 'Open the Studio' : svg(CAMERA) + ' Start Filming'}</button>`}`;
 }
 
 function scoreEntry(r, h) {
@@ -1032,7 +1032,7 @@ function shotFold(r, h) {
 
 /** The filming pages carry no instructions: those live in the Help Center. Lines that report a fact (marked keep) stay. */
 const bare = (html) => String(html).replace(/<p class="muted">(?:(?!<\/p>)[\s\S])*<\/p>/g, '');
-function film() { return bare(filmPage()); }
+function film() { const r = round(); if (r && !r.reel && desk()) return go('studio'), ''; return bare(filmPage()); } // a computer has no filming page
 const firstName = (p) => ((p && p.name) || 'Player').trim().split(/\s+/)[0] || 'Player';
 /** The player whose intro is being filmed: the one picked, or the first without an intro yet. */
 const pintroWho = (r) => (r.players.some((p) => p.id === ui.pwho) ? ui.pwho : (r.players.find((p) => !r.clips.some((c) => c.h < 0 && c.pid === p.id)) || r.players[0]).id);
@@ -1186,6 +1186,10 @@ function studio() {
   const e = ui.exp, nclips = T.filter((x) => x.k === 'clip').length;
   // The tools sit in four tabs under the picture, so the picture and the timeline stay in view whichever is open.
   const tab = STABS.some((x) => x[0] === ui.stab) ? ui.stab : 'build', all = !!window.RR_FOLDS_OPEN; // every tab is laid out at once for the tests
+  const side = wide() && !all, unsorted = r.clips.filter((c) => c.un).length; // on a wide screen the tabs sit over the tools they change
+  const tabsEl = `<div class="seg stabs" role="tablist">${STABS.map(([id, n]) => `<button role="tab" data-stab="${id}" aria-pressed="${tab === id}">${n}</button>`).join('')}</div>`;
+  // on a computer, videos come in here: all at once, in the order they were filmed
+  const up = !r.reel && (r.desk || desk()) ? `<div class="uprow row"><label class="btn${r.clips.length ? '' : ' primary'}">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload Videos<input type="file" accept="video/*,audio/*" multiple data-import-studio></label><span class="muted grow">${ui.busy ? esc(ui.busy) : unsorted ? unsorted + (unsorted === 1 ? ' clip' : ' clips') + ' to sort. Pick each one and set its place on the Edit tab.' : r.clips.length ? '' : 'Pick every video from the round at once. They are added oldest first.'}</span></div>` : '';
   const panes = {
     build: () => `    <div class="card">
       <div class="prow"><span class="grow">Video Length</span><b>${time(total)}</b></div>
@@ -1193,7 +1197,7 @@ function studio() {
       ${(() => { const est = buildGuess(r, total); return est ? `<div class="prow"><span class="grow">Time to Build</span><b>${est}</b></div>` : ''; })()}</div>
     <div class="col">
       ${ui.job && ui.job.running ? `<p class="muted">${ui.job.rid === r.id ? 'Building your video.' : 'Another video is being built. This one can be built when it is done.'}</p>`
-    : `<button class="btn primary big" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
+    : `<button class="btn primary big" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : `<p class="muted">${r.desk || desk() ? 'Upload your videos first.' : 'Film or add a clip first.'}</p>`}`}
       ${e && e.error ? `<p class="warn">${esc(e.error)}</p>` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
         <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · ${e.kept && e.at ? 'built ' + new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. Changes made since then are not in it until you build again.' : 'built in ' + Math.round(e.took) + ' seconds. ' + esc(e.note)}</p>
@@ -1205,7 +1209,9 @@ function studio() {
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
       ${clip && !clip.x && !clip.au && clip.dur > 6 ? `<button class="btn" data-act="trim-hit" ${ui.trimming ? 'disabled' : ''}>${ui.trimming ? 'Listening for the Hit' : 'Trim Around the Hit'}</button>` : ''}
       ${clip && !clip.x && sharedStrokes(r) ? `<div class="row between"><span>Counts as</span><span class="row"><button class="stepper" data-act="cstroke" data-d="-1" aria-label="One stroke back" ${it.shot < 2 ? 'disabled' : ''}>−</button><b style="white-space:nowrap">Stroke ${it.shot}</b><button class="stepper" data-act="cstroke" data-d="1" aria-label="One stroke on">+</button></span></div>` : ''}
-      ${clip && !clip.au && !r.reel && !clip.pid ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
+      ${clip && !r.reel ? `<label class="col" style="gap:6px"><span>${clip.un ? 'Where does this clip go?' : 'Place in the video'}</span><select data-place aria-label="Place in the video">${clip.un ? '<option value="" selected disabled>Not sorted yet</option>' : ''}${[['intro', 'Round Intro'], ...r.players.map((p) => ['p:' + p.id, 'Player Intro: ' + esc(firstName(p))]), ...Array.from({ length: r.holes }, (_, h) => ['h:' + h, 'Hole ' + holeNo(r, h)]), ['end', 'Closing Video']].filter(([v]) => !clip.au || v === 'intro' || v === 'end').map(([v, n]) => `<option value="${v}" ${!clip.un && placeOf(r, clip) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+      ${clip && !clip.au && !r.reel && !clip.pid && !clip.end && clip.h >= 0 ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
+      ${clip && r.clips.some((c) => c.un && c !== clip) ? '<button class="btn" data-act="next-un">Next Unsorted Clip</button>' : ''}
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${r.reel ? 'Delete and Film Again' : 'Delete This Clip'}</button></div>` : ''}
     ${r.reel ? `<details class="card pad" data-fold="rtag" ${ui.folds.rtag ? 'open' : ''}><summary><b>Label</b></summary><div class="col" style="margin-top:10px">${reelFields(r.tag, false)}</div></details>` : ''}
     ${clip ? `<div class="card pad col"><h2>${clip.x ? 'Clip notes' : 'Shot details'}</h2>
@@ -1256,9 +1262,10 @@ function studio() {
   return `<div class="bar"><button class="btn icon" data-go="${ui.back === 'studios' ? 'studios' : r.reel ? 'home' : r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
   ${r.reel ? '<h1>Your Reel</h1>' : ''}${message()}
   <div class="studio"><div class="pv col"><div class="vtop col">${frame(k, clip ? `<video id="clipv" playsinline controls preload="metadata"${whole(clip, k) ? ' style="object-fit:contain"' : ''}></video>` : '')}${clip && clip.zk ? '<p class="muted">Your zoom shows in the finished video.</p>' : it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. It shows in the finished video.</p>` : ''}</div>
-    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? ((r.clips[x.i] || {}).tr ? 'tr' : '') : 'cd'}${!x.replay && (r.vo || {})[partKey(x)] ? ' vo' : ''}" ${x.k === 'clip' && (r.clips[x.i] || {}).tr ? 'title="Has a tracer"' : !x.replay && (r.vo || {})[partKey(x)] ? 'title="Has a voiceover"' : ''} style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x || x.replay ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div>
-    <div class="seg stabs" role="tablist">${STABS.map(([id, n]) => `<button role="tab" data-stab="${id}" aria-pressed="${tab === id}">${n}</button>`).join('')}</div></div>
+    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? ((r.clips[x.i] || {}).tr ? 'tr' : '') : 'cd'}${!x.replay && (r.vo || {})[partKey(x)] ? ' vo' : ''}${x.k === 'clip' && !x.replay && (r.clips[x.i] || {}).un ? ' un' : ''}" ${x.k === 'clip' && !x.replay && (r.clips[x.i] || {}).un ? 'title="Not sorted yet"' : x.k === 'clip' && (r.clips[x.i] || {}).tr ? 'title="Has a tracer"' : !x.replay && (r.vo || {})[partKey(x)] ? 'title="Has a voiceover"' : ''} style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x || x.replay ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div>
+    ${up}${side ? '' : tabsEl}</div>
   <div class="insp col">
+    ${side ? tabsEl : ''}
     ${(all ? STABS.map((x) => x[0]) : [tab]).map((id) => panes[id]()).join('')}
   </div></div>`;
 }
@@ -1732,6 +1739,41 @@ function writeCaptions(missingOnly) {
   capJob = writeCaptionsNow(missingOnly).finally(() => { capJob = null; });
   return capJob;
 }
+/** A wide screen: the Studio's tabs sit over the tools on the right. */
+const wide = () => typeof matchMedia === 'function' && matchMedia('(min-width:900px)').matches;
+/** A computer: a wide screen with a mouse. Nothing is filmed here. Videos are uploaded in the Studio and sorted there. RR_DESK is a switch for the tests. */
+const desk = () => (window.RR_DESK != null ? !!window.RR_DESK : wide() && matchMedia('(pointer:fine)').matches && !navigator.webdriver);
+/** Where a clip sits in the video, as one word: the round intro, a player's intro, a hole, or the closing. */
+const placeOf = (r, c) => (c.end ? 'end' : c.h < 0 ? (c.pid ? 'p:' + c.pid : 'intro') : 'h:' + Math.min(c.h, r.holes - 1));
+/** Moves a clip to another place in the video. A clip not sorted yet takes the unsorted clips after it along to the same hole, since they were uploaded in order. */
+function placeClip(r, c, to) {
+  const fresh = !!c.un, onHole = c.h >= 0 && !c.end && !c.un; // a shot or an extra already on a hole keeps being what it is when it changes hole
+  delete c.pid; delete c.end; delete c.after; delete c.un; delete c.s;
+  if (to === 'intro') { c.h = -1; c.x = true; }
+  else if (to === 'end') { for (const o of r.clips) if (o.end && o !== c) { delete o.end; o.h = r.holes - 1; o.x = true; } c.h = r.holes; c.x = true; c.end = true; r.look.finalBg = 'clip'; }
+  else if (to.startsWith('p:')) { const pid = to.slice(2); for (const o of r.clips) if (o !== c && o.h < 0 && o.pid === pid) delete o.pid; c.h = -1; c.x = true; c.pid = pid; }
+  else { const h = Math.max(0, Math.min(r.holes - 1, +to.slice(2) || 0)); c.h = h; if (!onHole) c.x = false; if (!c.x && !r.players.some((p) => p.id === c.who)) c.who = r.players[0].id;
+    if (fresh) { for (const o of r.clips.slice(r.clips.indexOf(c) + 1)) if (o.un) o.h = h; } }
+  if (c.x) delete c.tr; // a tracer goes only on a shot played on a hole
+  if (r.desk) r.hole = Math.max(0, ...r.clips.filter((o) => o.h >= 0 && !o.end).map((o) => Math.min(o.h, r.holes - 1)));
+}
+/** Videos uploaded in the Studio, oldest first, go after the last clip on its hole and wait to be sorted. */
+async function importStudio(files) {
+  const r = round(); if (!r || r.reel) return;
+  files = files.slice().sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const lastOn = r.clips.filter((c) => c.h >= 0 && !c.end).pop(), h = lastOn ? Math.min(lastOn.h, r.holes - 1) : 0, keep = { stage: r.stage, hole: r.hole, extra: r.extra };
+  let n = 0, firstId = '';
+  for (const f of files) {
+    ui.busy = 'Adding video ' + ++n + ' of ' + files.length + '\u2026'; ui.msg = ''; redraw();
+    Object.assign(r, { stage: 'play', hole: h, extra: false }); ui.outro = false; ui.pintro = false; ui.xto = '';
+    try { await addClip(f, 0); const c = r.clips[r.clips.length - 1]; if (c && !c.au) { c.un = true; firstId = firstId || c.id; } } catch (e) { ui.msg = String(e.message || e); }
+    Object.assign(r, keep);
+  }
+  if (r.desk) r.hole = Math.max(0, ...r.clips.filter((o) => o.h >= 0 && !o.end).map((o) => Math.min(o.h, r.holes - 1)));
+  ui.busy = ''; ui.stab = 'edit'; if (firstId) { const i = timeline(r, lookOf(r)).findIndex((x) => x.k === 'clip' && !x.replay && x.id === firstId); if (i >= 0) ui.sel = i; }
+  save(); render();
+}
+try { matchMedia('(min-width:900px)').addEventListener('change', () => { if (view() === 'studio' && !ui.trx) redraw(); }); } catch (e) { /* an old browser: the layout is right after the next tap */ }
 /** A tracer goes on a shot played on a hole (or a Reel's one shot): never on a round intro, a player intro, an extra, a clip after the hole or the closing video. */
 const traceable = (r, c) => !!(r && c && !c.x && !c.au && !c.pid && !c.after && !c.end && (r.reel || (c.h >= 0 && c.h < r.holes)));
 async function writeCaptionsNow(missingOnly) {
@@ -1900,6 +1942,7 @@ const ACT = {
   'hcp-on'() { const r = S.draft; r.hcp = { mode: 'start', ...(r.hcp || {}), on: !(r.hcp && r.hcp.on) }; change(); },
   async 'cap-on'() { const r = round(), k = r.look; k.captions = !k.captions; const write = k.captions && r.clips.some((c) => !c.cap) && !ui.cap; if (write) { ui.cap = { label: 'Getting the speech model ready\u2026' }; ui.capAt = Date.now(); } change(); if (write) await writeCaptions(true); }, // one redraw, with the progress line already in it // switching them on writes them, so there is no second button to find
   async 'cap-write'() { await writeCaptions(false); },
+  'next-un'() { const r = round(), T = timeline(r, lookOf(r)), ok = (x) => x.k === 'clip' && !x.replay && (r.clips[x.i] || {}).un; let i = T.findIndex((x, n) => n > ui.sel && ok(x)); if (i < 0) i = T.findIndex(ok); if (i >= 0) { ui.sel = i; ui.vt = null; } ui.keepScroll = true; redraw(); },
   'trace-edit'() { const c = selClip(); if (!traceable(round(), c)) return; ui.trx = { id: c.id, s: {} }; render(); },
   'trace-next'() { const r = round(), T = timeline(r, lookOf(r)), i = T.findIndex((x, n) => n > ui.sel && x.k === 'clip' && !x.replay && traceable(r, r.clips[x.i]) && !r.clips[x.i].tr); if (i < 0) return; ui.sel = i; ui.trx = { id: T[i].id, s: {} }; render(); },
   'trace-del'() { const c = selClip(); if (!c || !c.tr) return; ask('Remove this tracer?', 'The line on this shot is deleted. The clip itself is not touched.', async () => { delete c.tr; save(); }, 'Remove'); },
@@ -2045,6 +2088,7 @@ const ACT = {
     if (gaps.length) { ui.miss = gaps; return redraw(); } // switched on and not filled in: ask once, and let them skip
     named(r); r.delay = S.lastDelay || 0; r.started = true; r.created = Date.now(); r.look = { ...r.look, tracer: r.look.tracer }; S.rounds.push(r); S.current = r.id;
     S.lastLook = { ...r.look, tracer: false }; // the tracer is off for every new round
+    if (desk()) { r.desk = true; r.done = true; r.hole = 0; ui.sel = 0; ui.stab = 'build'; S.draft = null; ui.msg = ''; save(); keepStorage(); return go('studio'); } // nothing is filmed on a computer: videos are uploaded in the Studio
     S.draft = null; ui.msg = ''; save(); keepStorage(); go('film');
   },
   side() { ui.side = !ui.side; ui.pintro = false; if (!ui.side) stopCount(); redraw(); },
@@ -2255,7 +2299,7 @@ app.addEventListener('click', (ev) => {
   if (d.cdunit) { const c = selClip(); if (c) { if (d.cdunit === 'ft') c.ft = true; else delete c.ft; } return change(); }
   if (d.nextunit) { (r.next = r.next || {}).ft = d.nextunit === 'ft'; return change(); }
   if (d.delay) { r.delay = +d.delay; S.lastDelay = r.delay; return change(); }
-  if (d.clipwho) { const it = timeline(r, lookOf(r))[ui.sel]; const c = it && r.clips[it.i]; if (c) { c.x = d.clipwho === 'extra'; if (!c.x) { c.who = d.clipwho; delete c.after; if (c.h < 0) c.h = 0; } } return change(); }
+  if (d.clipwho) { const it = timeline(r, lookOf(r))[ui.sel]; const c = it && r.clips[it.i]; if (c) { c.x = d.clipwho === 'extra'; delete c.un; if (!c.x) { c.who = d.clipwho; delete c.after; if (c.h < 0) c.h = 0; } else delete c.tr; const i = timeline(r, lookOf(r)).findIndex((x) => x.k === 'clip' && !x.replay && x.id === c.id); if (i >= 0) ui.sel = i; } return change(); }
   if (d.par) { r.pars[r.hole] = +d.par; return change(); }
   if (d.score) { setScore(r, +d.h, d.score, +d.d); return change(); }
   if (d.seat) { // a saved player, or the phone's owner, tapped into or out of the round being set up
@@ -2362,6 +2406,8 @@ app.addEventListener('change', async (ev) => {
   if ('logo' in d && el.files[0]) { try { r.look.logo = await readLogo(el.files[0]); ui.preview = 'play'; save(); } catch (e) { ui.msg = 'That picture could not be read.'; } return change(); }
   if ('bgs' in d && el.files.length) { try { await addBgs(r, [...el.files]); } catch (e) { ui.msg = 'A photo could not be read.'; } return change(); }
   if ('import' in d && el.files.length) return importFiles([...el.files]);
+  if ('importStudio' in d && el.files.length) return importStudio([...el.files]);
+  if ('place' in d && el.value) { const r2 = round(), it = r2 && timeline(r2, lookOf(r2))[ui.sel], c = it && it.k === 'clip' && r2.clips[it.i]; if (c) { placeClip(r2, c, el.value); const i = timeline(r2, lookOf(r2)).findIndex((x) => x.k === 'clip' && !x.replay && x.id === c.id); if (i >= 0) ui.sel = i; ui.vt = null; } return change(); }
   if (d.trim || 'si' in d) redraw();
   // A name is finished when its field is left. If that was a tap into another field, redrawing now would
   // throw away the keyboard, so the redraw waits for the next change.

@@ -23,6 +23,7 @@
     "test:long": "node tests/e2e/long.e2e.js",
     "help:shots": "node tests/e2e/helpshots.mjs",
     "test:reel": "node tests/e2e/reel.e2e.js",
-    "test:captions": "node tests/e2e/captions.e2e.js"
+    "test:captions": "node tests/e2e/captions.e2e.js",
+    "test:desk": "node tests/e2e/desk.e2e.js"
   }
 }
