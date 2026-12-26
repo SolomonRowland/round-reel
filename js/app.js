@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 132; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 133; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -354,6 +354,9 @@ const GEAR = ['M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58
 const MIC = ['M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z'];
 const gear = () => `<button class="gear" data-go="settings" aria-label="Settings">${svg(GEAR).replace('width="22" height="22"', 'width="28" height="28"')}</button>`;
 /** The owner of this phone: who they are, their golf, and how they like the app. */
+/** The app's color sets, to try out under Appearance: id, name, and the two colors on its button. */
+const COLOR_SETS = [['green', 'Green and Yellow', '#1F4D36', '#FDC82F'], ['blue', 'Blue and Black', '#1D5FD0', '#111418'], ['red', 'Red and Black', '#C62828', '#111418'], ['greenred', 'Green and Red', '#1F6B45', '#D93A3A'], ['white', 'White and Green', '#FFFFFF', '#16804A'], ['navy', 'Navy and Gold', '#1B2A4E', '#E0A82E']];
+const colorSet = () => (COLOR_SETS.some((c) => c[0] === (S.profile || {}).colors) ? S.profile.colors : 'blue');
 function profile() {
   const p = (S.profile = S.profile || {});
   if (p.name == null) p.name = '';
@@ -365,7 +368,7 @@ const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: 
 function applyTheme() {
   const t = profile().theme, dark = t === 'dark' || (t === 'auto' && darkQuery && darkQuery.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.documentElement.dataset.colors = profile().colors === 'green' ? 'green' : 'blue'; // Blue and Black is being tried out; Green and Yellow is one tap away under Appearance
+  document.documentElement.dataset.colors = colorSet(); // Blue and Black is being tried out; Green and Yellow is one tap away under Appearance
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#0E1512' : '#FFFFFF';
 }
 if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyTheme);
@@ -551,7 +554,7 @@ function settings() {
   if (page === 'look') return `${head('Appearance', 'settings')}${message()}
   <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match Phone']].map(([id, n]) => `<button data-theme-pick="${id}" aria-pressed="${p.theme === id}">${n}</button>`).join('')}</div>
   <h2>App Colors</h2>
-  <div class="seg">${[['blue', 'Blue and Black'], ['green', 'Green and Yellow']].map(([id, n]) => `<button data-colors-pick="${id}" aria-pressed="${(p.colors === 'green' ? 'green' : 'blue') === id}">${n}</button>`).join('')}</div>
+  <div class="themes">${COLOR_SETS.map(([id, n, a, b]) => `<button data-colors-pick="${id}" aria-pressed="${colorSet() === id}"><span class="sw"><i style="background:${a}"></i><i style="background:${b}"></i></span>${n}</button>`).join('')}</div>
   <p class="muted">This changes the app only. The look of your videos is set in each layout.</p>
   ${saveBtn}`;
   if (page === 'tips') return `${head('Pro Tips', 'settings')}
