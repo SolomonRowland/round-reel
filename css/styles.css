@@ -281,6 +281,8 @@ canvas.mini.tall{width:74px;aspect-ratio:9/16}
 }
 /* a shot that has a tracer carries a small mark in the timeline */
 .tl button.tr{position:relative}
+.tl button.vo{position:relative}
+.tl button.vo::before{content:'';position:absolute;left:4px;top:4px;width:8px;height:8px;border-radius:4px;background:var(--rec)}
 .tl button.tr::after{content:'';position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:4px;background:var(--pine)}
 .login{display:flex;flex-direction:column;gap:16px;padding-top:12px;min-height:calc(100vh - 80px);justify-content:center}
 .login-logo{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
