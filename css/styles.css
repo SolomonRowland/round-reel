@@ -579,3 +579,4 @@ video::cue{color:transparent;background:transparent;text-shadow:none}
 .plan.cmp .prow2,.plan.cmp .phead{border-bottom:1px solid var(--line)}
 .plan.cmp .pill.best{font-size:10px;white-space:nowrap}
 @media (min-width:700px){.plan.cmp{max-width:760px}}
+.plan.cmp .prow2 small{font-size:12px;font-weight:400;color:var(--muted)}

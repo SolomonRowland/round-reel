@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 123; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 124; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -541,7 +541,7 @@ function settings() {
   if (page === 'plan') {
     // What each plan holds. Nothing is charged for yet and nothing is locked: this page shows what the plans will be.
     // Free on the left, Pro on the right. Each line names what that plan gives; a dash where Free has nothing.
-    const FEATS = [['Film Rounds and Reels', 'Film Rounds and Reels'], ['Scores and Every Game Format', 'Scores and Every Game Format'], ['Videos in Full HD', 'Videos in Full HD'], ['Broadcast Scoreboard', 'Every Scoreboard Style, Color and Card'], ['3 Shot Tracers in Each Video', 'Unlimited Shot Tracers'], ['1 Song', 'All Songs, or Your Own Music'],
+    const FEATS = [['Film Rounds and Reels', 'Film Rounds and Reels'], ['Scores and Every Game Format', 'Scores and Every Game Format'], ['Videos in Full HD', 'Videos in 4K<small>With the iPhone app</small>'], ['Broadcast Scoreboard', 'Every Scoreboard Style, Color and Card'], ['3 Shot Tracers in Each Video', 'Unlimited Shot Tracers'], ['1 Song', 'All Songs, or Your Own Music'],
       ['', 'Pro Solo and Pro Match Templates'], ['', 'Your Logo on the Video'], ['', 'Captions and Voiceover'], ['', 'Replays, Highlights and Shorts'], ['', 'Save Your Own Layouts'], ['', 'YouTube Title, Description and Thumbnail'], ['', 'No Round Reel Mark on the Video']];
     return `${head('Subscription', 'settings')}${message()}
   <p class="note">Round Reel is in testing, so every feature is unlocked and nothing is charged. These are the plans it will launch with.</p>
