@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 112; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 113; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -1184,12 +1184,14 @@ function studio() {
   // The tools sit in four tabs under the picture, so the picture and the timeline stay in view whichever is open.
   const tab = STABS.some((x) => x[0] === ui.stab) ? ui.stab : 'build', all = !!window.RR_FOLDS_OPEN; // every tab is laid out at once for the tests
   const panes = {
-    build: () => `    <div class="card pad col"><h2>Build</h2>
-      <div class="row between"><span>Video Length</span><b>${time(total)}</b></div>
-      ${(() => { const est = buildGuess(r, total); return est ? `<div class="row between"><span>Time to Build</span><b>${est}</b></div>` : ''; })()}
-      <div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${sizeFor(r) === s}">${n}</button>`).join('')}</div>
+    build: () => `    <div class="card">
+      <div class="prow"><span class="grow">Video Length</span><b>${time(total)}</b></div>
+      <div class="prow"><span class="grow">Clips</span><b>${nclips}</b></div>
+      ${(() => { const est = buildGuess(r, total); return est ? `<div class="prow"><span class="grow">Time to Build</span><b>${est}</b></div>` : ''; })()}</div>
+    <div class="col"><h2>Video Size</h2><div class="seg">${[[2160, '4K'], [1080, 'Full HD'], [720, 'Smaller']].map(([s, n]) => `<button data-size="${s}" aria-pressed="${sizeFor(r) === s}">${n}</button>`).join('')}</div></div>
+    <div class="col">
       ${ui.job && ui.job.running ? `<p class="muted">${ui.job.rid === r.id ? 'Building your video.' : 'Another video is being built. This one can be built when it is done.'}</p>`
-    : `<button class="btn primary" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
+    : `<button class="btn primary big" data-act="export" ${nclips ? '' : 'disabled'}>Build the Video</button>${nclips ? '' : '<p class="muted">Film or add a clip first.</p>'}`}
       ${e && e.error ? `<p class="warn">${esc(e.error)}</p>${e.retry && sizeFor(r) !== 720 ? `<button class="btn" data-act="export-small">${sizeFor(r) === 2160 ? 'Try Full HD' : 'Try Smaller'}</button>` : ''}` : ''}
       ${e && e.url ? `<video class="result" id="result" controls playsinline src="${e.url}"></video>
         <p class="muted">${e.w} × ${e.h} · ${time(e.seconds)} · ${mb(e.size)} · ${e.kept && e.at ? 'built ' + new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. Changes made since then are not in it until you build again.' : 'built in ' + Math.round(e.took) + ' seconds. ' + esc(e.note)}</p>
@@ -1234,8 +1236,13 @@ function studio() {
       ${k.captions ? (ui.cap ? `<p class="note" id="capmsg">${esc(ui.cap.label)}</p>` : `${(() => { const done = r.clips.filter((c) => c.cap).length, all = r.clips.length; return `<button class="btn ${done < all ? 'primary' : ''}" data-act="cap-write" ${all ? '' : 'disabled'}>${done && done >= all ? 'Write Them Again' : done ? 'Write Captions for the Other ' + (all - done) : 'Write Captions'}</button>
         <p class="muted">${done ? done + ' of ' + all + (all === 1 ? ' clip' : ' clips') + ' written.' : 'The first time downloads about 45 MB. Use Wi-Fi.'}</p>`; })()}`) : ''}
       ${k.captions && clip && !ui.cap ? `<label class="col" style="gap:4px">Captions for this clip<textarea data-cap rows="${Math.max(2, Math.min(6, (clip.cap || []).length + 1))}" placeholder="${clip.cap ? 'No words were heard in this clip. Type some here if you like.' : 'Not written yet. Tap the button above, or type here.'}">${esc((clip.cap || []).map((x) => x.t).join('\n'))}</textarea></label>` : ''}</div></details>`,
-    share: () => `${ui.job && ui.job.running ? '' : `${(() => { const hl = r.reel ? [] : highlightReel(r, k), n = hl.filter((x) => x.k === 'clip').length; return n && n < T.filter((x) => x.k === 'clip' && !x.x).length ? `<button class="btn" data-act="export-hl">Build Highlights \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(hl.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}
-      ${(() => { const sc = r.reel ? [] : shortCut(r, k), n = sc.filter((x) => x.k === 'clip').length; return n ? `<button class="btn" data-act="export-short">Build a Short \u00b7 ${n} ${n === 1 ? 'Shot' : 'Shots'} \u00b7 ${time(sc.reduce((a, x) => a + x.len, 0))}</button>` : ''; })()}`}
+    share: () => `${(() => {
+      if (r.reel || (ui.job && ui.job.running)) return '';
+      const hl = highlightReel(r, k), hn = hl.filter((x) => x.k === 'clip').length, sc = shortCut(r, k), sn = sc.filter((x) => x.k === 'clip').length, shots = (n) => n + (n === 1 ? ' Shot' : ' Shots');
+      const row = (id, act, name, what, list, n) => `<div class="prow" data-more="${id}"><span class="grow"><b>${name}</b><br><span class="muted">${what} \u00b7 ${shots(n)} \u00b7 ${time(list.reduce((a, x) => a + x.len, 0))}</span></span><button class="btn" data-act="${act}" aria-label="Build ${name}">Build</button></div>`;
+      const rows = (hn && hn < T.filter((x) => x.k === 'clip' && !x.x).length ? row('hl', 'export-hl', 'Highlights', 'Your Best Shots', hl, hn) : '') + (sn ? row('short', 'export-short', 'Short', 'Upright, Under a Minute', sc, sn) : '');
+      return rows ? `<div class="col"><h2>More Videos</h2><div class="card">${rows}</div></div>` : '';
+    })()}
     ${r.reel ? '' : (() => { const y = youtubeKit(r, k), box = (id, name, text, rows) => `<div class="col" style="gap:6px"><div class="row between"><h2>${name}</h2><button class="btn ghost" style="min-height:36px" data-act="yt-copy" data-id="${id}">${ui.copied === id ? 'Copied' : 'Copy'}</button></div><textarea readonly rows="${rows}" id="yt-${id}" aria-label="${name} for YouTube">${esc(text)}</textarea></div>`;
       return drop('yt', 'YouTube<br><span class="muted">Title, description and chapters, written for you</span>', `${box('title', 'Title', y.title, 2)}${box('description', 'Description', y.description, Math.min(18, y.description.split('\n').length + 4))}${box('tags', 'Tags', y.tags, 3)}${shortCut(r, k).length ? box('short', 'Title for the Short', y.short, 2) : ''}
         <a class="btn" href="https://www.youtube.com/upload" target="_blank" rel="noopener">Open YouTube Upload</a>`, !!window.RR_FOLDS_OPEN); })()}
@@ -1245,10 +1252,10 @@ function studio() {
       ${ui.thumb ? `<img class="result" id="thumb" src="${ui.thumb.url}" alt="Your thumbnail">${ui.thumb.file && navigator.canShare && navigator.canShare({ files: [ui.thumb.file] }) ? '<button class="btn primary" data-act="thumb-save">Save to This Phone</button>' : `<a class="btn primary" href="${ui.thumb.url}" download="${ui.thumb.name}">Download</a>`}` : ''}</div></details>`}`,
   };
   return `<div class="bar"><button class="btn icon" data-go="${ui.back === 'studios' ? 'studios' : r.reel ? 'home' : r.done ? 'final' : 'film'}" aria-label="Back">${svg(BACK)}</button><span class="step">Studio · ${time(total)}</span><span style="width:48px"></span></div>
-  <h1>${r.reel ? 'Your Reel' : 'Review and Export'}</h1>${message()}
+  ${r.reel ? '<h1>Your Reel</h1>' : ''}${message()}
   <div class="studio"><div class="pv col"><div class="vtop col">${frame(k, clip ? `<video id="clipv" playsinline controls preload="metadata"${whole(clip, k) ? ' style="object-fit:contain"' : ''}></video>` : '')}${clip && clip.zk ? '<p class="muted">Your zoom shows in the finished video.</p>' : it && it.k === 'clip' && it.z > 1.01 ? `<p class="muted">Filmed at ${it.z.toFixed(1)}× zoom. It shows in the finished video.</p>` : ''}
     <div class="seg stabs" role="tablist">${STABS.map(([id, n]) => `<button role="tab" data-stab="${id}" aria-pressed="${tab === id}">${n}</button>`).join('')}</div></div>
-    <div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? ((r.clips[x.i] || {}).tr ? 'tr' : '') : 'cd'}${!x.replay && (r.vo || {})[partKey(x)] ? ' vo' : ''}" ${x.k === 'clip' && (r.clips[x.i] || {}).tr ? 'title="Has a tracer"' : !x.replay && (r.vo || {})[partKey(x)] ? 'title="Has a voiceover"' : ''} style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x || x.replay ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div></div>
+    ${tab === 'build' && !all ? '' : `<div class="card"><div class="tl" role="list">${groups.map((g) => `<div class="grp"><span>${g.name}</span><div class="its">${g.items.map(([x, i]) => `<button class="${x.k === 'clip' ? ((r.clips[x.i] || {}).tr ? 'tr' : '') : 'cd'}${!x.replay && (r.vo || {})[partKey(x)] ? ' vo' : ''}" ${x.k === 'clip' && (r.clips[x.i] || {}).tr ? 'title="Has a tracer"' : !x.replay && (r.vo || {})[partKey(x)] ? 'title="Has a voiceover"' : ''} style="min-width:${Math.max(44, Math.round(x.len * 9))}px" data-sel="${i}" aria-pressed="${i === ui.sel}">${x.star ? '★ ' : ''}${x.k === 'clip' ? (x.x || x.replay ? x.label : x.who && r.players.length > 1 ? esc(whoName(r, x.who).split(' ')[0].slice(0, 8)) + ' ' + x.shot : 'Shot ' + x.shot) : x.label}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing filmed yet.</p>'}</div></div>`}</div>
   <div class="insp col">
     ${(all ? STABS.map((x) => x[0]) : [tab]).map((id) => panes[id]()).join('')}
   </div></div>`;
