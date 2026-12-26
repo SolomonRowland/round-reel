@@ -38,7 +38,7 @@ try {
   assert.deepEqual(await page.locator('.srow b').allTextContents(), ['Profile', 'New Rounds', 'Players', 'Camera and Microphone', 'Appearance', 'Help Center', 'Version History', 'Storage'], 'the sections of Settings');
   await shot('01a-settings'); await noSideScroll('settings');
   await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); await page.fill('[data-prof=name]', 'Solo');
-  await page.fill('[data-prof=hcp]', '12'); await page.fill('[data-club=driver]', '255'); await noSideScroll('profile'); await page.click('[data-act=set-save]'); await page.waitForSelector('.srow');
+  await page.fill('[data-prof=hcp]', '12'); assert.equal(await page.locator('[data-club]').count(), 0, 'the bag starts empty'); await page.selectOption('[data-clubadd]', 'driver'); await page.selectOption('[data-clubadd]', '5w'); await page.click('[data-act=club-del][data-id="5w"]'); assert.equal(await page.locator('[data-club]').count(), 1, 'a club can be taken out'); await page.fill('[data-club=driver]', '255'); await noSideScroll('profile'); await page.click('[data-act=set-save]'); await page.waitForSelector('.srow');
   assert.match(await page.textContent('#app'), /Saved\./, 'Save says so and goes back to Settings');
   assert.match(await page.textContent('[data-go="settings/profile"]'), /Solo · Handicap 12 · 1 club with distances/, 'the row shows the name and what is filled in');
   await page.click('[data-go="settings/look"]'); await page.click('[data-theme-pick=dark]'); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'dark appearance is applied');
@@ -56,7 +56,7 @@ try {
   await page.click('.srow >> nth=0'); await title('Scores, Games and Handicaps'); // Next goes to the following guide
   await page.click('[data-go="settings/help"]');
   assert.equal(await page.inputValue('[data-helpq]'), 'tracer', 'the search is still there on the way back'); await page.click('[data-go=settings]');
-  await page.click('[data-go="settings/version"]'); await title('Version History'); assert.match(await page.textContent('#app'), /Update App/); assert.match(await page.textContent('#app'), /\(this one\)/); await page.click('[data-go=settings]');
+  await page.click('[data-go="settings/version"]'); await title('Version History'); assert.match(await page.textContent('#app'), /Update App/); assert.match(await page.textContent('#app'), /\(Current\)/); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/storage"]'); await title('Storage'); assert.match(await page.textContent('#app'), /0 rounds and 1 layout /); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/rounds"]'); assert.equal(await page.getAttribute('[data-act=prof-fill]', 'aria-pressed'), 'true'); await page.click('[data-go=settings]');
   await page.click('[data-go=home]');

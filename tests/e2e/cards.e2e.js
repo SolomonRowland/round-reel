@@ -27,7 +27,7 @@ try {
 
   // a name and a few club distances in the Profile, for the bag card
   await page.goto(URL + '#settings/profile'); await page.waitForSelector('[data-prof=name]');
-  await page.fill('[data-prof=name]', 'John Doe'); for (const [c, y] of [['driver', 240], ['7i', 150], ['pw', 115], ['sw', 85]]) await page.fill(`[data-club="${c}"]`, String(y)); await page.locator('[data-club="sw"]').blur();
+  await page.fill('[data-prof=name]', 'John Doe'); for (const [c, y] of [['driver', 240], ['7i', 150], ['pw', 115], ['sw', 85]]) { await page.selectOption('[data-clubadd]', c); await page.fill(`[data-club="${c}"]`, String(y)); } await page.locator('[data-club="sw"]').blur();
   await page.evaluate(() => { location.hash = 'home'; }); await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]'); await page.waitForSelector('[data-player-name="1"]');
   // Custom gives any number of holes from 1 to 18
   await page.click('[data-holes=custom]'); await wait(200); assert.equal((await state()).holes, 3); await page.click('[data-act=holes-step][data-d="1"]'); await wait(200); assert.equal((await state()).holes, 4); assert.equal(await page.textContent('#holesn'), '4');
