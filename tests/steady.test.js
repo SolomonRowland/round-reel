@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { follower, mover, trimCam, covers } from '../js/steady.js';
-globalThis.RR_FOLLOW = true; // following the camera is switched off in the app for now; these tests keep the working parts honest
 
 // a made-up landscape: bumps of many sizes, so there is texture everywhere, the same every run
 let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
@@ -16,6 +15,7 @@ const land = (x, y, sky) => {
   return v;
 };
 const W = 256, H = 144, ASP = W / H;
+const LOCK = 0.003; // a line counts as on its spot within a third of a percent of the picture's height: two dots of a Full HD picture
 /** A picture of the landscape through a camera whose view has moved by `m` since the start. A grey box stands in for the golfer, and moves by itself. */
 function shot(m, golfer, sky, walker) {
   const g = new Uint8Array(W * H), q = m[0] * m[0] + m[1] * m[1];
@@ -34,7 +34,7 @@ function run(truth, secs, opt = {}) {
   const F = follower(W, H), n = Math.round(secs * 30);
   for (let i = 0; i <= n; i++) { const t = i / 30; F.push(shot(truth(t), opt.golfer ? opt.golfer(t) : null, opt.sky, opt.walker ? opt.walker(t) : null), 1 + t); }
   const cam = F.path(); let worst = 0;
-  if (cam) for (let i = 0; i <= n; i += 3) {
+  if (cam) for (let i = 0; i <= n; i += 1) {
     const t = i / 30, mv = mover(cam, 1, 1 + t, ASP);
     for (const p of [[0.5, 0.5], [0.2, 0.3], [0.8, 0.75], [0.5, 0.15]]) { const want = apply(truth(t), p), got = mv ? mv.to(p) : p; worst = Math.max(worst, Math.hypot((got[0] - want[0]) * ASP, got[1] - want[1])); }
   }
@@ -45,19 +45,14 @@ test('a camera on a tripod is called still, even with a golfer swinging in the p
   const r = run(() => [1, 0, 0, 0], 2, { golfer: (t) => Math.sin(t * 5) * 30 });
   assert.equal(r.cam, null);
 });
-test('handheld shake does not shake the line: it follows the drift and leaves out the tremble', () => {
-  // a slow drift to the right, with a hand's tremble and sway on top
-  const drift = (t) => 0.05 * t, truth = (t) => turn(1, 0.3 * Math.sin(t * 9), drift(t) + 0.006 * Math.sin(t * 31) + 0.004 * Math.sin(t * 17), 0.005 * Math.cos(t * 26) + 0.004 * Math.sin(t * 13));
+test('handheld shake: the line stays on the ground through the drift, the tremble and the sway', () => {
+  const drift = (t) => 0.05 * t, truth = (t) => turn(1, 0.3 * Math.sin(t * 9), drift(t) + 0.006 * Math.sin(t * 31) + 0.004 * Math.sin(t * 17), 0.005 * (Math.cos(t * 26) - 1) + 0.004 * Math.sin(t * 13));
   const r = run(truth, 3, { golfer: (t) => Math.sin(t * 5) * 30 });
-  assert.ok(r.cam, 'movement was found'); assert.ok(r.worst < 0.02, 'the line stays near the course: worst error ' + r.worst);
-  // how hard the line and the scenery each jerk about, sixty times a second, through the middle of the clip
-  const p = [0.5, 0.5], jerk = (at) => { let sum = 0, n = 0; for (let i = 30; i < 150; i++) { const a = at((i - 1) / 60), b = at(i / 60), c = at((i + 1) / 60); sum += (((a[0] + c[0] - 2 * b[0]) * ASP) ** 2) + (a[1] + c[1] - 2 * b[1]) ** 2; n++; } return Math.sqrt(sum / n); };
-  const line = jerk((t) => { const mv = mover(r.cam, 1, 1 + t, ASP); return mv ? mv.to(p) : p; }), scene = jerk((t) => apply(truth(t), p));
-  assert.ok(line < scene * 0.12, 'the line is far steadier than the shaking picture: ' + line + ' against ' + scene);
+  assert.ok(r.cam, 'movement was found'); assert.ok(r.worst < LOCK, 'the line stays on its spot: worst error ' + r.worst);
 });
-test('a camera that only trembles leaves the line fixed', () => {
-  const r = run((t) => turn(1, 0, 0.004 * Math.sin(t * 29) + 0.003 * Math.sin(t * 11), 0.004 * Math.cos(t * 23)), 3);
-  assert.equal(r.cam, null);
+test('a camera that only trembles still has its line held on the ground', () => {
+  const r = run((t) => turn(1, 0, 0.004 * Math.sin(t * 29) + 0.003 * Math.sin(t * 11), 0.004 * (Math.cos(t * 23) - 1)), 3);
+  assert.ok(r.cam, 'the tremble was followed'); assert.ok(r.worst < LOCK, 'worst error ' + r.worst);
 });
 test('a long pan and tilt after the ball, well past the first picture, stays within one and a half percent', () => {
   const r = run((t) => turn(1, 0, -0.22 * t, 0.12 * t), 4);

@@ -16,8 +16,8 @@
 // picture heights), the scenery at z is found at (ar + i ai) z + (br + i bi).
 
 const SIDE = 256; // the long side of the grey copies, in dots
-const HZ = 12; // how many movements a second are kept with a tracer
-const STILL = 0.004; // a camera that moved the scenery less than this share of the picture's height is taken as still
+const HZ = 30; // how many movements a second are kept with a tracer: one for each picture of the clip, so the line can sit still on the ground through a shaking hand
+const STILL = 0.0025; // a camera that moved the scenery less than this share of the picture's height is taken as still
 
 const ID = [1, 0, 0, 0];
 /** First `m`, then `n`. */
@@ -106,7 +106,7 @@ function fitAround(A, B, sx, sy) {
   if (pts.length < 3) return null;
   // When a good share of the picture has not moved at all, the camera has not moved: whatever else is moving is in the scene.
   // (They must be spread out: when a camera rolls, the middle of the picture stays put too.)
-  const put = pts.filter((p) => p[2] * p[2] + p[3] * p[3] < 0.09), wide = (k, size) => (Math.max(...put.map((p) => p[k])) - Math.min(...put.map((p) => p[k]))) / size;
+  const put = pts.filter((p) => p[2] * p[2] + p[3] * p[3] < 0.05), wide = (k, size) => (Math.max(...put.map((p) => p[k])) - Math.min(...put.map((p) => p[k]))) / size;
   if (put.length >= Math.max(6, pts.length * 0.15) && Math.max(wide(0, w), wide(1, h)) > 0.5) return { m: [1, 0, 0, 0], sure: put.reduce((a, p) => a + p[4], 0) + 3, slide: [0, 0], agree: put.length + 100 };
   // one movement for the whole picture, fitted to the patches; patches far from it count for less each round
   let ar = 1, ai = 0, br = sx, bi = sy, sure = 0, agree = pts.length;
@@ -175,9 +175,8 @@ export function follower(w, h) {
         p.push(Math.round((m[0] - 1) * 1e5), Math.round(m[1] * 1e5), Math.round(m[2] * 1e5), Math.round(m[3] * 1e5));
       }
       if (far < STILL) return null;
-      const raw = { t: Math.round(t0 * 1000) / 1000, hz: HZ, p }, e = ease(raw);
-      if (e.calm) return null; // a camera that only trembled is a still camera
-      return { t: raw.t, hz: HZ, s: 1, p: Array.from(e.q, (v) => Math.round(v * 1e5)) }; // saved smoothed, so a cut-down copy places the line the same
+      // The line is pinned to the ground, so it moves exactly as the scenery does, tremble and all: nothing is smoothed away.
+      return { t: Math.round(t0 * 1000) / 1000, hz: HZ, s: 2, p }; // s 2: saved as measured, and used as it is
     },
   };
 }
@@ -201,7 +200,7 @@ function ease(cam) {
   }
   let far = 0;
   for (let i = 0; i < n; i++) { const m = [1 + q[i * 4] - q[0], q[i * 4 + 1] - q[1], q[i * 4 + 2] - q[2], q[i * 4 + 3] - q[3]]; for (const [x, y] of [[0, 0], [0.7, 0.4], [-0.7, -0.4]]) far = Math.max(far, Math.hypot(m[0] * x - m[1] * y + m[2] - x, m[0] * y + m[1] * x + m[3] - y)); }
-  eased.set(cam, (e = { q, calm: far < CALM }));
+  eased.set(cam, (e = { q, calm: cam.s !== 2 && far < CALM })); // a path saved as measured is followed however little it moves
   return e;
 }
 /** The camera's movement at `time`, from a saved path, smoothed. Before and after the part that was watched, it is held. */
@@ -232,7 +231,7 @@ export function trimCam(cam, t0, dur) {
   const n = cam.p.length / 4, i0 = Math.max(0, Math.floor((t0 - 0.4 - cam.t) * cam.hz)), i1 = Math.min(n, Math.ceil((t0 + dur + 2.6 - cam.t) * cam.hz) + 1);
   if (i1 - i0 < 2) return null;
   const c = cam.s ? cam : { t: cam.t, hz: cam.hz, p: Array.from(ease(cam).q, (v) => Math.round(v * 1e5)) }; // a path saved before smoothing is smoothed whole, then cut
-  return { t: Math.round((cam.t + i0 / cam.hz) * 1000) / 1000, hz: cam.hz, s: 1, p: c.p.slice(i0 * 4, i1 * 4) };
+  return { t: Math.round((cam.t + i0 / cam.hz) * 1000) / 1000, hz: cam.hz, s: cam.s || 1, p: c.p.slice(i0 * 4, i1 * 4) };
 }
 /** Whether a saved path covers a hit at `t0`. */
 export const covers = (cam, t0) => !!cam && t0 >= cam.t - 0.05 && t0 <= cam.t + (cam.p.length / 4 - 1) / cam.hz;
@@ -252,14 +251,28 @@ export function watchCamera(url, from, to, opt = {}) {
     (opt.host || document.body).appendChild(v);
     const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
     let F = null, w = 0, h = 0, over = false, last = Date.now(), timer = 0, seekT = from;
-    const end = () => {
-      if (over) return; over = true; clearInterval(timer);
-      try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ }
-      v.remove();
+    // Reading a picture takes longer than showing one. So while the clip plays, each picture is only copied, small and
+    // grey, and none is missed. They are read once the clip has played, a few at a time so the page stays awake.
+    const kept = []; let head = 0; // head: how many have been read already, when a long clip had to be read as it played
+    const finish = () => {
       let cam = null; try { cam = F ? F.path() : null; } catch (e) { cam = null; }
       done({ cam, seen: F ? F.count : 0, lost: F ? F.lost : 0, readings: F ? F.readings : [] });
     };
-    stop = end;
+    const end = (quit) => {
+      if (over) return; over = true; clearInterval(timer);
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ }
+      v.remove();
+      if (quit === true || head >= kept.length) return finish();
+      let i = head; const n = kept.length;
+      const some = () => {
+        const until = Date.now() + 24;
+        try { while (i < n && Date.now() < until) { F.push(kept[i][0], kept[i][1]); kept[i] = null; i++; } } catch (e) { i = n; }
+        if (opt.onProgress) opt.onProgress(0.6 + 0.4 * ((i - head) / (n - head)));
+        if (i < n) setTimeout(some, 0); else finish();
+      };
+      some();
+    };
+    stop = () => end(true);
     const grab = (time) => {
       if (over || !v.videoWidth) return;
       if (!F) { [w, h] = greySize(v.videoWidth, v.videoHeight, opt.side); cv.width = w; cv.height = h; F = follower(w, h); }
@@ -267,16 +280,17 @@ export function watchCamera(url, from, to, opt = {}) {
         ctx.drawImage(v, 0, 0, w, h);
         const d = ctx.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
         for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
-        F.push(g, time);
+        if (!kept.length || time > kept[kept.length - 1][1] + 1e-4) kept.push([g, time]);
+        if (kept.length - head > 450) { F.push(kept[head][0], kept[head][1]); kept[head++] = null; } // a very long clip: keep the pile small
       } catch (e) { /* this picture could not be read */ }
       last = Date.now();
-      if (opt.onProgress) opt.onProgress(Math.max(0, Math.min(1, (time - from) / Math.max(0.1, to - from))));
+      if (opt.onProgress) opt.onProgress(0.6 * Math.max(0, Math.min(1, (time - from) / Math.max(0.1, to - from))));
     };
     timer = setInterval(() => { if (Date.now() - last > 5000) end(); }, 500); // the clip stopped giving pictures: use what there is
-    v.addEventListener('error', end);
+    v.addEventListener('error', () => end());
     if (v.requestVideoFrameCallback) { // play it through, faster than life, and read each picture as it is shown
       const each = (now, meta) => { if (over) return; grab(meta.mediaTime); if (meta.mediaTime >= to - 0.02 || v.ended) return end(); v.requestVideoFrameCallback(each); };
-      v.addEventListener('loadeddata', () => { v.requestVideoFrameCallback(each); v.playbackRate = opt.rate || 2; v.play().catch(() => { v.playbackRate = 1; v.play().catch(end); }); }, { once: true });
+      v.addEventListener('loadeddata', () => { v.requestVideoFrameCallback(each); v.playbackRate = opt.rate || 1.5; v.play().catch(() => { v.playbackRate = 1; v.play().catch(end); }); }, { once: true });
       v.addEventListener('ended', () => setTimeout(end, 60));
       v.addEventListener('pause', () => { if (!over && v.currentTime < to - 0.1 && !v.ended) v.play().catch(() => {}); });
     } else { // older browsers: step through it

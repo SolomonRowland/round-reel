@@ -37,7 +37,7 @@ export function tracerEditor(root, o) {
   const fps = c.fps > 5 && c.fps < 130 ? c.fps : 30, frame = 1 / fps, guess0 = airTime(c.club);
   let putt = s.d ? !!s.d.putt : c.tr ? !!c.tr.putt || c.club === 'putter' : c.club === 'putter', guess = putt ? 3 : guess0; // a putt: the line lies on the green and follows the roll
   if (!s.step) { // first time in
-    if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft, k: c.tr.k || 0, ap: c.tr.ap || 0, cam: c.tr.cam || null, putt }; if (putt && c.tr.p && c.tr.q) { s.d.p = c.tr.p.slice(); s.d.q = c.tr.q.slice(); } s.camRaw = s.d.cam; s.cam = 'done'; s.step = 'flight'; s.time = clamp(c.tr.t0, lo, hi); }
+    if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft, k: c.tr.k || 0, ap: c.tr.ap || 0, cam: c.tr.cam || null, cv: c.tr.cv || 0, putt }; if (putt && c.tr.p && c.tr.q) { s.d.p = c.tr.p.slice(); s.d.q = c.tr.q.slice(); } s.camRaw = s.d.cam; s.cam = 'done'; s.step = 'flight'; s.time = clamp(c.tr.t0, lo, hi); }
     else { s.d = { t0: 0, dur: 0, sync: [], yd: 0, ft: false, putt }; s.step = 'hit'; s.time = lo; }
     s.fold = {}; s.dirty = false; s.touched = false; s.slow = false;
   }
@@ -357,7 +357,7 @@ export function tracerEditor(root, o) {
     if (s.cam === 'done' && (s.camRaw ? covers(s.camRaw, d.t0) : s.camFrom <= d.t0 && d.t0 <= s.camTo)) { d.cam = s.camRaw; return; } // already watched
     if (camJob) camJob.stop();
     s.cam = 'run'; s.camPct = 0; s.camRaw = null; delete d.cam;
-    const a = Math.max(lo, d.t0 - 0.5), b = Math.min(hi, d.t0 + 10), job = (camJob = watchCamera(o.url, a, b, { host: root, onProgress: (k) => { s.camPct = k; const bar = $('#trxprog'); if (bar) bar.style.width = Math.round(k * 100) + '%'; } }));
+    const a = Math.max(lo, d.t0 - 0.5), b = Math.min(hi, d.t0 + (putt ? 30 : 12)), job = (camJob = watchCamera(o.url, a, b, { host: root, onProgress: (k) => { s.camPct = k; const bar = $('#trxprog'); if (bar) bar.style.width = Math.round(k * 100) + '%'; } }));
     job.then((res) => {
       if (dead || camJob !== job) return;
       const cam = s.camSkip ? null : res.cam, t = s.d;
@@ -365,7 +365,7 @@ export function tracerEditor(root, o) {
       // a landing tapped before the movement was known was taken as a place in its own picture: put it where that spot was at the hit
       const at = s.step === 'wait' ? s.landAt : s.step === 'land' && s.drag && s.drag.k === 'b' ? cur() : null, mv = cam && at != null && t.b ? mover(cam, t.t0, at, map.asp) : null;
       if (mv) { const q = mv.from(t.b); t.b = [clamp(q[0], -0.9, 1.9), clamp(q[1], -0.9, 1.9)]; }
-      t.cam = cam;
+      t.cam = cam; t.cv = 2;
       const was = s.step; if (was === 'wait') landed();
       refresh(); paint();
     });
@@ -452,6 +452,11 @@ export function tracerEditor(root, o) {
   // the hit, found by its sound: a new tracer starts there unless the user has already moved off
   if (s.heard === undefined && o.heard) o.heard.then((sec) => { if (dead) return; s.heard = sec >= lo && sec <= hi ? sec : -1; refresh(); }).catch(() => { s.heard = -1; });
 
+  // A tracer set before the line was pinned to every movement of the picture is checked again, quietly, when it is opened.
+  if (c.tr && s.d && s.d.cv !== 2 && s.cam === 'done' && !camJob) {
+    const d = s.d, a = Math.max(lo, d.t0 - 0.5), b = Math.min(hi, d.t0 + (putt ? 30 : 12)), job = (camJob = watchCamera(o.url, a, b, { host: root }));
+    job.then((res) => { if (dead || camJob !== job) return; camJob = null; if (s.d !== d || !res.seen) return; d.cam = res.cam; d.cv = 2; s.camRaw = res.cam; s.camFrom = a; s.camTo = b; s.dirty = true; refresh(); paint(); });
+  }
   if (s.cam === 'run') { if (s.step === 'wait') s.step = 'land'; if (s.step === 'land') delete s.d.b; s.cam = ''; camStart(); } // the editor was closed part way through the check: start it again
   measure(); refresh(); showTime(); paint();
   return () => { dead = true; if (camJob) camJob.stop(); release(); s.time = cur(); s.drag = null; document.removeEventListener('keydown', keys); window.removeEventListener('resize', measure); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* already gone */ } };
