@@ -6,6 +6,7 @@ export const FIRST = 1;
 /** The name people see for release number `n`: 1 is 1.0, 2 is 1.1, 11 is 2.0, 101 is 11.0. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [132, 'December 26, 2026', ['Profile has a new Your Logo section. Tap Use the Round Reel Logo, or upload your own.', 'The logo goes in the corner of every video and on the opening and closing cards.']],
   [131, 'December 26, 2026', ['The tracer is now pinned to the ground. Where the ball was hit and where it lands stay on their spots even when the phone shakes or moves.', 'Every frame of the clip is checked for camera movement, for full shots and putts.', 'A tracer set before this version is checked again when you open it. Tap Done to save it.']],
   [130, 'December 26, 2026', ['Players now follow the game: a solo round starts with one, a match with two, and team games with four.', 'Scorecards make room for up to 12 players and use first names in every headline.', 'The Edit tab is split into Clip, Score, Details and Round, so nothing is a long scroll away.', 'The Advanced tab says it comes with Pro, and the plans list how many players each one takes.']],
   [129, 'December 26, 2026', ['App colors: Blue and Black, to try out. Green and Yellow is still there under Settings, Appearance, App Colors.']],
