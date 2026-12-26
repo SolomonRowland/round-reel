@@ -61,7 +61,7 @@ try {
   await page.click('#rec'); await wait(1500); await page.click('#rec');
   await page.waitForFunction(() => /2 clips on this hole/.test(document.body.textContent), null, { timeout: 20000 });
   await page.click('[data-go=studio]'); await page.waitForSelector('[data-act=export-hl]');
-  assert.match(await page.textContent('[data-act=export-hl]'), /Build Highlights · 1 Shot/);
+  assert.match(await page.textContent('[data-more=hl]'), /Highlights.*1 Shot/);
   await page.click('[data-act=export-hl]'); await page.waitForFunction(() => !document.querySelector('[data-act=export]') || document.querySelector('#result, .insp .warn'), null, { timeout: 5000 }); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
   const hs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
   assert.ok(hs > 4 + 0.5 && hs < secs - 2, 'shorter than the whole video: ' + hs + ' against ' + secs);

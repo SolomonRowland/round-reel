@@ -508,7 +508,9 @@ details.drop.lk>.col{gap:14px;padding-top:6px}
 
 /* The Studio's four tabs sit under the picture. On a phone the picture and the tabs stay at the top while the tools scroll under them. */
 .vtop{gap:8px}
-.seg.stabs button{font-family:var(--display);font-size:16px;letter-spacing:.02em;padding:0 2px;min-width:0}
+.seg.stabs{padding:0;gap:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
+.seg.stabs button{font-family:var(--display);font-size:17px;letter-spacing:.03em;text-transform:uppercase;padding:0 2px;min-width:0;min-height:46px;border-radius:0;color:var(--muted);background:none;box-shadow:none;border-bottom:3px solid transparent;margin-bottom:-1px}
+.seg.stabs button[aria-pressed=true],.seg.stabs button.lit{color:var(--pine);background:none;box-shadow:none;border-bottom-color:var(--pine)}
 @media (max-width:899px){
   .studio:has(.frame:not(.tall)){display:block}
   .studio:has(.frame:not(.tall))>.pv{display:contents}
