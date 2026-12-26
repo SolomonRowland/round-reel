@@ -5,7 +5,7 @@ import {
   FORMATS, COLORS, DEFAULT_LOOK, PRO_LOOK, PRO_EXTRAS, firstName as shortName, RECAP_GROW_SECONDS, newRound, formatName, parOf, units, got, teamEntry, played, stats, awards,
   boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, youtubeKit, MEET_SECONDS, POP_SECONDS, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
-  IDEAS, ideaOf, applyIdea, dropIdea, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
+  IDEAS, ideaOf, applyIdea, dropIdea, partKey, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawBoard, drawFull, drawCard, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf } from './captions.js';
@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 107; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 108; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -1182,6 +1182,9 @@ function studio() {
       ${clip && !clip.x && sharedStrokes(r) ? `<div class="row between"><span>Counts as</span><span class="row"><button class="stepper" data-act="cstroke" data-d="-1" aria-label="One stroke back" ${it.shot < 2 ? 'disabled' : ''}>−</button><b style="white-space:nowrap">Stroke ${it.shot}</b><button class="stepper" data-act="cstroke" data-d="1" aria-label="One stroke on">+</button></span></div>` : ''}
       ${clip && !clip.au && !r.reel && !clip.pid ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
       <button class="btn ghost danger" data-act="del-clip" data-id="${clip.id}">${r.reel ? 'Delete and Film Again' : 'Delete This Clip'}</button></div>` : ''}
+    ${(() => { if (!it || it.replay || (clip && clip.au)) return ''; const vo = (r.vo || {})[partKey(it)], rec = ui.vo && ui.vo.rid === r.id && ui.vo.key === partKey(it); if (!vo && !cam.cameraSupported()) return '';
+      return `<div class="card pad col"><h2>Voiceover</h2>${vo && !rec ? '<audio id="vo" controls preload="metadata" style="width:100%"></audio>' : ''}
+      <div class="row"><button class="btn grow${rec ? ' primary' : ''}" id="vobtn" data-act="vo-rec" ${ui.vo && !rec ? 'disabled' : ''}>${rec ? 'Stop \u00b7 ' + time(cam.elapsed()) : vo ? 'Record Again' : 'Record a Voiceover'}</button>${vo && !rec ? '<button class="btn ghost danger" data-act="vo-del">Remove</button>' : ''}</div></div>`; })()}
     ${r.reel ? `<details class="card pad" data-fold="rtag" ${ui.folds.rtag ? 'open' : ''}><summary><b>Label</b></summary><div class="col" style="margin-top:10px">${reelFields(r.tag, false)}</div></details>` : ''}
     ${clip ? `<div class="card pad col"><h2>${clip.x ? 'Clip notes' : 'Shot details'}</h2>
       ${clip.x ? '' : `<div class="row" style="align-items:flex-end"><label class="grow col" style="gap:4px">Yards to the pin<input type="number" inputmode="numeric" min="1" max="700" data-cdyd value="${clip.yd || ''}" placeholder="Yards" aria-label="Yards to the pin"></label></div>
@@ -1433,8 +1436,35 @@ async function clipSource(id) {
 let shownAt = null; // the clip picture on screen in the Studio, and its moment
 const clipTime = (vid) => (shownAt && shownAt.el === vid && Math.abs(shownAt.t - vid.currentTime) < 0.2 ? shownAt.t : vid.currentTime);
 
+let voUrl = '', voFor = ''; // the voiceover of the part picked in the Studio, ready to be played back
+async function loadVoice(r, it) {
+  const a = document.getElementById('vo'), vo = a && it && (r.vo || {})[partKey(it)];
+  if (!vo) return;
+  if (voFor !== vo.id) { if (voUrl) URL.revokeObjectURL(voUrl); voUrl = ''; voFor = vo.id; const b = await getClip(vo.id).catch(() => null); if (voFor !== vo.id) return; if (b) voUrl = URL.createObjectURL(b); }
+  const now = document.getElementById('vo'); if (now && voUrl && now.getAttribute('src') !== voUrl) now.src = voUrl;
+}
+/** Playing the clip in the Studio plays its voiceover with it, from the same moment. */
+function voiceWith(v, c) {
+  v.onplaying = () => { const a = document.getElementById('vo'); if (!a || !a.src || v.muted) return; const at = Math.max(0, v.currentTime - (c.a || 0)); if (a.duration && at >= a.duration) return; try { a.currentTime = at; a.play().catch(() => {}); } catch (e) { /* not ready yet */ } };
+}
+const VO_SECONDS = 90; // the longest one voiceover runs
+let voTick = 0;
+/** Ends a voiceover recording. It is kept against its part of the video, in place of one recorded there before. */
+async function stopVoice(keep) {
+  const job = ui.vo; if (!job) return; ui.vo = null; clearInterval(voTick);
+  const full = cam.elapsed() >= VO_SECONDS, got = await cam.stopRecording().catch(() => null); cam.closeCamera();
+  const v = document.getElementById('clipv'); if (v) { v.pause(); v.muted = false; }
+  const r = S.rounds.find((x) => x.id === job.rid);
+  if (keep && r && got && got.blob && got.seconds >= 0.5) {
+    const id = 'vo-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), old = (r.vo || {})[job.key];
+    try { await putClip(id, got.blob); r.vo = r.vo || {}; r.vo[job.key] = { id, dur: Math.round(got.seconds * 10) / 10 }; if (old) await deleteClip(old.id).catch(() => {}); save(); measureStorage(); ui.msg = full ? 'A voiceover stops at a minute and a half, so it was saved there.' : ''; }
+    catch (e) { ui.msg = 'The voiceover could not be saved. The phone may be out of room.'; }
+  }
+  redraw();
+}
 async function loadClipPreview() {
   const r = round(), it = timeline(r, lookOf(r))[ui.sel], el = document.getElementById('clipv');
+  loadVoice(r, it);
   if (!el || !it || it.k !== 'clip') { keptVideo = null; return; }
   if (keptVideo && keptVideo !== el && keptVideo.dataset.clip === it.id && clipFor === it.id && clipUrl) { // the same clip as before the redraw: its video is put back as it was
     const c = r.clips[it.i], kv = keptVideo; keptVideo = null;
@@ -1456,8 +1486,10 @@ async function loadClipPreview() {
     if (now.requestVideoFrameCallback) { const each = (n, meta) => { if (!now.isConnected) return; shownAt = { el: now, t: meta.mediaTime }; paint(); if (!now.paused) now.requestVideoFrameCallback(each); }; now.requestVideoFrameCallback(each); }
     else { const loop = () => { paint(); if (!now.paused && now.isConnected) requestAnimationFrame(loop); }; loop(); }
   };
-  now.onpause = now.onseeked = () => paint();
+  now.onpause = () => { paint(); const a = document.getElementById('vo'); if (a) a.pause(); };
+  now.onseeked = () => paint();
   now.ontimeupdate = () => { const c = r.clips[it.i]; if (c && now.currentTime >= c.b) now.pause(); };
+  if (c0) voiceWith(now, c0);
 }
 
 /* ---------- the tracer editor ---------- */
@@ -1811,6 +1843,7 @@ const ACT = {
     ask('Delete this round?', `This permanently deletes the round, its scores and ${n === 1 ? 'its 1 clip' : 'all ' + n + ' of its clips'} from this phone. It cannot be undone. A video you already saved to your phone is not affected.`, async () => {
       for (const c of r.clips) await deleteClip(c.id).catch(() => {});
       for (const id of r.bgs || []) await deleteClip(id).catch(() => {});
+      for (const v of Object.values(r.vo || {})) await deleteClip(v.id).catch(() => {});
       if (r.musicFile) await deleteClip(r.musicFile.id).catch(() => {});
       await deleteClip('built-' + r.id).catch(() => {});
       S.rounds = S.rounds.filter((x) => x.id !== d.id); if (S.current === d.id) S.current = null; save(); measureStorage();
@@ -2005,10 +2038,32 @@ const ACT = {
   'del-clip'(d) {
     if (buildingFrom(round())) return void wait4build();
     ask('Delete this clip?', 'This permanently deletes the clip from this phone and takes it out of the video. It cannot be undone.', async () => {
-      const r = round(); r.clips = r.clips.filter((c) => c.id !== d.id); await deleteClip(d.id).catch(() => {}); save();
+      const r = round(), vo = (r.vo || {})[d.id]; r.clips = r.clips.filter((c) => c.id !== d.id); await deleteClip(d.id).catch(() => {}); if (vo) { delete r.vo[d.id]; await deleteClip(vo.id).catch(() => {}); } save();
     });
   },
 
+  // A voiceover: the microphone records while the picked clip plays without its sound, so the words can follow the picture.
+  async 'vo-rec'() {
+    const r = round(), it = r && timeline(r, lookOf(r))[ui.sel]; if (!it) return;
+    if (ui.vo) return void stopVoice(true);
+    if (buildingFrom(r)) return void wait4build();
+    document.querySelectorAll('audio,video').forEach((m) => { try { m.pause(); } catch (e) { /* nothing playing */ } });
+    try { await cam.openMic(); cam.startRecording(); } catch (e) { cam.closeCamera(); ui.msg = 'The microphone could not be used. Allow it for Round Reel in the phone\u2019s settings, then try again.'; return redraw(); }
+    ui.vo = { rid: r.id, key: partKey(it) }; ui.msg = ''; redraw();
+    const v = document.getElementById('clipv'), c = it.k === 'clip' ? r.clips[it.i] : null;
+    if (v && c) { v.muted = true; try { v.currentTime = c.a || 0.001; v.play().catch(() => {}); } catch (e) { /* the picture is not ready: the recording carries on */ } }
+    clearInterval(voTick); voTick = setInterval(() => {
+      if (!ui.vo) return clearInterval(voTick);
+      if (view() !== 'studio' || round() !== r) return void stopVoice(false); // left the Studio: the recording is dropped
+      if (cam.elapsed() >= VO_SECONDS) return void stopVoice(true);
+      const b = document.getElementById('vobtn'); if (b) b.textContent = 'Stop \u00b7 ' + time(cam.elapsed());
+    }, 250);
+  },
+  'vo-del'() {
+    const r = round(), it = r && timeline(r, lookOf(r))[ui.sel], key = it && partKey(it), vo = key && (r.vo || {})[key]; if (!vo) return;
+    if (buildingFrom(r)) return void wait4build();
+    ask('Remove this voiceover?', 'The recording is deleted from this phone. It cannot be undone.', async () => { delete r.vo[key]; await deleteClip(vo.id).catch(() => {}); save(); }, 'Remove');
+  },
   export() { ui.hl = false; runExport(); },
   async 'yt-copy'(d) {
     const el = document.getElementById('yt-' + d.id), text = el ? el.value : '';
@@ -2072,7 +2127,6 @@ const ACT = {
 };
 /** The clip picked in the Studio timeline. */
 const selClip = () => { const r = round(), it = r && timeline(r, lookOf(r))[ui.sel]; return (it && it.k === 'clip' && r.clips[it.i]) || null; };
-const partKey = (it) => (it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k === 'info' ? 'info-' + it.kind : it.k);
 const lastLook = () => (S.lastLook || window.RR_NO_NOTES ? { ...DEFAULT_LOOK, ...(S.lastLook || {}), tracer: false } : { ...DEFAULT_LOOK, ...clone((proTpl() || { look: PRO_LOOK }).look) }); // a first round starts on Pro Layout, with everything on
 
 // A tap redraws the screen, which would wipe the pressed look before it is seen. The button that

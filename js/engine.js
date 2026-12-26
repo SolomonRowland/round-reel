@@ -864,6 +864,8 @@ export function timeline(r, look) {
  * The best shots are the ones you starred and the ones that made a birdie or better. When that is fewer
  * than three, the last shot of every hole joins them, so there is always something to show.
  */
+/** The name a part of the video is known by, for the things kept against it: its music level and its voiceover. */
+export const partKey = (it) => (it.k === 'clip' ? it.id : it.k === 'recap' ? 'recap' + it.h : it.k === 'info' ? 'info-' + it.kind : it.k);
 export function highlightReel(r, look) {
   if (!r.started || r.reel) return [];
   const T = timeline(r, { ...look, pops: true, holeCards: false, status: false, fade: false, meet: false, stats: false, introBg: 'card', finalBg: 'color', ...EXTRA_OFF }).filter((x) => !x.replay || look.replay);
