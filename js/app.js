@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 114; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 115; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -636,7 +636,7 @@ function layouts() {
   <div class="col"><h2>Your Layouts</h2>
   ${S.templates.length ? S.templates.map((t) => { const k = fullLook(t.look), tall = k.shape === 'tall'; return `<div class="card pad col">
     <div class="row" style="align-items:flex-start"><canvas class="mini ${tall ? 'tall' : ''}" data-mini="${t.id}" width="${tall ? 270 : 480}" height="${tall ? 480 : 270}"></canvas>
-      <div class="grow col" style="gap:4px"><b>${esc(t.name)}</b>${t.pro ? '<i class="pill on" style="align-self:flex-start">Best of Round Reel</i>' : ''}<span class="muted">${t.pro ? 'Every feature switched on, in black: photos, hole cards, pop-ups, stats, replays, player intros, tracer, captions and music.' : esc(lookLine(k))}</span></div></div>
+      <div class="grow col" style="gap:4px"><b>${esc(t.name)}</b>${t.pro ? '<i class="pill on" style="align-self:flex-start">Best of Round Reel</i>' : ''}<span class="muted">${t.pro ? 'A clean broadcast look in black and blue: intros, hole cards, tracer, replays, captions, music, scorecards and an outro.' : esc(lookLine(k))}</span></div></div>
     <div class="row wrap"><button class="btn primary grow" data-act="tpl-use" data-id="${t.id}">Use This Layout</button><button class="btn" data-act="tpl-edit" data-id="${t.id}">Edit</button>${t.pro ? (sameLook(t.look, PRO_LOOK) ? '' : '<button class="btn ghost" data-act="tpl-pro-reset">Put It Back</button>') : `<button class="btn ghost danger" data-act="tpl-del" data-id="${t.id}">Delete</button>`}</div></div>`; }).join('')
     : '<p class="note">No layouts yet.</p>'}</div>${tabs('layouts')}`;
 }
@@ -1042,7 +1042,7 @@ function filmPage() {
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const yd = r.yards[h], facts = ['Par ' + parOf(r, h), yd ? yd + ' yards' : '', h + 1 + ' of ' + r.holes].filter(Boolean).join(' · ');
   const tagLine = r.reel ? (() => { const m = reelModel(r); return [m.name, m.facts].filter(Boolean).join(' \u00b7 ') || 'One shot'; })() : '';
-  const title = r.reel ? ['Reel', tagLine] : ui.outro ? ['Closing Video', 'Plays under the final scorecard'] : r.stage === 'intro' ? (ui.pintro ? ['Player Intros', 'One short clip for each player'] : ['Opening', formatName(r) + ' · ' + r.holes + ' holes']) : r.stage === 'recap' ? ['Hole ' + hn + ' Scorecard', h + 1 + ' of ' + r.holes + ' played'] : ['Hole ' + hn, facts];
+  const title = r.reel ? ['Reel', tagLine] : ui.outro ? ['Closing Video', 'Plays under the final scorecard'] : r.stage === 'intro' ? (ui.pintro ? ['Player Intros', 'One short clip for each player'] : ['Opening', formatName(r) + ' · ' + r.holes + (r.holes === 1 ? ' hole' : ' holes')]) : r.stage === 'recap' ? ['Hole ' + hn + ' Scorecard', h + 1 + ' of ' + r.holes + ' played'] : ['Hole ' + hn, facts];
   // The arrow goes back one step: a player intro or the round intro to the opening, a first hole with nothing filmed to the opening, anything else to Rounds.
   const fresh = !r.reel && r.stage === 'play' && h === 0 && !r.scores[0] && !r.clips.some((c) => c.h >= 0);
   const backBtn = ui.outro ? 'data-act="outro-done" aria-label="Back"' : r.stage === 'intro' && ui.pintro ? 'data-act="pintro" aria-label="Back to the Opening"' : r.stage === 'intro' && ui.side ? 'data-act="side" aria-label="Back to the Opening"' : fresh ? 'data-act="reopen" aria-label="Back to the Opening"' : 'data-go="home" aria-label="Back to Rounds"';
@@ -1196,7 +1196,7 @@ function studio() {
         ${e.file && navigator.canShare && navigator.canShare({ files: [e.file] }) ? '<button class="btn primary" data-act="share">Save to This Phone</button>' : ''}
         <a class="btn" href="${e.url}" download="${e.name}">Download the File</a>
         ${e.mp4 ? '' : '<p class="muted">This browser made a WebM file. Safari on iPhone makes MP4.</p>'}` : ''}</div>`,
-    edit: () => `    ${clip ? `<div class="card pad col"><h2>${clip.au ? 'Trim this voice recording' : 'Trim this clip'}</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}${clip.w ? ` · ${clip.w} × ${clip.vh}` : ''}</p>
+    edit: () => `    ${clip ? `<div class="card pad col"><h2>${clip.au ? 'Trim this voice recording' : 'Trim this clip'}</h2><p class="muted">Keeping ${time(clip.b - clip.a)} of ${time(clip.dur)}</p>
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
       ${clip && !clip.x && !clip.au && clip.dur > 6 ? `<button class="btn" data-act="trim-hit" ${ui.trimming ? 'disabled' : ''}>${ui.trimming ? 'Listening for the Hit' : 'Trim Around the Hit'}</button>` : ''}
