@@ -14,6 +14,7 @@
     "test:voiceover": "node tests/e2e/voiceover.e2e.js",
     "test:zoom": "node tests/e2e/zoom.e2e.js",
     "test:tracer": "node tests/e2e/tracer.e2e.js",
+    "test:putt": "node tests/e2e/putt.e2e.js",
     "test:steady": "node tests/e2e/steady.e2e.js",
     "test:tour": "node tests/e2e/tour.e2e.js",
     "test:meet": "node tests/e2e/meet.e2e.js",

@@ -57,7 +57,7 @@ try {
   await page.click('[data-go="settings/help"]');
   assert.equal(await page.inputValue('[data-helpq]'), 'tracer', 'the search is still there on the way back'); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/version"]'); await title('Version History'); assert.match(await page.textContent('#app'), /Update App/); assert.match(await page.textContent('#app'), /\(Current\)/); await page.click('[data-go=settings]');
-  await page.click('[data-go="settings/storage"]'); await title('Storage'); assert.match(await page.textContent('#app'), /0 rounds and 2 layouts /); await page.click('[data-go=settings]');
+  await page.click('[data-go="settings/storage"]'); await title('Storage'); assert.match(await page.textContent('#app'), /0 rounds and 4 layouts /); await page.click('[data-go=settings]');
   await page.click('[data-go="settings/rounds"]'); assert.equal(await page.getAttribute('[data-act=prof-fill]', 'aria-pressed'), 'true'); await page.click('[data-go=settings]');
   await page.click('[data-go=home]');
   await page.click('[data-act=create]'); await page.click('[data-act=create-round]'); await page.click('[data-act=add-player]'); await page.click('[data-act=add-blank]');
