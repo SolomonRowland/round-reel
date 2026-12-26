@@ -601,3 +601,34 @@ html[data-colors=blue] .trx-lock i{background:#6AA6FF}
 /* The groups inside the Edit tab */
 .seg.etabs{align-self:stretch}
 .seg.etabs button{min-height:38px;font-size:14px}
+
+/* Four more app color sets to try, picked under Appearance. Each follows the pattern of Blue and Black above. */
+html[data-colors=red]{--chip:#F4D4D4; --chipink:#0E1116; --chipcard:#2D1214; --pine:#C62828; --flag:#E53935; --sel:#F6DDDD; --sel2:#F1CBCB; --tint:#FAECEC; --mark:#A82222; --hot:#E53935; --hot2:#D32F2F; --onhot:#FFFFFF; --brand:#111418; --onbrand:#FFFFFF; --pinergb:198,40,40; --glow:rgba(198,40,40,.28); --ink:#121214; --muted:#5C5F66; --soft:#F5F5F6; --line:#E0E1E4}
+html[data-colors=red][data-theme=dark]{--pine:#FF7A70; --sel:#512C2B; --sel2:#6A3734; --onpine:#1A0C0B; --mark:#FFA29B; --tint:#321E1E; --brand:#EDEDEF; --onbrand:#0E0E10; --pinergb:255,122,112; --glow:rgba(255,122,112,.3); --paper:#0E0E10; --soft:#18181B; --ink:#EDEDEF; --muted:#A1A1AA; --line:#2A2A2F; --field:#131316}
+html[data-colors=red] .mk.y{background:#E53935}
+html[data-colors=red] .trx{--pine:#FF7A70;--sel:#4F2C2C;--sel2:#673636;--onpine:#1A0C0B;--tint:#2F1D20;--glow:rgba(255,122,112,.3)}
+html[data-colors=red] .trx-lock i{background:#FF7A70}
+html[data-colors=greenred]{--chip:#D2E1DA; --chipink:#0E1116; --chipcard:#0F1E1A; --pine:#1F6B45; --flag:#D93A3A; --sel:#DBE7E1; --sel2:#C9DBD2; --tint:#EBF2EE; --mark:#1A5B3B; --hot:#D93A3A; --hot2:#C62F2F; --onhot:#FFFFFF; --brand:#111418; --onbrand:#FFFFFF; --pinergb:31,107,69; --glow:rgba(31,107,69,.28)}
+html[data-colors=greenred][data-theme=dark]{--pine:#5FCB8E; --sel:#234633; --sel2:#2C583F; --onpine:#0A140E; --mark:#8FDBB0; --tint:#182E22; --brand:#EDEDEF; --onbrand:#0E0E10; --pinergb:95,203,142; --glow:rgba(95,203,142,.3)}
+html[data-colors=greenred] .mk.y{background:#D93A3A}
+html[data-colors=greenred] .trx{--pine:#5FCB8E;--sel:#224235;--sel2:#2A5541;--onpine:#0A140E;--tint:#172A25;--glow:rgba(95,203,142,.3)}
+html[data-colors=greenred] .trx-lock i{background:#5FCB8E}
+html[data-colors=white]{--chip:#D0E6DB; --chipink:#0E1116; --chipcard:#0D221A; --pine:#16804A; --flag:#16804A; --sel:#DAEBE2; --sel2:#C7E1D4; --tint:#EAF4EF; --mark:#136D3F; --hot:#16804A; --hot2:#116C3D; --onhot:#FFFFFF; --brand:#111418; --onbrand:#FFFFFF; --pinergb:22,128,74; --glow:rgba(22,128,74,.28); --ink:#121214; --muted:#5C5F66; --soft:#F5F5F6; --line:#E0E1E4}
+html[data-colors=white][data-theme=dark]{--pine:#4FD18B; --sel:#204532; --sel2:#27583F; --onpine:#08150E; --mark:#84DFAE; --tint:#182B22; --brand:#EDEDEF; --onbrand:#0E0E10; --pinergb:79,209,139; --glow:rgba(79,209,139,.3); --paper:#0E0E10; --soft:#18181B; --ink:#EDEDEF; --muted:#A1A1AA; --line:#2A2A2F; --field:#131316}
+html[data-colors=white] .mk.y{background:#16804A}
+html[data-colors=white] .trx{--pine:#4FD18B;--sel:#1D4434;--sel2:#245740;--onpine:#08150E;--tint:#142A24;--glow:rgba(79,209,139,.3)}
+html[data-colors=white] .trx-lock i{background:#4FD18B}
+html[data-colors=navy]{--chip:#D1D4DC; --chipink:#0E1116; --chipcard:#0E121B; --pine:#1B2A4E; --flag:#E0A82E; --sel:#DBDDE3; --sel2:#C8CCD5; --tint:#EAECEF; --mark:#172442; --hot:#E0A82E; --hot2:#CC9623; --onhot:#16130A; --brand:#111418; --onbrand:#FFFFFF; --pinergb:27,42,78; --glow:rgba(27,42,78,.28); --ink:#121214; --muted:#5C5F66; --soft:#F5F5F6; --line:#E0E1E4}
+html[data-colors=navy][data-theme=dark]{--pine:#9DB4E8; --sel:#363C4C; --sel2:#444D62; --onpine:#101217; --mark:#BACAEF; --tint:#232730; --brand:#EDEDEF; --onbrand:#0E0E10; --pinergb:157,180,232; --glow:rgba(157,180,232,.3); --paper:#0E0E10; --soft:#18181B; --ink:#EDEDEF; --muted:#A1A1AA; --line:#2A2A2F; --field:#131316}
+html[data-colors=navy] .mk.y{background:#E0A82E}
+html[data-colors=navy] .trx{--pine:#9DB4E8;--sel:#333C4E;--sel2:#424C63;--onpine:#101217;--tint:#202632;--glow:rgba(157,180,232,.3)}
+html[data-colors=navy] .trx-lock i{background:#9DB4E8}
+/* The picker */
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.themes button{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--field,var(--paper));color:var(--ink);font:inherit;font-weight:600;font-size:14px;text-align:left;cursor:pointer}
+.themes button[aria-pressed=true]{border-color:var(--pine);box-shadow:0 0 0 2px var(--pine) inset;background:var(--sel)}
+.themes .sw{flex:none;display:flex}.themes .sw i{width:20px;height:20px;border-radius:50%;border:2px solid var(--paper)}.themes .sw i+i{margin-left:-8px}
+html[data-colors=greenred],html[data-colors=greenred][data-theme=dark]{--brand:#D93A3A;--onbrand:#FFFFFF}
+html[data-colors=white],html[data-colors=white][data-theme=dark]{--brand:#16804A;--onbrand:#FFFFFF}
+html[data-colors=navy],html[data-colors=navy][data-theme=dark]{--brand:#E0A82E;--onbrand:#1B2A4E}
+html[data-colors=red],html[data-colors=red][data-theme=dark]{--brand:#C62828;--onbrand:#FFFFFF}
