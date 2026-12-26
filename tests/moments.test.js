@@ -123,14 +123,14 @@ test('a player\'s own filmed intro plays in the opening with their card on it, a
 
 test('the extra cards are off to begin with outside Pro Layout, and each lands in its place when switched on', async () => {
   const E = await import('../js/engine.js');
-  for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'h2h', 'outro']) { assert.equal(E.DEFAULT_LOOK[k], false, k); assert.equal(E.PRO_LOOK[k], true, k + ' in Pro Layout'); } assert.equal(E.PRO_LOOK.bag, false, 'the bag card is not in Pro Layout');
+  for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'h2h', 'outro']) { assert.equal(E.DEFAULT_LOOK[k], false, k); assert.equal(E.PRO_LOOK[k], ['turn', 'lower', 'outro'].includes(k), k + ' in Pro Layout'); } assert.equal(E.PRO_LOOK.bag, false, 'the bag card is not in Pro Layout');
   assert.equal(E.PRO_LOOK.counter, '');
   const r = E.newRound({}); r.holes = 18; r.pars = Array(18).fill(4); r.yards = {}; r.started = true; r.done = true; r.hole = 17;
   r.players = [{ id: 'a', name: 'Ann', nick: 'Ace' }, { id: 'b', name: 'Bo' }]; r.scores = {};
   for (let h = 0; h < 18; h++) r.scores[h] = { a: 4 - (h === 1 ? 1 : 0), b: 5 };
   r.clips = [{ id: 'c1', h: 0, who: 'a', a: 0, b: 5, yd: 250 }, { id: 'c2', h: 0, who: 'b', a: 0, b: 5, yd: 230 }, { id: 'c3', h: 0, who: 'a', a: 0, b: 5, club: 'putter' }, { id: 'c4', h: 1, who: 'a', a: 0, b: 5 }];
   const plain = E.timeline(r, { ...E.PRO_LOOK, ...E.EXTRA_OFF }); assert.ok(!plain.some((x) => x.k === 'info' || x.lower || x.count || x.fly), 'with them off, none is shown');
-  const pro = E.timeline(r, { ...E.PRO_LOOK }); assert.deepEqual(pro.filter((x) => x.k === 'info').map((x) => x.kind), ['h2h', 'turn', 'potr', 'outro'], 'Pro Layout carries the best of them'); assert.ok(pro.some((x) => x.lower), 'and the name tag');
+  const pro = E.timeline(r, { ...E.PRO_LOOK }); assert.deepEqual(pro.filter((x) => x.k === 'info').map((x) => x.kind), ['turn', 'outro'], 'Pro Layout carries the ones every round has'); assert.ok(pro.some((x) => x.lower), 'and the name tag');
   const on = { ...E.DEFAULT_LOOK, stakes: true, flyover: true, contest: true, turn: true, lower: true, potr: true, bag: true, h2h: true, counter: 'putts', outro: true };
   // nothing filled in: the cards with nothing to say are left out
   let T = E.timeline(r, on); assert.deepEqual(T.filter((x) => x.k === 'info').map((x) => x.kind), ['h2h', 'turn', 'potr', 'outro']);

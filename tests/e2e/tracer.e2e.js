@@ -165,7 +165,7 @@ try {
   // the finished video: the line is drawn over the shot, growing from the hit, and is not there when tracers are switched off
   await openEditor(); await page.click('[data-tx=next]'); await page.click('summary >> text=Line Color and Style'); await page.click('[data-txcolor=Pink]'); await page.click('[data-txstyle=line]'); await page.click('[data-tx=done]'); await page.waitForSelector('[data-act=trace-edit]');
   const build = async (name) => {
-    await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result', { timeout: 180000 });
+    await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]'); await page.waitForSelector('#result', { timeout: 180000 });
     const b64 = await page.evaluate(async () => { const v = document.getElementById('result'); if (!v) return null; const buf = new Uint8Array(await (await fetch(v.src)).arrayBuffer()); let str = ''; for (let i = 0; i < buf.length; i += 8192) str += String.fromCharCode(...buf.subarray(i, i + 8192)); return btoa(str); });
     assert.ok(b64, 'the video was built'); const file = path.join(out, name); writeFileSync(file, Buffer.from(b64, 'base64')); return file;
   };

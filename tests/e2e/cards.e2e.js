@@ -33,11 +33,11 @@ try {
   await page.click('[data-holes=custom]'); await wait(200); assert.equal((await state()).holes, 3); await page.click('[data-act=holes-step][data-d="1"]'); await wait(200); assert.equal((await state()).holes, 4); assert.equal(await page.textContent('#holesn'), '4');
   await page.click('[data-act=holes-step][data-d="-1"]'); await page.click('[data-act=holes-step][data-d="-1"]'); await page.click('[data-act=holes-step][data-d="-1"]'); await wait(200); assert.equal((await state()).holes, 1); assert.ok(await page.locator('[data-act=holes-step][data-d="-1"]').isDisabled());
   await page.click('[data-holes="9"]'); await page.fill('[data-player-name="1"]', 'Sam Lee'); await page.click('[data-go=look]'); await page.waitForSelector('[data-act=start]');
-  // every new card starts switched off, and Pro Layout switches them on
+  // every new card starts switched off, and Pro Layout switches on the three every round has
   let r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'bag', 'h2h', 'outro']) assert.equal(!!r.look[k], false, k + ' starts off');
   await page.click('[data-dd=tpl] summary'); await page.click('[data-use-tpl=pro]'); await wait(400);
-  r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'h2h', 'outro']) assert.equal(!!r.look[k], true, k + ' is on in Pro Layout'); assert.equal(r.look.counter || '', '');
-  for (const k of ['h2h', 'stakes', 'flyover', 'lower', 'contest', 'turn', 'potr', 'outro']) { await page.click(`[data-look-toggle=${k}]`); await wait(120); } // off again, to try each switch
+  r = await state(); for (const k of ['stakes', 'flyover', 'contest', 'turn', 'lower', 'potr', 'h2h', 'outro']) assert.equal(!!r.look[k], ['turn', 'lower', 'outro'].includes(k), k + ' in Pro Layout: only the cards every round has'); assert.equal(r.look.counter || '', '');
+  for (const k of ['lower', 'turn', 'outro']) { await page.click(`[data-look-toggle=${k}]`); await wait(120); } // off again, to try each switch
   // switch each one on: the preview shows it, and the fields that go with it appear
   for (const k of ['h2h', 'bag', 'stakes', 'flyover', 'lower', 'contest', 'turn', 'potr', 'outro']) { await page.click(`[data-look-toggle=${k}]`); await wait(250); assert.equal((await state()).look[k], true, k); await top(); await shot('look-' + k); }
   await page.fill('[data-rx=stakes]', 'Loser Buys Lunch'); await page.fill('[data-look-text=outroText]', 'Next Round: Saturday'); await page.locator('[data-look-text=outroText]').blur();
@@ -78,7 +78,7 @@ try {
   await page.click(`[data-sel="${at('Card') + 1}"]`); await wait(300); assert.equal(await page.locator('.insp [data-cv]').count(), 2, 'each player has a box for the challenge on its hole');
   await page.fill(`[data-cv="${r.players[0].id}"]`, '262'); await page.locator(`[data-cv="${r.players[0].id}"]`).blur(); assert.equal((await state()).contest.v[r.players[0].id], 262);
   assert.equal(await page.locator('.insp [data-act=roster]').count(), 1, 'Edit Players is in the Studio too');
-  await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
+  await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 180000 });
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   const secs = await page.$eval('#result', (v) => new Promise((ok) => { if (v.duration) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); }));
   assert.ok(secs > 4 + 4 + 3 * 4.5 + 4 + 4 * 1.5 && secs < 4 + 4 + 3 * 4.5 + 4 + 4 * 4 + 8, 'the two late intros, three cards, the flyover, the shot and the extra: ' + secs);

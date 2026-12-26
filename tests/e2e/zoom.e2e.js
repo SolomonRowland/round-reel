@@ -104,7 +104,7 @@ try {
     await page.click('[data-act=hole-done]'); await wait(600); await page.click('[data-act=finish]'); await page.waitForSelector('[data-go=studio]');
     await page.click('[data-go=studio]'); await wait(300); await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator('[data-sel]', { hasText: 'Player 1' }).click(); await wait(300); assert.match(await page.textContent('.pv'), /Your zoom shows in the finished video/);
-    await page.click('[data-size="720"]'); await page.click('[data-act=export]');
+    await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]');
     await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
     const b64 = await page.evaluate(async () => {
       const v = document.getElementById('result'); if (!v) return null;

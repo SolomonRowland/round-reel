@@ -62,7 +62,7 @@ export function quiet(pcm) {
   return Math.sqrt(sum / (pcm.length / 4)) < 0.004;
 }
 
-let pipe = null, loading = null;
+let pipe = null, loading = null, inPage = false; // inPage: the model runs in the page itself, so the screen waits while it listens
 const WAY = 'round-reel-speech';
 /** How the model is run on this phone: '' in a helper thread, 'main' in the page itself. */
 export const speechWay = () => { try { return localStorage.getItem(WAY) || ''; } catch (e) { return ''; } };
@@ -77,7 +77,7 @@ export function loadSpeech(say) {
     // RR_SPEECH_MAIN is a switch for testing the old way.
     // Some phones never start the helper thread. When that has happened once (see speechStalled), the model runs the plain way
     // from then on: in the page itself, on one thread, which is slower but asks the least of the phone.
-    const plain = window.RR_SPEECH_MAIN || speechWay() === 'main';
+    const plain = window.RR_SPEECH_MAIN || speechWay() === 'main'; inPage = !!plain;
     try { const w = T.env.backends && T.env.backends.onnx && T.env.backends.onnx.wasm; if (w) { if (plain) { w.proxy = false; w.numThreads = 1; } else w.proxy = true; } } catch (e) { /* not offered by this engine: it runs where it always did */ }
     // the model's files ship with the app, in vendor/speech, so nothing is fetched from a model site
     T.env.allowRemoteModels = false; T.env.allowLocalModels = true; T.env.localModelPath = new URL('../vendor/speech/', import.meta.url).pathname; // a path, not a full address: the library only looks for local files along a path
@@ -151,8 +151,30 @@ export function linesFromWords(words, max = 64) {
   shut();
   return out;
 }
-/** The words in `pcm`, as captions timed from `offset` seconds into the clip. */
+/** Where to cut `pcm` near `at` samples: the quietest tenth of a second within two seconds either side, so no word is cut in half. */
+export function quietCut(pcm, at, rate = RATE) {
+  const win = Math.round(rate * 0.1), from = Math.max(win, at - rate * 2), to = Math.min(pcm.length - win, at + rate * 2); let best = at, low = Infinity;
+  for (let i = from; i + win <= to; i += win >> 1) { let s = 0; for (let j = i; j < i + win; j += 4) s += pcm[j] * pcm[j]; if (s < low) { low = s; best = i + (win >> 1); } }
+  return Math.max(1, Math.min(pcm.length - 1, Math.round(best)));
+}
+/**
+ * The words in `pcm`, as captions timed from `offset` seconds into the clip. Where the model runs in the page itself, the
+ * screen cannot move while it listens, so the sound is given to it a short piece at a time with a breath between pieces.
+ */
 export async function hear(pcm, offset = 0) {
+  await loadSpeech();
+  const PIECE = 12; // seconds
+  if (!inPage || pcm.length <= RATE * (PIECE + 4)) return hearPiece(pcm, offset);
+  const out = [];
+  for (let a = 0; a < pcm.length;) {
+    const b = pcm.length - a <= RATE * (PIECE + 4) ? pcm.length : quietCut(pcm, a + RATE * PIECE), part = pcm.subarray(a, b);
+    if (!quiet(part)) out.push(...(await hearPiece(part, offset + a / RATE)));
+    await new Promise((ok) => setTimeout(ok, 60)); // the page draws, and a tap gets through
+    a = b;
+  }
+  return out;
+}
+async function hearPiece(pcm, offset) {
   const p = await loadSpeech();
   const len = pcm.length / RATE, r2 = (n) => Math.round(n * 100) / 100;
   // First with a time for every word. If this phone or this copy of the model cannot give those, sentences with one

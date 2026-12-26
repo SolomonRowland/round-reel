@@ -52,7 +52,7 @@ try {
   const labels = await page.locator('[data-sel]').allTextContents();
   assert.deepEqual(labels, ['Voice', 'Player 1', 'Recap', 'Final'], 'the opening card rides on the voice intro, and the scorecard on the voice closing');
   await page.click('[data-sel="0"]'); await wait(400); assert.match(await page.textContent('.insp'), /Trim This Voice Recording/); await shot('v3-studio-voice');
-  await page.click('[data-size="720"]'); await page.click('[data-act=export]');
+  await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]');
   await page.waitForSelector('#result, .insp .warn', { timeout: 120000 });
   const b64 = await page.evaluate(async () => {
     const v = document.getElementById('result'); if (!v) return null;

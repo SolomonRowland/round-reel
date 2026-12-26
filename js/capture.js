@@ -11,8 +11,7 @@ const TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/web
 let micId = '';
 export const setMic = (id) => { micId = id || ''; };
 // Filming in 4K, chosen in Settings. Four times the detail of Full HD, for about three times the storage.
-let big = true;
-export const setBig = (on) => { big = !!on; };
+const big = false; // every clip is filmed in Full HD: 4K clips were more than a phone's browser could hold and build
 const sound = (extra) => (micId ? { deviceId: { exact: micId }, ...extra } : extra && Object.keys(extra).length ? extra : true);
 /** Asks for sound and picture. If the chosen microphone has gone away, it falls back to the phone's own choice. */
 async function ask(make) {
@@ -57,7 +56,7 @@ export async function openCamera(video, wideVideo = true) {
   // calls. They narrow the sound, pump the level up and down, and on an iPhone switch the microphone into its call mode.
   // Plain capture is fuller and steadier, and in stereo where the phone has it.
   const natural = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } };
-  const want = (w, h) => (snd) => ({ audio: snd(natural), video: { facingMode: { ideal: 'environment' }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } });
+  const want = (w, h) => (snd) => ({ audio: snd(natural), video: { facingMode: { ideal: 'environment' }, width: { ideal: w, max: 1920 }, height: { ideal: h, max: 1920 }, frameRate: { ideal: 30 } } }); // never larger than Full HD, whichever way the phone is held
   const long = (st) => { const s = st.getVideoTracks()[0].getSettings(); return [Math.max(s.width || 0, s.height || 0), Math.min(s.width || 0, s.height || 0)]; };
   // 4K first, where it was asked for. The finished video is Full HD, so 4K footage is shrunk into it, which is sharper than
   // Full HD footage and stays sharp when zoomed or when the phone is upright. A phone that cannot do it gets the usual picture.

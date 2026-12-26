@@ -506,7 +506,7 @@ ol.steps li .helppic{grid-column:1 / -1}
 details.drop.lk>summary{font-family:var(--display);font-size:22px;font-weight:400;letter-spacing:.02em;text-transform:uppercase;color:var(--pine)}
 details.drop.lk>.col{gap:14px;padding-top:6px}
 
-/* The Studio's four tabs sit under the picture. On a phone the picture and the tabs stay at the top while the tools scroll under them. */
+/* The Studio: the picture, the timeline under it, then the tabs. On a phone the picture stays at the top while the rest scrolls under it. */
 .vtop{gap:8px}
 .seg.stabs{padding:0;gap:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
 .seg.stabs button{font-family:var(--display);font-size:17px;letter-spacing:.03em;text-transform:uppercase;padding:0 2px;min-width:0;min-height:46px;border-radius:0;color:var(--muted);background:none;box-shadow:none;border-bottom:3px solid transparent;margin-bottom:-1px}
@@ -515,7 +515,8 @@ details.drop.lk>.col{gap:14px;padding-top:6px}
   .studio:has(.frame:not(.tall)){display:block}
   .studio:has(.frame:not(.tall))>.pv{display:contents}
   .studio:has(.frame:not(.tall)) .vtop{position:sticky;top:0;z-index:6;background:var(--paper);padding:8px 0;margin:-8px 0 8px}
-  .studio:has(.frame:not(.tall)) .pv>.card{margin-bottom:16px}
+  .studio:has(.frame:not(.tall)) .pv>.card{margin-bottom:8px}
+  .studio:has(.frame:not(.tall)) .pv>.seg.stabs{margin-bottom:16px}
 }
 /* The Studio on a computer or a wide tablet: the picture and timeline on the left stay in view, and the tools scroll on the right. */
 @media (min-width:900px){

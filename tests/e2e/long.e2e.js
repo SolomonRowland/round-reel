@@ -41,13 +41,13 @@ try {
   assert.equal(parts.reduce((a, x) => a + x.size, 0), c.size, 'the pieces add up to the clip');
   if (h0 && h1) { console.log('memory while recording: ' + Math.round(h0 / 1e6) + ' MB at the start, ' + Math.round(h1 / 1e6) + ' MB at the end, clip ' + Math.round(c.size / 1e6) + ' MB'); assert.ok(h1 - h0 < Math.max(40e6, c.size * 0.5), 'the recording did not pile up in memory'); }
   // the Studio plays it, captions are worked through a minute at a time, and the video builds
-  await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel]');
+  await page.click('[data-go=studio]'); await page.waitForSelector('[data-sel]'); await page.click('[data-act=cap-write]');
   const seen = new Set(); const poll = setInterval(async () => { try { const t = await page.textContent('#capmsg'); if (t) seen.add(t.replace(/\d+%/, 'N%')); } catch (e) { /* gone */ } }, 300);
   await page.waitForFunction(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); const rr = s.rounds.find((x) => x.id === s.current); return rr && rr.clips[0] && Array.isArray(rr.clips[0].cap); }, null, { timeout: 240000 }); clearInterval(poll);
   if (SECONDS > 60) assert.ok([...seen].some((t) => /N%/.test(t)), 'a long clip reports how far through it is: ' + [...seen].join(' | '));
   await page.waitForFunction(() => !document.getElementById('capmsg'), null, { timeout: 20000 });
   await page.click('[data-sel="1"]'); await wait(1500); const dur = await page.$eval('#clipv', (v) => new Promise((ok) => { if (v.readyState >= 1) ok(v.duration); else v.onloadedmetadata = () => ok(v.duration); })); assert.ok(dur > 0, 'the joined clip plays');
-  await page.click('[data-size="720"]'); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 420000 });
+  await page.evaluate(() => { window.RR_SIZE = 720; }); await page.click('[data-act=export]'); await page.waitForSelector('#result, .insp .warn', { timeout: 420000 });
   assert.ok(await page.$('#result'), 'the video was built: ' + (await page.textContent('.insp')).slice(-300));
   // deleting the clip clears its pieces too
   await page.click('[data-act=del-clip]'); await page.waitForSelector('[data-act=ask-yes]'); await page.click('[data-act=ask-yes]'); await wait(1500);
