@@ -222,6 +222,7 @@ export function tidy(d) {
   if (d.yd > 0) { tr.yd = Math.min(999, Math.round(d.yd)); if (d.ft) tr.ft = true; }
   if (Math.abs(d.k) > 0.0015) tr.k = clamp(r4(d.k), -0.5, 0.5);
   if (d.ap > 0) tr.ap = Math.min(999, Math.round(d.ap));
+  if (d.putt) tr.putt = true; // a putt: the line goes as soon as the ball has dropped or stopped
   const cam = trimCam(d.cam, tr.t0, tr.dur); if (cam) tr.cam = cam; // how the camera moved, so the line stays on the course
   return tr;
 }

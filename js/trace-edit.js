@@ -33,10 +33,11 @@ const NAMES = { a: 'Ball', m: 'Top', b: 'Lands', n: 'Curve' };
 export function tracerEditor(root, o) {
   const s = o.state, c = o.clip, W = o.W, H = o.H, look = o.look;
   const lo = c.a || 0, hi = Math.max(lo + 0.1, (c.b || c.dur || 1) - 0.02);
-  const fps = c.fps > 5 && c.fps < 130 ? c.fps : 30, frame = 1 / fps, guess = airTime(c.club), putt = c.club === 'putter';
+  const fps = c.fps > 5 && c.fps < 130 ? c.fps : 30, frame = 1 / fps, guess0 = airTime(c.club);
+  let putt = s.d ? !!s.d.putt : c.tr ? !!c.tr.putt || c.club === 'putter' : c.club === 'putter', guess = putt ? 3 : guess0; // a putt: the line lies on the green and follows the roll
   if (!s.step) { // first time in
-    if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft, k: c.tr.k || 0, ap: c.tr.ap || 0, cam: c.tr.cam || null }; s.camRaw = s.d.cam; s.cam = 'done'; s.step = 'flight'; s.time = clamp(c.tr.t0, lo, hi); }
-    else { s.d = { t0: 0, dur: 0, sync: [], yd: 0, ft: false }; s.step = 'hit'; s.time = lo; }
+    if (c.tr) { const sh = shapeOf(c.tr); s.d = { a: sh.a.slice(), m: sh.m.slice(), b: sh.b.slice(), t0: c.tr.t0, dur: c.tr.dur || 3, sync: (c.tr.sync || []).map((x) => x.slice()), yd: c.tr.yd || 0, ft: !!c.tr.ft, k: c.tr.k || 0, ap: c.tr.ap || 0, cam: c.tr.cam || null, putt }; s.camRaw = s.d.cam; s.cam = 'done'; s.step = 'flight'; s.time = clamp(c.tr.t0, lo, hi); }
+    else { s.d = { t0: 0, dur: 0, sync: [], yd: 0, ft: false, putt }; s.step = 'hit'; s.time = lo; }
     s.fold = {}; s.dirty = false; s.touched = false; s.slow = false;
   }
 
@@ -106,14 +107,14 @@ export function tracerEditor(root, o) {
   const panelHTML = () => {
     const d = s.d, n = (d.sync || []).length;
     const col = look.traceColor || TRACE_DEFAULT, sty = look.traceStyle || 'line', wid = look.traceWidth || 1;
-    if (s.step === 'hit') return `${steps(1)}<h2>Set impact</h2>
+    if (s.step === 'hit') return `${steps(1)}<div class="seg" role="group" aria-label="Kind of shot"><button data-tx="kind-shot" aria-pressed="${!putt}">Full Shot</button><button data-tx="kind-putt" aria-pressed="${putt}">Putt</button></div><h2>Set impact</h2>
       <p>Go to the frame where the club meets the ball. <b>Tap the ball</b>, then press Set Impact.</p>
       ${s.jumped ? '<p class="note">The app listened for the hit and jumped to it. Step a frame either way if it is off.</p>' : s.heard >= 0 && !d.a ? '<button class="btn" data-tx="hear">Jump to the Hit</button>' : ''}
       ${d.a && s.snapped ? '<p class="trx-lock"><i></i><span>The dot snapped onto the ball. Drag it, or tap again, if that is not the ball.</span></p>' : ''}
       <button class="btn trx-go" data-tx="setA" ${d.a ? '' : 'disabled'}>Set Impact</button>
       ${d.a ? '<button class="btn ghost" data-tx="clearA">Undo the Dot</button>' : '<p class="muted">The arrows move one frame. Hold one to keep moving.</p>'}`;
     if (s.step === 'land') return `${steps(2)}<h2>Set landing</h2>
-      <p>Play the clip and watch the ball. Pause where it lands, <b>tap the landing spot</b>, then press Set Landing.</p>
+      <p>${putt ? 'Play the clip and watch the ball roll. Pause where it drops or stops, <b>tap that spot</b>, then press Set Landing.' : 'Play the clip and watch the ball. Pause where it lands, <b>tap the landing spot</b>, then press Set Landing.'}</p>
       <p class="muted">Ball left the picture? Tap where it left.</p>
       <button class="btn trx-go" data-tx="setB" ${d.b ? '' : 'disabled'}>Set Landing</button>
       <p class="muted">Clip stops before the ball comes down? Tap where it was heading, then press this instead. The line will still be in flight when the clip ends.</p>
@@ -378,7 +379,7 @@ export function tracerEditor(root, o) {
     slow: () => { s.slow = !s.slow; v.playbackRate = s.slow ? 0.25 : 1; $('[data-tx=slow]').setAttribute('aria-pressed', s.slow); },
     hear: () => { s.touched = true; s.jumped = true; seek(s.heard); refresh(); },
     tohit: () => { s.step = 'hit'; s.snapped = false; delete s.d.b; delete s.d.m; delete s.d.cam; s.jumped = false; seek(s.d.t0); refresh(); },
-    again: () => { s.d = { t0: 0, dur: 0, sync: [], yd: s.d.yd, ft: s.d.ft, ap: s.d.ap }; s.step = 'hit'; s.snapped = false; s.dirty = true; s.jumped = false; refresh(); paint(); },
+    again: () => { s.d = { t0: 0, dur: 0, sync: [], yd: s.d.yd, ft: s.d.ft, ap: s.d.ap, putt }; s.step = 'hit'; s.snapped = false; s.dirty = true; s.jumped = false; refresh(); paint(); },
     skipcam: () => { s.camSkip = true; if (camJob) camJob.stop(); },
     // each mark is put down with a tap and kept with its own button, so nothing moves on by itself
     setA: () => {
@@ -388,6 +389,8 @@ export function tracerEditor(root, o) {
       delete d.b; delete d.m; d.sync = []; s.cutShort = false; s.step = 'land'; s.jumped = false; s.dirty = true; camStart(); go();
     },
     clearA: () => { delete s.d.a; s.snapped = false; refresh(); paint(); },
+    'kind-shot': () => { putt = false; s.d.putt = false; guess = guess0; go(); },
+    'kind-putt': () => { putt = true; s.d.putt = true; guess = 3; go(); },
     setCut: () => { s.cutShort = true; act.setB(); },
     setB: () => { const d = s.d; if (!d.b) return; if (!v.paused) v.pause(); s.landAt = cur(); s.dirty = true; if (s.cam === 'run') s.step = 'wait'; else landed(); go(); },
     setM: () => { s.step = 'flight'; s.dirty = true; go(); },
