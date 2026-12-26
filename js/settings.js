@@ -6,6 +6,7 @@ export const FIRST = 1;
 /** The name people see for release number `n`: 1 is 1.0, 2 is 1.1, 11 is 2.0, 101 is 11.0. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [118, 'December 25, 2026', ['Filming: the tee shot no longer asks for yards twice. The hole\u2019s distance is typed once, beside the par. Later shots still have their own Yards to the Pin box.']],
   [117, 'December 25, 2026', ['On a computer: nothing is filmed. Start a round, design the layout and tap Open the Studio.', 'Studio on a computer: Upload Videos takes every video from the round at once, oldest first. Unsorted clips have a dashed outline.', 'Edit tab: Place in the Video moves any clip to Round Intro, a Player Intro, a hole or Closing Video. Next Unsorted Clip steps through the rest.', 'Studio on a wide screen: the tabs sit over the tools on the right.']],
   [116, 'December 25, 2026', ['Video Layout has two tabs. Essentials holds the main switches, colors, music and your logo. Advanced holds the scoreboard, every card and every other switch.']],
   [115, 'December 25, 2026', ['Layouts tab: Pro Layout\u2019s description matches what it now carries.', 'Opening page reads 1 hole, not 1 holes. The trim card no longer shows the clip\u2019s pixel size.', 'Help Center: answers about captions, the Studio tabs and build failures are up to date.']],

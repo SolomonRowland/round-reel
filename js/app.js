@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 117; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 118; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 // Pro Layout is on every phone: the app's best, ready to use. It can be edited and put back, but not deleted.
@@ -1027,7 +1027,8 @@ function shotFold(r, h) {
   const sum = [nx.yd ? nx.yd + (nx.ft ? ' feet' : ' yards') : '', clubName(nx.club)].filter(Boolean).join(' · ');
   // Always on show, in one row: the distance is typed in the moment before the shot. The club is not asked for
   // here; it can be added to any shot afterwards in the Studio.
-  return `<div class="row shotbar"><input class="grow" type="number" inputmode="numeric" min="1" max="700" data-nextyd value="${nx.yd || ''}" placeholder="${shot === 1 && r.yards[h] ? r.yards[h] + ' yards to the pin' : 'Yards to the pin'}" aria-label="Yards to the pin"></div>`;
+  if (shot === 1) return ''; // the tee shot's distance is the hole's own, typed once beside the par, so it is not asked for twice
+  return `<div class="row shotbar"><input class="grow" type="number" inputmode="numeric" min="1" max="700" data-nextyd value="${nx.yd || ''}" placeholder="Yards to the pin for shot ${shot}" aria-label="Yards to the pin"></div>`;
 }
 
 /** The filming pages carry no instructions: those live in the Help Center. Lines that report a fact (marked keep) stay. */
@@ -1613,6 +1614,7 @@ async function addClip(blob, seconds, filmed, rec = null) {
     if (+r.next.yd > 0) { clip.yd = Math.round(+r.next.yd); if (r.next.ft) clip.ft = true; }
     delete r.next;
   }
+  if (!clip.x && !clip.yd && clip.h >= 0 && +r.yards[clip.h] > 0 && !r.clips.some((c) => c.h === clip.h && !c.x && c.who === clip.who)) clip.yd = Math.round(+r.yards[clip.h]); // a tee shot is the hole's own distance from the pin
   r.clips.push(clip);
   ui.lastClip = { id }; ui.fixWho = false; ui.noteOpen = false;
   if (!m.ok) ui.msg = 'A clip was saved, but this browser may not be able to put it in the video: ' + (m.error || 'unknown format') + '.';
