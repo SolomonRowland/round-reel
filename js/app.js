@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 126; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 127; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -1143,7 +1143,7 @@ function filmPage() {
     ${counting() ? `<div class="count" id="count" aria-live="off">${countLeft()}</div>` : ''}<div class="badge ${cam.recording() ? 'on' : ''}" id="badge" ${cam.recording() ? '' : 'hidden'}><i></i><span>${cam.recording() ? 'REC ' + time(cam.elapsed()) : ''}</span></div>`)}</div>`;
   // The record row, shared by golf shots, the filmed intro, extras and the closing video.
   const recRow = (label, sub) => `<div class="recrow"><div class="grow col" style="gap:2px"><b class="next">${label}</b><span class="muted" id="caminfo">${ui.busy ? esc(ui.busy) : cam.recording() ? 'Recording. Tap the button to stop.' : counting() ? 'Get ready. Tap the button to cancel.' : micOn ? 'Microphone is on. No picture is recorded.' : camOn ? (sub || camLine()) + (r.delay ? ' · starts ' + delayWords(r.delay) + ' after you tap' : '') : cam.cameraSupported() ? 'Turn the camera on to film' : ''}${camOn && profile().micId && cam.micName() ? '<br>Sound from ' + esc(cam.micName()) : ''}</span></div>
-    ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${busy}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? `<button class="btn primary" data-act="camera">${svg(CAMERA)} Turn On Camera</button>` : ''}</div>`;
+    ${camOn ? `<button class="recbtn" id="rec" data-act="rec" aria-pressed="${busy}" aria-label="${cam.recording() ? 'Stop recording' : counting() ? 'Cancel the start timer' : 'Record'}"><i></i></button>` : cam.cameraSupported() ? `<button class="btn primary" data-act="camera">${svg(CAMERA)} Turn On Camera</button>` : ''}</div>${busy || desk() ? '' : `<label class="btn natcam">${svg(CAMERA)} Use the Phone’s Camera<input type="file" accept="video/*" capture="environment" data-import aria-label="Film this clip with the phone's own camera"></label>`}`;
   const voice = voiceOk && cam.cameraSupported() && !busy ? (micOn ? '<button class="btn" data-act="camera">Switch to Camera</button>' : `<button class="btn" data-act="mic">${svg(MIC)} ${camOn ? 'Switch to Voice Only' : 'Record Voice Only'}</button>`) : '';
   const camFold = camOn ? drop('cam', `Camera Settings<br><span class="muted">Start timer ${r.delay ? delayWords(r.delay) : 'off'}${micOn ? '' : ' · zoom <span id="zoomsum">' + (ui.zoom || 1).toFixed(1) + '×</span>'}</span>`, `
     ${micOn ? '' : `<label class="col" style="gap:0"><span class="row between"><span>Zoom</span><span class="muted" id="zoomval">${(ui.zoom || 1).toFixed(1)}×</span></span>
