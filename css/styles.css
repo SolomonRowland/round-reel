@@ -593,3 +593,11 @@ html[data-colors=blue][data-theme=dark]{--paper:#0C0F14; --soft:#151A22; --ink:#
 html[data-colors=blue] .mk.y{background:#1D5FD0}
 html[data-colors=blue] .trx{--paper:#0A0D12;--soft:#141922;--ink:#EEF1F6;--muted:#97A2B3;--pine:#6AA6FF;--line:#252E3B;--field:#10151C;--sel:#1B325A;--sel2:#234174;--onpine:#061021;--tint:#141F33;--glow:rgba(106,166,255,.3)}
 html[data-colors=blue] .trx-lock i{background:#6AA6FF}
+
+/* The line at the top of the Advanced tab: what it is part of */
+.proline{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--tint);color:var(--ink);font:inherit;font-size:14px;line-height:1.35;text-align:left;cursor:pointer}
+.proline .go{flex:none;color:var(--pine);font-weight:600;white-space:nowrap}
+
+/* The groups inside the Edit tab */
+.seg.etabs{align-self:stretch}
+.seg.etabs button{min-height:38px;font-size:14px}
