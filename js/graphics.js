@@ -1276,7 +1276,7 @@ export function drawTrace(ctx, W, H, tr, time, map, look, sh = shapeOf(tr, map.u
   // Once the ball is down the line has done its job. It stays for a moment so the landing can be seen, then runs off
   // from the tee end, chasing the flight to the landing spot, and is gone. It is never left standing, since a line
   // that stays would be drawn over a person who walks in front of it. A comet has no line to run off and fades at once.
-  const off = still || !landed ? 0 : Math.max(0, Math.min(1, (at.since - TRACE_HOLD) / TRACE_FADE)), cut = off * off * (3 - 2 * off);
+  const off = still || !landed ? 0 : Math.max(0, Math.min(1, (at.since - (tr.putt ? 0.25 : TRACE_HOLD)) / (tr.putt ? 0.5 : TRACE_FADE))), cut = off * off * (3 - 2 * off);
   let show = cut >= 1 ? 0 : Math.min(1, (1 - cut) / 0.15);
   if (show <= 0 && style !== 'comet') return { head, t: at.t, flying: false };
   ctx.save();
