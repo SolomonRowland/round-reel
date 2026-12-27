@@ -465,7 +465,7 @@ test('the YouTube kit: a title that keeps the result quiet, and a chapter for ev
   assert.equal(y.chapters[0][0], 0, 'the first chapter is at the start');
   assert.deepEqual(y.chapters.map((c) => c[1]), ['Hole 1 (Par 4, 385 yards)', 'Hole 2 (Par 3, 150 yards)', 'Hole 3 (Par 5)', 'Final Scorecard'], 'an opening card shorter than ten seconds is part of the first hole');
   assert.ok(y.chapters.every((c, i, a) => !i || c[0] - a[i - 1][0] >= 10), 'chapters are at least ten seconds apart');
-  assert.match(y.description, /^Solomon vs John go head to head in 3 holes of stroke play at Pine Hills\. On the line: Loser Buys Lunch\.\n\nChapters\n0:00 Hole 1 \(Par 4, 385 yards\)\n/);
+  assert.match(y.description, /^Solomon and John go head to head in 3 holes of stroke play at Pine Hills\. On the line: Loser Buys Lunch\.\n\nChapters\n0:00 Hole 1 \(Par 4, 385 yards\)\n/);
   assert.match(y.description, /#golf #golfvlog #strokeplay #pinehills$/);
   assert.match(y.tags, /^golf, golf vlog, golf course vlog, stroke play, golf match, pine hills, 3 holes, solomon, john$/);
   r.players = r.players.slice(0, 1); const solo = E.youtubeKit(r, E.DEFAULT_LOOK);
