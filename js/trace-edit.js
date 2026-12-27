@@ -65,7 +65,14 @@ export function tracerEditor(root, o) {
   const cur = () => (want != null ? want : shown);
   // A moment that was read off a picture is the very start of that picture, and a video asked for exactly that can show the
   // one before. So every move aims a few thousandths of a second later, inside the picture that is meant.
-  const pump = () => { if (want == null || v.seeking) return; if (want === sent) { want = null; return; } sent = want; try { v.currentTime = want + 0.004; } catch (e) { want = null; } };
+  // A move to where the last move went is only skipped when the clip is still there. It may have been played or dragged
+  // somewhere else since, and then the move is made again (once, so a clip that cannot reach the spot is not asked forever).
+  let again = false;
+  const pump = () => {
+    if (want == null || v.seeking) return;
+    if (want === sent) { if (again || Math.abs(v.currentTime - want - 0.004) < 0.05) { want = null; again = false; return; } again = true; } else again = false;
+    sent = want; try { v.currentTime = want + 0.004; } catch (e) { want = null; }
+  };
   const seek = (t) => { want = clamp(t, lo, hi); pump(); showTime(); paint(); };
   const showTime = () => { const t = cur(); $('#trxtime').textContent = t.toFixed(2) + ' s'; if (!scrubbing) scrub.value = t; };
   const tick = () => { // a new picture is on screen
@@ -399,7 +406,9 @@ export function tracerEditor(root, o) {
     setM: () => { s.step = 'flight'; s.dirty = true; go(); },
     toland: () => { delete s.d.m; delete s.d.p; delete s.d.q; s.cutShort = false; s.step = 'land'; go(); },
     toapex: () => { s.step = 'apex'; go(); },
-    next: () => { s.step = 'speed'; go(); if (v.paused) seek(Math.min(hi, s.d.t0 + frame * 1.5)); },
+    // The step opens just after the hit, where the ring is. A clip does not always hold a picture where its pace says one
+    // should be, and the move can then land on the picture before the hit, with no ring to hold: one step on fixes that.
+    next: () => { s.step = 'speed'; go(); if (v.paused) { seek(Math.min(hi, s.d.t0 + frame * 1.5)); setTimeout(() => { if (!dead && s.step === 'speed' && v.paused && !s.drag && cur() <= s.d.t0 + 0.004) step(1); }, 350); } },
     prev: () => { s.step = 'flight'; go(); },
     tostart: () => { if (!v.paused) v.pause(); seek(Math.min(hi, s.d.t0 + frame * 1.5)); },
     watch: () => { play(Math.max(lo, s.d.t0 - 0.8), Math.min(hi, s.d.t0 + s.d.dur + 1.2)); },

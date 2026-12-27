@@ -175,6 +175,9 @@ export function follower(w, h) {
         p.push(Math.round((m[0] - 1) * 1e5), Math.round(m[1] * 1e5), Math.round(m[2] * 1e5), Math.round(m[3] * 1e5));
       }
       if (far < STILL) return null;
+      // A picture with little to hold on to, such as flat grass and sky, gives readings that wander by a hair. When many
+      // pictures could not be read and what was read barely moved, the camera is taken as still rather than trusted.
+      if (lost > out.length * 0.3 && far < 0.01) return null;
       // The line is pinned to the ground, so it moves exactly as the scenery does, tremble and all: nothing is smoothed away.
       return { t: Math.round(t0 * 1000) / 1000, hz: HZ, s: 2, p }; // s 2: saved as measured, and used as it is
     },

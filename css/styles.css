@@ -640,3 +640,6 @@ html[data-colors=red],html[data-colors=red][data-theme=dark]{--brand:#C62828;--o
   #app.lookwide>.bar,#app.lookwide>h1,#app.lookwide>.modal{grid-column:1 / -1}
   #app.lookwide>.sticky{grid-column:1;grid-row:3 / span 60;position:sticky;top:16px}
 }
+/* The clip's length is short and always shown whole. A long name gives way instead. */
+.saved .what .muted{flex:none;overflow:visible}
+.saved .what b{flex:0 1 auto}
