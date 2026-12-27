@@ -431,11 +431,12 @@ export function awards(r) {
   const top = (f) => { const m = Math.max(...st.map(f)), w = st.filter((x) => f(x) === m); return { m, n: w.length === 1 ? sn(r, w[0]) : w.length === 2 ? sn(r, w[0]) + ' & ' + sn(r, w[1]) : 'Tied' }; };
   const mvp = top((x) => -x.st), birdie = top((x) => x.b), pars = top((x) => x.p);
   // An award nobody earned is left out: no "most birdies" when there were none.
+  // Three or more sharing a figure is no award at all, so it is left out. A team is not a player, so it is the best team.
   return [
-    { t: 'MVP', n: mvp.n, d: 'Lowest score' },
+    { t: teamEntry(r) ? 'Best Team' : 'MVP', n: mvp.n, d: 'Lowest score' },
     birdie.m > 0 ? { t: 'Most birdies', n: birdie.n, d: birdie.m + (birdie.m === 1 ? ' birdie or better' : ' birdies or better') } : null,
     pars.m > 0 ? { t: 'Most pars', n: pars.n, d: pars.m + (pars.m === 1 ? ' par' : ' pars') } : null,
-  ].filter(Boolean);
+  ].filter((x) => x && x.n !== 'Tied');
 }
 
 const membersLine = (s, sep) => s.members.map((p) => p.name).join(sep);
@@ -549,7 +550,8 @@ export function fullModel(r, h) {
 }
 
 function sideCards(r, S, value) {
-  return S.map((s) => ({ name: s.name, sub: r.teams ? membersLine(s, ', ') : '', color: s.color, faces: faces(s), value: value ? value(s) : '' }));
+  // beside a score, or among many, a player goes by first name so the name is never cut short
+  return S.map((s) => ({ name: value || S.length > 4 ? shortSide(r, s) : s.name, sub: r.teams ? membersLine(s, ', ') : '', color: s.color, faces: faces(s), value: value ? value(s) : '' }));
 }
 
 export function introModel(r, look) {
@@ -668,7 +670,7 @@ export function infoModel(r, look, kind) {
       eye: upper(formatName(r)) + ' \u00b7 ' + r.holes + ' HOLES', title: 'HEAD TO HEAD', sub: games ? 'Record in Round Reel: ' + rec[0] + ' \u2013 ' + rec[1] + (rec[2] ? ', ' + rec[2] + (rec[2] === 1 ? ' tie' : ' ties') : '') : 'First meeting in Round Reel', vs: true,
       people: S.map((s, i) => {
         const p = s.members[0], hc = !r.teams && p ? handicapOf(r, p) : '';
-        const lines = r.teams ? [membersLine(s, ' & ')] : [hc ? 'HANDICAP ' + hc : '', upper(p.from), upper(p.known)].filter(Boolean);
+        const lines = r.teams ? [s.members.length > 2 ? s.members.slice(0, -1).map((p) => p.name).join(', ') + ' & ' + s.members[s.members.length - 1].name : membersLine(s, ' & ')] : [hc ? 'HANDICAP ' + hc : '', upper(p.from), upper(p.known)].filter(Boolean);
         return { face: faces(s)[0], name: upper(s.name), color: s.color, lines: lines.map(upper).slice(0, 3), big: games ? String(rec[i]) : '' };
       }),
     };
@@ -765,7 +767,7 @@ export function statsModel(r) {
   const bh = st.map(best), bd = bh.map((m) => (m ? m.d : 99)), bt = Math.min(...bd), bsame = bd.every((x) => x === bd[0]);
   return {
     eye: n + (n === 1 ? ' HOLE' : ' HOLES') + ' \u00b7 ' + formatName(r).toUpperCase(), title: 'ROUND STATS',
-    cols: st.map((u) => ({ name: u.name.toUpperCase(), color: u.color })),
+    cols: st.map((u) => ({ name: sn(r, u).toUpperCase(), color: u.color })),
     rows: [
       row('BIRDIES OR BETTER', (x) => x.b, 1), row('PARS', (x) => x.p, 1), row('BOGEYS OR WORSE', (x) => x.bo, -1),
       { label: 'BEST HOLE', vals: bh.map(word), best: bd.map((x) => !bsame && x === bt) },
@@ -995,7 +997,7 @@ export function youtubeKit(r, look) {
   }
   const lines = chapters.length >= 3 ? chapters.map(([at, name]) => clock(at) + ' ' + name) : [];
   const first = names.length === 1 ? names[0] + ' plays ' + holes + (course ? ' at ' + course : '') + ', every shot on camera.'
-    : who + (names.length > 4 ? ' play ' : names.length === 2 ? ' go head to head in ' : ' play ') + holes + ' of ' + formatName(r).toLowerCase() + (course ? ' at ' + course : '') + '.' + (r.stakes ? ' On the line: ' + r.stakes + '.' : '');
+    : (names.length === 2 ? names[0] + ' and ' + names[1] : who) + (names.length > 4 ? ' play ' : names.length === 2 ? ' go head to head in ' : ' play ') + holes + ' of ' + formatName(r).toLowerCase() + (course ? ' at ' + course : '') + '.' + (r.stakes ? ' On the line: ' + r.stakes + '.' : '');
   const slug = (x) => x.toLowerCase().replace(/[^a-z0-9]+/g, '');
   const hash = ['#golf', '#golfvlog', '#' + slug(R.name), ...(course ? ['#' + slug(course)] : [])].filter((x, i, a) => x.length > 1 && a.indexOf(x) === i).slice(0, 4);
   const description = [first, ...(lines.length ? ['', 'Chapters', ...lines] : []), '', 'Filmed and edited on a phone with Round Reel.', '', hash.join(' ')].join('\n');

@@ -650,7 +650,10 @@ export function drawFull(ctx, W, H, m, look, photos, k = 1, from = null) {
   ctx.fillStyle = paper ? '#FFFFFF' : t.fg; ctx.textAlign = 'left';
   ctx.fillText(fitText(ctx, look, 700, 3.3 * pu, m.head, PW - chipW - leadW - 5.4 * pu), x0 + chipW + 1.8 * pu, y0 + fh / 2 + 0.05 * pu);
   // grid
-  const nameFr = look.photoCards ? 5.2 : 4.2, fr = PW / (nameFr + m.cols.length + 1.7), nameW = nameFr * fr, totW = 1.7 * fr;
+  // the total column is as wide as its longest figure needs, such as "27 PTS" on an 18 hole card
+  pen(ctx, look, 700, mix(3.2, 2.1) * pu);
+  const nameFr = look.photoCards ? 5.2 : 4.2, need = Math.max(0, ...m.rows.map((r) => ctx.measureText(String(r.total)).width)) + 1.6 * pu;
+  const totW = Math.max((1.7 * PW) / (nameFr + m.cols.length + 1.7), need), fr = (PW - totW) / (nameFr + m.cols.length), nameW = nameFr * fr;
   const colX = (i) => x0 + nameW + i * fr, totX = x0 + PW - totW;
   const cur = m.cols.findIndex((c) => c.cur);
   let y = y0 + fh;
@@ -1116,7 +1119,7 @@ export function drawCard(ctx, W, H, m, look, photos, over = null) {
     let nx = x + 3.6 * u;
     if (look.photoCards) nx += drawFaces(ctx, look, s.faces, photos, nx, cy0 + ch / 2, (many ? 2.9 : 5) * u) + 1.2 * u;
     let right = x + cw - 1.6 * u;
-    if (s.value) { pen(ctx, look, 700, (many ? 2.8 : 4.2) * u); ctx.fillStyle = t.fg; ctx.textAlign = 'right'; ctx.fillText(s.value, right, cy0 + ch / 2 + 0.05 * u); right -= ctx.measureText(s.value).width + 1.2 * u; }
+    if (s.value) { const vs = (many ? 2.8 : 4.2) * u; pen(ctx, look, 700, vs); const vw = ctx.measureText(s.value).width; if (vw > cw * 0.3) pen(ctx, look, 700, (vs * cw * 0.3) / vw); ctx.fillStyle = t.fg; ctx.textAlign = 'right'; ctx.fillText(s.value, right, cy0 + ch / 2 + 0.05 * u); right -= ctx.measureText(s.value).width + 1.2 * u; }
     ctx.textAlign = 'left';
     const showSub = s.sub && !many;
     ctx.fillStyle = t.fg;

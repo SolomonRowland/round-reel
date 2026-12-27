@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 134; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 135; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -1565,7 +1565,7 @@ function render() {
   keptVideo = ov && ov.dataset.clip && ov.readyState ? ov : null; // and the loaded video itself, so a tap in the Studio does not load the clip again
   if (v !== 'studio') ui.trx = null;
   if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
-  app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel', 'welcome'].includes(v) ? '' : 'tabbed';
+  app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen ? 'lookwide' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel', 'welcome'].includes(v) ? '' : 'tabbed';
   app.innerHTML = html + photoSheet() + cropper() + asker() + noter() + misser() + building() + tour() + tipsSheet();
   tidyTitles(app);
   paintCrop();

@@ -603,7 +603,7 @@ html[data-colors=blue] .trx-lock i{background:#6AA6FF}
 .seg.etabs button{min-height:38px;font-size:14px}
 
 /* Four more app color sets to try, picked under Appearance. Each follows the pattern of Blue and Black above. */
-html[data-colors=red]{--chip:#F4D4D4; --chipink:#0E1116; --chipcard:#2D1214; --pine:#C62828; --flag:#E53935; --sel:#F6DDDD; --sel2:#F1CBCB; --tint:#FAECEC; --mark:#A82222; --hot:#E53935; --hot2:#D32F2F; --onhot:#FFFFFF; --brand:#111418; --onbrand:#FFFFFF; --pinergb:198,40,40; --glow:rgba(198,40,40,.28); --ink:#121214; --muted:#5C5F66; --soft:#F5F5F6; --line:#E0E1E4}
+html[data-colors=red]{--chip:#F4D4D4; --chipink:#0E1116; --chipcard:#2D1214; --pine:#AE1F1F; --flag:#E53935; --sel:#F6DDDD; --sel2:#F1CBCB; --tint:#FAECEC; --mark:#A82222; --hot:#E53935; --hot2:#D32F2F; --onhot:#FFFFFF; --brand:#111418; --onbrand:#FFFFFF; --pinergb:198,40,40; --glow:rgba(198,40,40,.28); --ink:#121214; --muted:#5C5F66; --soft:#F5F5F6; --line:#E0E1E4}
 html[data-colors=red][data-theme=dark]{--pine:#FF7A70; --sel:#512C2B; --sel2:#6A3734; --onpine:#1A0C0B; --mark:#FFA29B; --tint:#321E1E; --brand:#EDEDEF; --onbrand:#0E0E10; --pinergb:255,122,112; --glow:rgba(255,122,112,.3); --paper:#0E0E10; --soft:#18181B; --ink:#EDEDEF; --muted:#A1A1AA; --line:#2A2A2F; --field:#131316}
 html[data-colors=red] .mk.y{background:#E53935}
 html[data-colors=red] .trx{--pine:#FF7A70;--sel:#4F2C2C;--sel2:#673636;--onpine:#1A0C0B;--tint:#2F1D20;--glow:rgba(255,122,112,.3)}
@@ -613,7 +613,7 @@ html[data-colors=greenred][data-theme=dark]{--pine:#5FCB8E; --sel:#234633; --sel
 html[data-colors=greenred] .mk.y{background:#D93A3A}
 html[data-colors=greenred] .trx{--pine:#5FCB8E;--sel:#224235;--sel2:#2A5541;--onpine:#0A140E;--tint:#172A25;--glow:rgba(95,203,142,.3)}
 html[data-colors=greenred] .trx-lock i{background:#5FCB8E}
-html[data-colors=white]{--chip:#D0E6DB; --chipink:#0E1116; --chipcard:#0D221A; --pine:#16804A; --flag:#16804A; --sel:#DAEBE2; --sel2:#C7E1D4; --tint:#EAF4EF; --mark:#136D3F; --hot:#16804A; --hot2:#116C3D; --onhot:#FFFFFF; --brand:#111418; --onbrand:#FFFFFF; --pinergb:22,128,74; --glow:rgba(22,128,74,.28); --ink:#121214; --muted:#5C5F66; --soft:#F5F5F6; --line:#E0E1E4}
+html[data-colors=white]{--chip:#D0E6DB; --chipink:#0E1116; --chipcard:#0D221A; --pine:#116A3C; --flag:#16804A; --sel:#DAEBE2; --sel2:#C7E1D4; --tint:#EAF4EF; --mark:#136D3F; --hot:#16804A; --hot2:#116C3D; --onhot:#FFFFFF; --brand:#111418; --onbrand:#FFFFFF; --pinergb:22,128,74; --glow:rgba(22,128,74,.28); --ink:#121214; --muted:#5C5F66; --soft:#F5F5F6; --line:#E0E1E4}
 html[data-colors=white][data-theme=dark]{--pine:#4FD18B; --sel:#204532; --sel2:#27583F; --onpine:#08150E; --mark:#84DFAE; --tint:#182B22; --brand:#EDEDEF; --onbrand:#0E0E10; --pinergb:79,209,139; --glow:rgba(79,209,139,.3); --paper:#0E0E10; --soft:#18181B; --ink:#EDEDEF; --muted:#A1A1AA; --line:#2A2A2F; --field:#131316}
 html[data-colors=white] .mk.y{background:#16804A}
 html[data-colors=white] .trx{--pine:#4FD18B;--sel:#1D4434;--sel2:#245740;--onpine:#08150E;--tint:#142A24;--glow:rgba(79,209,139,.3)}
@@ -632,3 +632,11 @@ html[data-colors=greenred],html[data-colors=greenred][data-theme=dark]{--brand:#
 html[data-colors=white],html[data-colors=white][data-theme=dark]{--brand:#16804A;--onbrand:#FFFFFF}
 html[data-colors=navy],html[data-colors=navy][data-theme=dark]{--brand:#E0A82E;--onbrand:#1B2A4E}
 html[data-colors=red],html[data-colors=red][data-theme=dark]{--brand:#C62828;--onbrand:#FFFFFF}
+
+/* On a computer the Video Layout page puts the preview on the left and its settings on the right, so a change is seen as it is made. */
+@media (min-width:1000px){
+  #app.lookwide{max-width:1120px;display:grid;grid-template-columns:minmax(0,1fr) 440px;column-gap:36px;row-gap:20px;align-items:start}
+  #app.lookwide>*{grid-column:2;min-width:0}
+  #app.lookwide>.bar,#app.lookwide>h1,#app.lookwide>.modal{grid-column:1 / -1}
+  #app.lookwide>.sticky{grid-column:1;grid-row:3 / span 60;position:sticky;top:16px}
+}
