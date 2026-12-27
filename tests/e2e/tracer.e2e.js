@@ -85,6 +85,7 @@ try {
   await page.click('[data-tx=next]'); assert.match(await panel(), /4\.2 seconds/, 'the time in the air is the time between the two taps'); await shot('4-line');
   // step 5: hold the ring and keep it on the ball. The clip plays in slow motion while the finger is down, and the pace is learned from where the ring was held.
   { const at = await cv(), ballDot = await page.evaluate(() => document.querySelectorAll('#trxcv').length); assert.equal(ballDot, 1);
+    await wait(700); // the step opens by moving the clip to just after the hit, where the ring is
     const t1 = await time(); await page.mouse.move(...at(0.49, 0.45)); await page.mouse.down(); for (let i = 1; i <= 12; i++) { await page.mouse.move(...at(0.49 + 0.002 * i, 0.45 - 0.012 * i)); await wait(220); }
     const t2 = await time(); await shot('4b-following'); await page.mouse.up(); await wait(400); const t3 = await time();
     assert.ok(t2 > t1 + 0.3 && t2 < t1 + 1.5, `the clip played in slow motion while the ring was held: ${t1} to ${t2}`); near(t3, t2, 0.15, 'and stopped when the finger lifted');
