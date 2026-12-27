@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 136; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 137; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -356,7 +356,7 @@ const gear = () => `<button class="gear" data-go="settings" aria-label="Settings
 /** The owner of this phone: who they are, their golf, and how they like the app. */
 /** The app's color sets, to try out under Appearance: id, name, and the two colors on its button. */
 const COLOR_SETS = [['green', 'Green and Yellow', '#1F4D36', '#FDC82F'], ['blue', 'Blue and Black', '#1D5FD0', '#111418'], ['red', 'Red and Black', '#C62828', '#111418'], ['greenred', 'Green and Red', '#1F6B45', '#D93A3A'], ['white', 'White and Green', '#FFFFFF', '#16804A'], ['navy', 'Navy and Gold', '#1B2A4E', '#E0A82E']];
-const colorSet = () => (COLOR_SETS.some((c) => c[0] === (S.profile || {}).colors) ? S.profile.colors : 'blue');
+const colorSet = () => (COLOR_SETS.some((c) => c[0] === (S.profile || {}).colors) ? S.profile.colors : 'green');
 function profile() {
   const p = (S.profile = S.profile || {});
   if (p.name == null) p.name = '';
