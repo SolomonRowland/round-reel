@@ -4,6 +4,15 @@ Film a golf round on your phone, tap in the scores as you go, and export one vid
 
 Everything happens on the device. Clips are stored in the browser, the video is built in the browser, and nothing is uploaded.
 
+## Two workspaces
+
+Round Reel opens in one of two workspaces, and **Phone** and **Crew** at the top of the home page switch between them.
+
+- **Phone** is the app described below: one person films a round and gets a finished video.
+- **Crew** (the `crew/` folder) is for a shoot with a film crew. Save players, crew and vendors once, set up an event in six steps with any format and its rules, then log shots, notes, cameras and mics while filming. It also has crew task lists and a day overview to print or share.
+
+A brand new user picks a workspace on a front door before anything else. The choice is kept in localStorage under `round-reel-workspace` (`phone` or `crew`), and the app opens where it was left. Crew keeps its own data under `round-reel-crew-v1` and reads the appearance and color set from the Phone workspace, so the two always match.
+
 ## How it works
 
 1. **Create a video.** Pick one of nine formats (stroke play, match play, best ball, scramble, shamble, alternate shot, skins, Stableford, modified Stableford) or design a Custom one with its own scoring, 9 or 18 holes, solo or teams, and up to 12 players with optional photos.
@@ -26,6 +35,7 @@ npm run test:zoom      # the camera starts on the standard lens, never goes wide
 npm run test:tracer    # the shot tracer: three taps, matching the ball, the line in the built video (needs ffmpeg)
 npm run test:voice     # voice only intro and closing
 npm run test:login     # sign in, with the account service stood in for
+npm run test:crew      # the front door, the switch, and a Crew event from setup to the timeline
 npm run test:captions  # captions from speech (needs espeak-ng and a connection for the speech model)
 ```
 
@@ -46,6 +56,7 @@ The camera only works on `https` or `localhost`.
 | `js/music.js` | Eight built-in tracks (drums and bass first), made by code on the device (no audio files), plus decoding of the user's own file. |
 | `js/store.js` | Rounds in localStorage, clips in IndexedDB. |
 | `js/app.js` | The screens. |
+| `crew/` | The Crew workspace: `js/app.js` (screens), `js/formats.js` (formats, rules, task lists), `js/scoring.js` (standings for every format), `js/store.js`, `js/log.js`, and `crew.css`. Every class starts with `c-`. |
 | `sw.js` | Lets the app open with no signal. |
 | `vendor/` | Mediabunny 1.66.5 and its AAC encoder (MPL-2.0), copied in so the app has no install step. |
 

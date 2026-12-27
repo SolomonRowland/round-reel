@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 138; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 139; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -259,13 +259,36 @@ const spaceWarn = () => (spaceLeft() < LOW_SPACE && ['film', 'studio', 'final'].
 const message = () => (ui.msg ? `<p class="warn" role="status">${esc(ui.msg)}</p>` : '') + spaceWarn();
 
 /* ---------- screens ---------- */
+/*
+ * Round Reel has two workspaces: Phone (this app) and Crew (the pages under crew/). The choice is kept under
+ * WS_KEY, so the app opens where it was left; index.html sends a Crew user straight there.
+ * The switch is a link, not a button, because it leaves this page.
+ */
+const WS_KEY = 'round-reel-workspace';
+const workspaceSwitch = () => `<span class="ws" role="group" aria-label="Workspace"><span aria-current="true">Phone</span><a href="crew/" data-ws="crew">Crew</a></span>`;
+document.addEventListener('click', (ev) => { const a = ev.target.closest && ev.target.closest('[data-ws]'); if (a) { try { localStorage.setItem(WS_KEY, a.dataset.ws); } catch (e) { /* the link still works */ } } });
+/** The front door: a brand new user picks a workspace before anything else. Tests skip it unless they ask for it with RR_DOOR. */
+function frontDoor() {
+  let due = false;
+  try { due = !localStorage.getItem(WS_KEY) && !localStorage.getItem(TOUR_KEY) && (window.RR_DOOR != null ? !!window.RR_DOOR : !navigator.webdriver); } catch (e) { /* private mode: straight to the Phone workspace */ }
+  if (!due) return;
+  const el = document.createElement('div'); el.className = 'door'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Choose a workspace');
+  el.innerHTML = `<div class="doorsheet col"><span class="mark big">ROUND<b>REEL</b></span><h1>Golf Videos, Made Simple</h1><p>What are you filming? You can switch any time from the top of the home page.</p>
+    <button class="doorpick" data-door="phone"><b>With My Phone</b><span>Film a round, tap in the scores, and get one finished video with a scoreboard on it.</span></button>
+    <button class="doorpick" data-door="crew"><b>With a Crew</b><span>Plan the shoot, give everyone a job, and log every shot, note, camera and mic on one timeline. For 2 to 30 people.</span></button></div>`;
+  el.addEventListener('click', (ev) => { const b = ev.target.closest('[data-door]'); if (!b) return;
+    try { localStorage.setItem(WS_KEY, b.dataset.door); } catch (e) { /* not remembered */ }
+    if (b.dataset.door === 'crew') location.href = 'crew/'; else el.remove(); });
+  document.body.appendChild(el);
+}
+
 function home() {
   const rounds = [...S.rounds].sort((a, b) => b.created - a.created);
   const live = rounds.find((r) => !r.done && !r.reel), ready = live ? null : rounds.find((r) => r.done && !r.reel && r.clips.length && !r.built);
   const names = (r) => esc(r.players.map((p) => p.name).join(', '));
   const listed = rounds.filter((r) => r !== live && r !== ready); // the round in progress, or the one waiting to be built, has its own card at the top
   const busy = ready && ui.job && ui.job.running && ui.job.rid === ready.id;
-  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
+  return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${workspaceSwitch()}${gear()}</div>
   ${live ? `<div class="hero col"><span class="eyebrow">Round in progress</span><b class="big">${esc(formatName(live))} · Hole ${holeNo(live, live.hole)}</b>
     <span class="muted">${names(live)} · ${live.clips.length} ${live.clips.length === 1 ? 'clip' : 'clips'} so far</span>
     <button class="btn primary big" data-act="open" data-id="${live.id}">${svg(CAMERA)} Continue Filming</button>
@@ -2602,6 +2625,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });
 
 loadFonts().then(() => paint());
+frontDoor();
 sceneReady.then(() => paint());
 applyTheme();
 cam.setMic(profile().micId);
