@@ -6,6 +6,7 @@ export const FIRST = 1;
 /** The name people see for release number `n`: 1 is 1.0, 2 is 1.1, 11 is 2.0, 101 is 11.0. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [144, 'December 28, 2026', ['Multiple Formats: a Phone round can now play a different game on each stretch of holes. Pick Multiple Formats in the Format list, then set the holes and the game for up to four stretches.', 'The scoreboard starts again at each stretch, the score boxes follow that stretch\u2019s game, and the final card shows who won each one. The side that wins the most stretches wins the round.']],
   [143, 'December 28, 2026', ['Group Round: a friend can join your round as a camera. Tap Add a Camera to show a code, and they scan it from Start a New Video, Join as a Camera.', 'The camera phone films and taps who is hitting. The phones do not need a signal during the round.', 'Afterwards the camera phone taps Send My Clips. On your phone, Add Camera Clips puts each one on its hole, in the order it was filmed.', 'Help Center: a new guide, Film With More Than One Phone.']],
   [142, 'December 28, 2026', ['New users create an account or sign in first. The Welcome to Round Reel tour now starts after that, on the home page.']],
   [141, 'December 27, 2026', ['Tour Video: a deeper, more mature voice. The golf shots show only the tracer, from the tee to the top of the flight and down onto the green.', 'Help Center: a second, ten second video with Solomon\u2019s own voice.']],
