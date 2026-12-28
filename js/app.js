@@ -14,12 +14,13 @@ import { tracerEditor } from './trace-edit.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage, putPart, getParts, deleteParts, sweepParts } from './store.js';
 import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
+import { invite, readInvite, clipName, readName, tail, readTail, TAIL_MAX, placeHole, placeIndex, cameras } from './group.js';
 import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
 import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 142; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 143; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -284,11 +285,12 @@ function frontDoor() {
 
 function home() {
   const rounds = [...S.rounds].sort((a, b) => b.created - a.created);
-  const live = rounds.find((r) => !r.done && !r.reel), ready = live ? null : rounds.find((r) => r.done && !r.reel && r.clips.length && !r.built);
+  const live = rounds.find((r) => !r.done && !r.reel && !r.cam), ready = live ? null : rounds.find((r) => r.done && !r.reel && !r.cam && r.clips.length && !r.built);
   const names = (r) => esc(r.players.map((p) => p.name).join(', '));
   const listed = rounds.filter((r) => r !== live && r !== ready); // the round in progress, or the one waiting to be built, has its own card at the top
   const busy = ready && ui.job && ui.job.running && ui.job.rid === ready.id;
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${workspaceSwitch()}${gear()}</div>
+  ${inviteCard()}
   ${live ? `<div class="hero col"><span class="eyebrow">Round in progress</span><b class="big">${esc(formatName(live))} · Hole ${holeNo(live, live.hole)}</b>
     <span class="muted">${names(live)} · ${live.clips.length} ${live.clips.length === 1 ? 'clip' : 'clips'} so far</span>
     <button class="btn primary big" data-act="open" data-id="${live.id}">${svg(CAMERA)} Continue Filming</button>
@@ -309,6 +311,13 @@ let dayFmt = null; // made once: building it is the slow part of writing a date
 const dayOf = (t) => (dayFmt = dayFmt || new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })).format(new Date(t));
 /** One round as a card: the course, the game and who played, when, and where it stands. */
 function roundCard(r, studio) {
+  if (r.cam) { // a round filmed for someone else: this phone is one of its cameras
+    const n = r.clips.length, sent = r.clips.filter((c) => c.sent).length;
+    const pills = [n ? `<i class="pill ${sent === n ? 'on' : 'live'}">${sent === n ? 'All clips sent' : sent + ' of ' + n + ' sent'}</i>` : '<i class="pill live">Nothing filmed yet</i>'].join('');
+    return `<div class="card pad col rcard"><div class="col" style="gap:3px"><b class="rt">Camera for ${esc(r.cam.owner || 'a Friend')}</b>${r.cam.course ? `<span>${esc(r.cam.course)}</span>` : ''}<span class="muted">${esc(r.players.map((p) => p.name).join(', '))}</span></div>
+      <div class="pills">${pills}</div><span class="muted">${esc([dayOf(r.created), n + (n === 1 ? ' clip' : ' clips'), roundSize(r) ? mb(roundSize(r)) : ''].filter(Boolean).join(' · '))}</span>
+      <div class="row"><button class="btn primary grow" data-act="open" data-id="${r.id}">Open</button><button class="btn ghost danger" data-act="del-round" data-id="${r.id}">Delete</button></div></div>`;
+  }
   if (r.reel) {
     const t = r.tag || {}, c = r.clips[0], m = reelModel(r, c);
     const when = dayOf(r.created);
@@ -344,6 +353,7 @@ const newSheet = () => (ui.pickNew ? `<div class="modal low" data-act="new-close
   <h2 style="color:var(--ink);font-size:22px;margin:0">What Are You Filming?</h2>
   <button class="pick small" data-act="create-round"><span class="pk">${svg(CAMERA)}</span><span class="grow col" style="gap:2px"><b>Round</b><span class="muted">${S.draft ? 'Picks up the round you set up' : 'Every shot and score'}</span></span></button>
   <button class="pick small" data-act="create-reel"><span class="pk reel"><i></i></span><span class="grow col" style="gap:2px"><b>Reel</b><span class="muted">One shot with a tracer</span></span></button>
+  <button class="pick small" data-go="join"><span class="pk">${svg(GROUP)}</span><span class="grow col" style="gap:2px"><b>Join as a Camera</b><span class="muted">Film for a friend’s round</span></span></button>
   <button class="btn ghost" data-act="new-close">Cancel</button></div></div>` : '');
 /** A tap on a player's photo: a small page to replace it or take it off. */
 const photoSheet = () => { const r = ui.pmenu && subject(), i = r ? r.players.findIndex((p) => p.id === ui.pmenu) : -1; return i < 0 ? '' : `<div class="modal low" data-act="photo-close"><div class="sheet col" style="align-items:stretch;gap:10px" role="dialog" aria-label="Photo of ${esc(pName(r.players[i], i))}">
@@ -701,6 +711,136 @@ async function submitAuth() {
 
 /* The three home tabs: rounds you film, layouts you design, and the studio where videos are built. */
 const TABS = [['home', 'Rounds', ['M6.5 20V4h2v1l10 3.5-10 3.5v8z']], ['layouts', 'Layouts', ['M3 5h18v14H3zm2 2v10h14V7zm8 1h5v4h-5z']], ['studios', 'Studio', ['M4 5h16v14H4zm2 2v10h12V7zm4 2 5 3-5 3z']]];
+/* ---------- Group Round: several phones film one round ----------
+ * The owner's phone shows an invite. Another phone joins with it and becomes a camera: it films, and afterwards hands its
+ * clips over. The phones never have to reach each other during the round. See group.js for how the clips are sorted.
+ */
+const GROUP = ['M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7.5 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 19a7 7 0 0 1 14 0v1H2zm15.9 1v-1a8.9 8.9 0 0 0-1.6-5.1A5.5 5.5 0 0 1 22 19v1z'];
+const JOIN_KEY = 'round-reel-join', CAM_BATCH = 8; // clips are handed over a few at a time, so the phone's share sheet is never given more than it can carry
+const keepInvite = (text) => { if (!readInvite(text)) return; try { localStorage.setItem(JOIN_KEY, String(text).trim()); } catch (e) { ui.invite = String(text).trim(); } };
+const pendingInvite = () => { let t = ui.invite || ''; try { t = localStorage.getItem(JOIN_KEY) || t; } catch (e) { /* private mode: kept for this visit only */ } return t ? readInvite(t) : null; };
+const dropInvite = () => { ui.invite = ''; try { localStorage.removeItem(JOIN_KEY); } catch (e) { /* nothing was kept */ } };
+const inviteLink = (r) => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + invite(r, profile().name || (S.account && S.account.name) || '', lookOf(r).shape);
+const camOwner = (inv) => (inv.owner ? esc(firstName({ name: inv.owner })) + '\u2019s Round' : 'A Friend\u2019s Round');
+/** An invite that is waiting to be answered, as a card. It is on the home page and on the join page. */
+function inviteCard() {
+  const inv = pendingInvite(); if (!inv) return '';
+  const have = S.rounds.some((x) => x.cam && x.cam.rid === inv.rid);
+  return `<div class="hero col" id="invite"><span class="eyebrow">You Are Invited</span><b class="big">${camOwner(inv)}</b>
+    <span class="muted">${esc([inv.course, inv.players.map((p) => p.name).join(', ')].filter(Boolean).join(' \u00b7 '))}</span>
+    <button class="btn primary big" data-act="join-go">${svg(CAMERA)} ${have ? 'Open the Camera' : 'Join as a Camera'}</button>
+    <button class="btn ghost" data-act="join-drop">Not Now</button></div>`;
+}
+function joinScreen() {
+  const inv = pendingInvite(), scanning = !!scan.stream;
+  return `<div class="bar"><button class="btn icon" data-go="home" aria-label="Back to home">${svg(BACK)}</button><span class="step">Join as a Camera</span><span style="width:48px"></span></div>
+  ${message()}
+  ${inv ? inviteCard() : `<div class="scanbox">${scanning ? '<video id="scanv" playsinline muted></video>' : `<button class="btn primary" data-act="join-scan">${svg(CAMERA)} Scan the Code</button>`}</div>
+  <div class="col" style="gap:8px"><h2>Or Paste the Invite Link</h2><div class="row"><input type="text" data-joincode class="grow" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Invite link" aria-label="Invite link"><button class="btn" data-act="join-paste">Join</button></div></div>
+  <p class="muted">The owner of the round opens Add a Camera on their phone to show the code. You film, and they keep the scores and build the video.</p>`}`;
+}
+/* Reading the code with this phone's camera. The reader is only loaded when it is asked for. */
+const scan = { stream: null, timer: 0 };
+function stopScan() { clearInterval(scan.timer); scan.timer = 0; if (scan.stream) { scan.stream.getTracks().forEach((t) => t.stop()); scan.stream = null; } }
+const loadScanner = () => (window.jsQR ? Promise.resolve() : new Promise((ok, no) => { const el = document.createElement('script'); el.src = 'vendor/qr/jsQR.js'; el.onload = ok; el.onerror = () => no(new Error('offline')); document.head.appendChild(el); }));
+async function startScan() {
+  ui.msg = '';
+  try {
+    await loadScanner();
+    scan.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } } });
+  } catch (e) { stopScan(); ui.msg = e && e.message === 'offline' ? 'The code reader could not be loaded. Paste the invite link instead.' : 'The camera could not be opened. Paste the invite link instead.'; return redraw(); }
+  redraw();
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  scan.timer = setInterval(() => {
+    const v = document.getElementById('scanv'); if (!v) return;
+    if (v.srcObject !== scan.stream) { v.srcObject = scan.stream; v.play().catch(() => {}); }
+    if (!v.videoWidth) return;
+    const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight)); cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+    cx.drawImage(v, 0, 0, cv.width, cv.height);
+    const hit = window.jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+    if (hit && readInvite(hit.data)) { keepInvite(hit.data); stopScan(); redraw(); }
+  }, 250);
+}
+/** The owner's page for the round's cameras: the invite as a code and a link, who has added clips, and adding more. */
+function camSheet() {
+  const r = ui.cams && round(); if (!r || r.reel || r.cam) return '';
+  const list = cameras(r);
+  return `<div class="modal low"><div class="sheet col" style="align-items:stretch;gap:10px" role="dialog" aria-label="Cameras">
+    <h2 style="color:var(--ink);font-size:22px;margin:0;text-transform:none">Add a Camera</h2>
+    <div class="qr" id="camqr" data-link="${esc(inviteLink(r))}">${ui.camQR || ''}</div>
+    <p class="muted" style="text-align:center">On the other phone: Start a New Video, then Join as a Camera.</p>
+    <button class="btn" data-act="cam-link">${ui.camCopied ? 'Invite Link Copied' : 'Share the Invite Link'}</button>
+    ${list.length ? `<div class="card pad col" style="gap:4px">${list.map((c) => `<div class="row between"><b>${esc(c.name)}</b><span class="muted">${c.n} ${c.n === 1 ? 'clip' : 'clips'}</span></div>`).join('')}</div>` : ''}
+    ${ui.busy ? `<p class="note" role="status">${esc(ui.busy)}</p>` : `<label class="btn${list.length || r.clips.length ? ' primary' : ''}">Add Camera Clips<input type="file" accept="video/*" multiple data-camimport></label>`}
+    ${ui.camMsg ? `<p class="note" role="status">${esc(ui.camMsg)}</p>` : ''}
+    <button class="btn ghost" data-act="cams-close">Done</button></div></div>`;
+}
+async function drawInviteCode() {
+  const r = round(); if (!r) return;
+  try {
+    const { default: qrcode } = await import('../vendor/qr/qrcode.mjs'), q = qrcode(0, 'M');
+    q.addData(inviteLink(r)); q.make();
+    ui.camQR = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+  } catch (e) { ui.camQR = '<p class="note">The code could not be drawn. Share the invite link instead.</p>'; }
+  if (ui.cams) redraw();
+}
+/** The note that travels with a clip: read from the end of the file, or failing that from its name. */
+async function camMeta(f) {
+  let m = readName(f.name);
+  try { const t = readTail(new Uint8Array(await f.slice(Math.max(0, f.size - TAIL_MAX)).arrayBuffer())); if (t) m = t; } catch (e) { /* the name is enough */ }
+  return m;
+}
+/** Puts one clip from another phone into the round, on the hole and in the order its time says. */
+async function addCamClip(r, f, m) {
+  if (r.clips.some((c) => c.gid === m.c)) return false; // already here from an earlier hand-over
+  const { measure } = await import('./export.js'), id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await putClip(id, f); measureStorage();
+  const ms = await measure(f), dur = Math.round((ms.dur > 0 ? ms.dur : 0) * 100) / 100;
+  if (!dur || ms.audio) { await deleteClip(id); throw new Error('One clip could not be read.'); }
+  const known = r.players.some((p) => p.id === m.p), h = placeHole(r, m.t, m.h);
+  const clip = { id, who: known ? m.p : r.players[0].id, h, a: 0, b: dur, dur, w: ms.w, vh: ms.h, fps: ms.fps, size: f.size, cam: m.n || 'Camera', gid: m.c };
+  if (m.t > 0) clip.t = m.t;
+  if (!known) clip.x = true; // filmed as an extra: no scoreboard on it
+  else if (sharedStrokes(r)) clip.s = nextShot(r, h, clip.who);
+  r.clips.splice(placeIndex(r, h, m.t), 0, clip);
+  return true;
+}
+/** Takes the clips that came from another phone's camera out of a list of files and adds them. What is left is handed back. */
+async function takeCamClips(r, files) {
+  const rest = []; let added = 0, dup = 0, other = 0, bad = 0; const names = new Set();
+  if (!r || r.reel || r.cam) return { rest: files, added, msg: '' };
+  const tagged = []; for (const f of files) { const m = await camMeta(f); if (m) tagged.push([f, m]); else rest.push(f); }
+  tagged.sort((a, b) => a[1].t - b[1].t);
+  for (const [f, m] of tagged) {
+    if (m.r !== r.id) { other++; continue; }
+    ui.busy = 'Adding clip ' + (added + dup + bad + 1) + ' of ' + tagged.length + '\u2026'; redraw();
+    try { if (await addCamClip(r, f, m)) { added++; names.add(m.n || 'Camera'); } else dup++; } catch (e) { bad++; }
+  }
+  if (tagged.length) save();
+  const from = [...names].join(' and '), parts = [added ? 'Added ' + added + (added === 1 ? ' clip' : ' clips') + (from ? ' from ' + from : '') + '.' : '', dup ? dup + (dup === 1 ? ' was' : ' were') + ' already here.' : '', other ? other + (other === 1 ? ' belongs' : ' belong') + ' to a different round.' : '', bad ? bad + ' could not be read.' : ''];
+  return { rest, added, msg: parts.filter(Boolean).join(' ') };
+}
+/** Add Camera Clips, on the owner's cameras page: only clips that came from a camera are taken. */
+async function importCams(files) {
+  const r = round(); if (!r) return;
+  ui.busy = 'Reading ' + files.length + (files.length === 1 ? ' clip' : ' clips') + '\u2026'; ui.camMsg = ''; redraw();
+  const got = await takeCamClips(r, files);
+  ui.camMsg = [got.msg, got.rest.length ? got.rest.length + (got.rest.length === 1 ? ' file was' : ' files were') + ' not sent from a Round Reel camera.' : ''].filter(Boolean).join(' ') || 'Nothing was added.';
+  ui.busy = ''; redraw();
+}
+/** The camera's clips as files ready to hand over, each with its note in its name and on its end. */
+async function camFiles(r, list) {
+  const n = firstName({ name: profile().name || (S.account && S.account.name) || 'Camera' }), out = [];
+  for (const c of list) {
+    const blob = await getClip(c.id); if (!blob) continue;
+    const mp4 = !/webm/i.test(blob.type || ''), m = { r: r.cam.rid, c: c.id, t: c.t || 0, h: c.h, p: c.x ? '' : c.who, n };
+    out.push(new File(mp4 ? [blob, tail(m)] : [blob], clipName(m, mp4 ? 'mp4' : 'webm'), { type: blob.type || 'video/mp4' }));
+  }
+  return out;
+}
+const markSent = (r, ids) => { r.clips.forEach((c) => { if (ids.includes(c.id)) c.sent = true; }); };
+function saveFile(f) { const a = document.createElement('a'), url = URL.createObjectURL(f); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+
 /* ---------- the first-time tour ----------
  * A new user is walked through the app once, a card at a time, so the screens themselves do not need a paragraph
  * beside every button. Each card can bring its own tab up behind it. It can be taken again from Settings.
@@ -786,7 +926,7 @@ function layouts() {
 }
 
 function studios() {
-  const rounds = [...S.rounds].filter((r) => r.clips.length).sort((a, b) => b.created - a.created);
+  const rounds = [...S.rounds].filter((r) => r.clips.length && !r.cam).sort((a, b) => b.created - a.created); // a camera's clips are edited on the owner's phone
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${gear()}</div>
   ${message()}
   <div class="col"><h2>Rounds with Clips</h2>
@@ -1180,7 +1320,7 @@ function shotFold(r, h) {
 
 /** The filming pages carry no instructions: those live in the Help Center. Lines that report a fact (marked keep) stay. */
 const bare = (html) => String(html).replace(/<p class="muted">(?:(?!<\/p>)[\s\S])*<\/p>/g, '');
-function film() { const r = round(); if (r && !r.reel && desk()) return go('studio'), ''; return bare(filmPage()); } // a computer has no filming page
+function film() { const r = round(); if (r && !r.reel && !r.cam && desk()) return go('studio'), ''; return bare(filmPage()); } // a computer has no filming page
 const firstName = (p) => ((p && p.name) || 'Player').trim().split(/\s+/)[0] || 'Player';
 /** The player whose intro is being filmed: the one picked, or the first without an intro yet. */
 const pintroWho = (r) => (r.players.some((p) => p.id === ui.pwho) ? ui.pwho : (r.players.find((p) => !r.clips.some((c) => c.h < 0 && c.pid === p.id)) || r.players[0]).id);
@@ -1194,11 +1334,11 @@ function filmPage() {
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const yd = r.yards[h], facts = ['Par ' + parOf(r, h), yd ? yd + ' yards' : '', h + 1 + ' of ' + r.holes].filter(Boolean).join(' · ');
   const tagLine = r.reel ? (() => { const m = reelModel(r); return [m.name, m.facts].filter(Boolean).join(' \u00b7 ') || 'One shot'; })() : '';
-  const title = r.reel ? ['Reel', tagLine] : ui.outro ? ['Closing Video', 'Plays under the final scorecard'] : r.stage === 'intro' ? (ui.pintro ? ['Player Intros', 'One short clip for each player'] : ['Opening', formatName(r) + ' · ' + r.holes + (r.holes === 1 ? ' hole' : ' holes')]) : r.stage === 'recap' ? ['Hole ' + hn + ' Scorecard', h + 1 + ' of ' + r.holes + ' played'] : ['Hole ' + hn, facts];
+  const title = r.cam ? ['Hole ' + hn, 'Camera for ' + (r.cam.owner || 'a Friend')] : r.reel ? ['Reel', tagLine] : ui.outro ? ['Closing Video', 'Plays under the final scorecard'] : r.stage === 'intro' ? (ui.pintro ? ['Player Intros', 'One short clip for each player'] : ['Opening', formatName(r) + ' · ' + r.holes + (r.holes === 1 ? ' hole' : ' holes')]) : r.stage === 'recap' ? ['Hole ' + hn + ' Scorecard', h + 1 + ' of ' + r.holes + ' played'] : ['Hole ' + hn, facts];
   // The arrow goes back one step: a player intro or the round intro to the opening, a first hole with nothing filmed to the opening, anything else to Rounds.
   const fresh = !r.reel && r.stage === 'play' && h === 0 && !r.scores[0] && !r.clips.some((c) => c.h >= 0);
   const backBtn = ui.outro ? 'data-act="outro-done" aria-label="Back"' : r.stage === 'intro' && ui.pintro ? 'data-act="pintro" aria-label="Back to the Opening"' : r.stage === 'intro' && ui.side ? 'data-act="side" aria-label="Back to the Opening"' : fresh ? 'data-act="reopen" aria-label="Back to the Opening"' : 'data-go="home" aria-label="Back to Rounds"';
-  const top = `<div class="bar"><button class="btn icon" ${backBtn}>${svg(BACK)}</button><div class="holehead"><b>${title[0]}</b><span>${esc(title[1])}</span></div>${ui.outro ? '<span style="width:48px"></span>' : '<button class="btn ghost" data-go="studio">Studio</button>'}</div>`;
+  const top = `<div class="bar"><button class="btn icon" ${backBtn}>${svg(BACK)}</button><div class="holehead"><b>${title[0]}</b><span>${esc(title[1])}</span></div>${ui.outro || r.cam ? '<span style="width:48px"></span>' : '<button class="btn ghost" data-go="studio">Studio</button>'}</div>`;
   const plain = ui.side || ui.outro || (r.stage === 'play' && r.extra) || (r.stage === 'intro' && ui.pintro); // the opening card is not drawn over the picture
   const fr = `<div class="sticky">${frame(k, `<canvas id="camcv" width="${size(k)[0]}" height="${size(k)[1]}"></canvas>${micOn && voiceOk ? `<div class="msg">${svg(MIC, 'width="40" height="40"')}<br>Voice only. ${ui.outro ? 'The final scorecard' : 'The opening card'} shows while you talk.</div>` : ''}${camOn || (r.stage !== 'play' && !ui.side && !ui.outro && !ui.pintro) ? '' : `<div class="msg">${cam.cameraSupported() ? 'The camera is off.' : 'This browser cannot use the camera here. Use Upload Video instead.'}</div>`}
     ${camOn && !micOn && (r.stage === 'play' || ui.side || ui.outro || ui.pintro) ? zoomChips() : ''}
@@ -1217,6 +1357,19 @@ function filmPage() {
   const closing = r.clips.find((c) => c.end);
   const addFiles = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload Video<input type="file" accept="video/*" multiple data-import></label><p class="muted">For a video you already filmed with your phone's own camera. You can pick several at once.</p>`;
   const deck = (inner) => `${top}${r.reel && ui.camShut ? '' : fr}<div class="deck col">${message()}${inner}</div>`;
+  if (r.cam) { // this phone is a camera for someone else's round: pick who is hitting, film, and send the clips over afterwards
+    const w = who(r), n = r.clips.length, sent = r.clips.filter((c) => c.sent).length, left = n - sent, here = r.clips.filter((c) => c.h === h).length;
+    const pack = ui.camPack && ui.camPack.rid === r.id ? ui.camPack : null, to = esc(firstName({ name: r.cam.owner || 'the Owner' }));
+    const send = !n ? '' : !left ? `<div class="card pad row between"><span><b>All ${n} ${n === 1 ? 'Clip' : 'Clips'} Sent</b></span><button class="btn ghost" data-act="cam-resend">Send Again</button></div>`
+      : pack ? `<button class="btn primary big" data-act="cam-share">Send ${pack.files.length === 1 ? '1 Clip' : pack.files.length + ' Clips'} to ${to}</button>${left > pack.files.length ? `<span class="muted" style="text-align:center">${sent} of ${n} sent. The rest follow in the next batch.</span>` : ''}`
+      : `<button class="btn big" data-act="cam-send" ${busy || ui.busy ? 'disabled' : ''}>Send My Clips (${left})</button>${sent ? `<span class="muted" style="text-align:center">${sent} of ${n} sent</span>` : ''}`;
+    return deck(`<div class="col" style="gap:8px"><h2>Who Is Hitting</h2>${whoPicker(r, r.extra ? 'extra' : w, 'who', h)}</div>
+    ${recRow(r.extra ? 'Next clip: an extra' : 'Next clip: ' + esc(shortName(r, r.players.find((x) => x.id === w) || {}) || whoName(r, w)), count(here, 'clip', 'clips') + ' on this hole')}
+    ${savedCard(r)}
+    <div class="row">${h > 0 ? `<button class="btn" data-act="cam-hole" data-d="-1" ${busy ? 'disabled' : ''} aria-label="Back to hole ${holeNo(r, h - 1)}">${svg(BACK)}</button>` : ''}${lastHole ? '' : `<button class="btn primary grow" data-act="cam-hole" data-d="1" ${busy ? 'disabled' : ''}>Go to Hole ${nextNo}</button>`}</div>
+    ${send}
+    ${camFold}`);
+  }
   if (r.reel) {
     const c = r.clips[0];
     const one = `<label class="btn">${svg(['M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4a2 2 0 0 1-2-2v-3h2v3h14v-3h2v3a2 2 0 0 1-2 2z'])} Upload a Video Instead<input type="file" accept="video/*" data-import></label>`;
@@ -1246,6 +1399,7 @@ function filmPage() {
     if (!ui.side) return deck(`<button class="btn big" data-act="side">${svg(CAMERA)} Film Round Intro${ni ? ' (' + ni + ')' : ''}</button>
     <button class="btn big" data-act="pintro">${svg(CAMERA)} Film Player Intro${np ? ' (' + np + ' of ' + r.players.length + ')' : ''}</button>
     <button class="btn primary big" data-act="tee">Start Hole ${first}</button>
+    <button class="btn" data-act="cams">${svg(GROUP)} Add a Camera</button>
     <button class="btn ghost" data-act="roster">Edit Players</button>`);
     return deck(`${recRow(count(ni, 'intro clip', 'intro clips'))}${savedCard(r)}${voice}${camFold}
     <button class="btn primary big" data-act="tee">Start Hole ${first}</button>
@@ -1285,12 +1439,14 @@ function filmPage() {
       <p class="muted keep">${(() => { const g = r.players.filter((p) => strokesOnHole(r, p.id, h)).map((p) => esc(p.name)); return g.length ? 'Getting a stroke on this hole: <b>' + g.join(', ') + '</b>.' : 'Nobody gets a stroke on this hole.'; })()}</p>` : ''}
     <p class="muted">${r.course ? 'Filled in from ' + esc(r.course.name) + '. Change anything that is wrong.' : 'These show on the scoreboard. Pick a course when you set up a round and they fill themselves in.'}</p>`, !r.course)}
   ${camFold}
+  <button class="btn" data-act="cams">${svg(GROUP)} ${cameras(r).length ? 'Cameras' : 'Add a Camera'}</button>
   <button class="btn ghost" data-act="finish">End the Round Here</button>
   ${addFiles}`);
 }
 
 function finalScreen() {
   const r = round(); if (!r) return go('home'), '';
+  if (r.cam) return go('film'), '';
   if (r.reel) return go(r.clips.length ? 'studio' : 'film'), '';
   const k = lookOf(r), st = stats(r), aw = awards(r);
   const canResume = !(r.hole === r.holes - 1 && r.stage === 'recap');
@@ -1302,6 +1458,7 @@ function finalScreen() {
   <button class="btn" data-act="outro">${svg(CAMERA)} ${r.clips.some((c) => c.end) ? 'Change the Closing Video' : 'Film a Closing'}</button>
   <p class="muted">Optional. The final scorecard plays over it. You can film a video or record your voice only. Without one, the scorecard plays on a plain color.</p>
   <button class="btn primary big" data-go="studio">Review and Export</button>
+  <button class="btn" data-act="cams">${svg(GROUP)} ${cameras(r).length ? 'Cameras' : 'Add Camera Clips'}</button>
   ${canResume ? '<button class="btn" data-act="resume">Keep Playing This Round</button>' : ''}`;
 }
 
@@ -1315,6 +1472,7 @@ function buildGuess(r, total) {
 }
 function studio() {
   const r = round(); if (!r) return go('home'), '';
+  if (r.cam) return go('film'), ''; // a camera films: the owner's phone edits
   if (r.reel && !r.clips.length) { r.done = false; ui.trx = null; save(); return go('film'), ''; } // nothing to review until the shot is filmed
   prepExtras(r); restoreBuilt(r);
   const k = lookOf(r), T = timeline(r, k), total = T.reduce((a, x) => a + x.len, 0);
@@ -1505,7 +1663,7 @@ function paint(animate) {
   } else if (v === 'film') {
     if (r.stage === 'intro' && ui.pintro && !ui.outro) drawMeet(ctx, W, H, meetModel(r, pintroWho(r)), k, ph); // the player's card, as it will sit on their clip
     else if (r.stage === 'play' && r.extra && (ui.xto || '').startsWith('p:')) drawMeet(ctx, W, H, meetModel(r, ui.xto.slice(2)), k, ph); // a missed player intro, with their card on the picture
-    else if (ui.side || ui.outro || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it */ }
+    else if (ui.side || ui.outro || r.cam || (r.stage === 'play' && r.extra)) { /* plain camera, nothing drawn over it. A camera for someone else's round has no scoreboard of its own. */ }
     else if (r.stage === 'intro') drawCard(ctx, W, H, introModel(r, k), k, ph);
     else if (r.stage === 'recap') { if (animate) animateFull(ctx, W, H, r, k, r.hole); else drawFull(ctx, W, H, fullModel(r, r.hole), k, ph, 1, null); }
     else drawBoard(ctx, W, H, boardModel(r, r.hole, k, nextShot(r, r.hole, who(r)), who(r), r.next), k, ph);
@@ -1583,9 +1741,11 @@ function paintCamera() { camLoop = requestAnimationFrame(paintCamera); drawCam()
 let clipUrl = '', clipFor = '', tick = 0;
 
 function render() {
+  if (view() === 'join' && where() !== 'join') { keepInvite(where()); if (!needLogin()) return go('join'); } // an invite link: kept through sign in, then shown
   if (needLogin() && view() !== 'login') return go('login');
   if (S.account && view() === 'login') return go('home');
-  const v = view(), screens = { welcome, roster, login, home, new: newScreen, reel: reelScreen, layouts, studios, settings, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
+  if (view() !== 'join') stopScan();
+  const v = view(), screens = { join: joinScreen, welcome, roster, login, home, new: newScreen, reel: reelScreen, layouts, studios, settings, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
   if (v !== 'film') { stopCount(); if (cam.cameraOpen() && !cam.recording()) { cam.closeCamera(); stayAwake(false); } }
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
@@ -1593,8 +1753,8 @@ function render() {
   keptVideo = ov && ov.dataset.clip && ov.readyState ? ov : null; // and the loaded video itself, so a tap in the Studio does not load the clip again
   if (v !== 'studio') ui.trx = null;
   if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
-  app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen ? 'lookwide' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel', 'welcome'].includes(v) ? '' : 'tabbed';
-  app.innerHTML = html + photoSheet() + cropper() + asker() + noter() + misser() + building() + tour() + tipsSheet();
+  app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen ? 'lookwide' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel', 'welcome', 'join'].includes(v) ? '' : 'tabbed';
+  app.innerHTML = html + photoSheet() + cropper() + camSheet() + asker() + noter() + misser() + building() + tour() + tipsSheet();
   tidyTitles(app);
   paintCrop();
   if (v === 'film') {
@@ -1764,7 +1924,7 @@ async function addClip(blob, seconds, filmed, rec = null) {
     if (k.some((x) => Math.abs(x[1] - first) > 0.01)) { clip.z = first; clip.zk = k; } // the zoom moved while it recorded
     else if (first > 1.01) clip.z = first;
   }
-  if (filmed) ui.zk = null;
+  if (filmed) { ui.zk = null; clip.t = Math.round(Date.now() - (seconds > 0 ? seconds : dur) * 1000); } // the moment it started: it is how clips from several phones are put in order
   if (!clip.x && sharedStrokes(r)) { clip.s = nextShot(r, clip.h, clip.who); delete r.sOver; } // the stroke this hit counts as
   if (!clip.x && r.next) { // the distance and club noted for this shot go with it, then clear for the next
     if (r.next.club) clip.club = r.next.club;
@@ -1779,7 +1939,9 @@ async function addClip(blob, seconds, filmed, rec = null) {
 }
 async function importFiles(files) {
   ui.busy = 'Adding ' + files.length + (files.length === 1 ? ' clip' : ' clips') + '…'; ui.msg = ''; redraw();
-  for (const f of files) { try { await addClip(f, 0); } catch (e) { ui.msg = String(e.message || e); } }
+  const got = await takeCamClips(round(), files); if (got.msg) ui.msg = got.msg;
+  for (const f of got.rest) { try { await addClip(f, 0); const r = round(), c = r && r.cam && r.clips[r.clips.length - 1]; if (c && !c.t) c.t = Math.round((f.lastModified || Date.now()) - c.dur * 1000); } catch (e) { ui.msg = String(e.message || e); } } // filmed with the phone's own camera: the file's time stands in
+  save();
   ui.busy = ''; redraw();
 }
 /* The start timer: tap record, get ready, and the clip starts by itself. */
@@ -1922,6 +2084,7 @@ function placeClip(r, c, to) {
 /** Videos uploaded in the Studio, oldest first, go after the last clip on its hole and wait to be sorted. */
 async function importStudio(files) {
   const r = round(); if (!r || r.reel) return;
+  { const got = await takeCamClips(r, files); files = got.rest; if (got.msg) { ui.msg = got.msg; if (!files.length) { save(); return render(); } } } // clips from another phone's camera sort themselves
   files = files.slice().sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0) || a.name.localeCompare(b.name, undefined, { numeric: true }));
   const lastOn = r.clips.filter((c) => c.h >= 0 && !c.end).pop(), h = lastOn ? Math.min(lastOn.h, r.holes - 1) : 0, keep = { stage: r.stage, hole: r.hole, extra: r.extra };
   let n = 0, firstId = '';
@@ -2071,7 +2234,7 @@ const ACT = {
   'tpl-use'(d) { const t = S.templates.find((x) => x.id === d.id); if (!t) return; if (!S.draft) S.draft = newDraft(); S.draft.look = fullLook(t.look); S.draft.look.shape = 'wide'; S.draft.look.fit = 'fill'; if (ideaOf(S.draft)) Object.assign(S.draft.look, ideaOf(S.draft).look); if (t.pro) S.draft.look.tracer = !!t.look.tracer; tplPlayers(S.draft, t); save(); go('players'); },
   'tpl-pro-reset'(d) { const t = (d && BUILT[d.id] && tplById(d.id)) || proTpl(); if (t) { t.look = JSON.parse(JSON.stringify(proBase(t))); t.name = (BUILT[t.id] || BUILT.pro)[0]; ui.msg = t.name + ' is back to how it came.'; } change(); },
   'studio-open'(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = 'studios'; save(); go('studio'); },
-  open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
+  open(d) { S.current = d.id; ui.sel = 0; ui.exp = null; if (ui.built && ui.built.rid === d.id && !ui.built.error) ui.built = null; ui.back = ''; ui.camShut = false; save(); const r = round(); go(r.cam ? 'film' : r.reel ? (r.clips.length ? 'studio' : 'film') : r.done ? 'final' : 'film'); },
   'del-round'(d) {
     const r = S.rounds.find((x) => x.id === d.id), n = r.clips.length;
     if (buildingFrom(r)) return void wait4build();
@@ -2188,6 +2351,45 @@ const ACT = {
   outro() { ui.outro = true; go('film'); },
   async 'outro-done'() { if (cam.recording()) return; stopCount(); ui.outro = false; stayAwake(false); cam.closeCamera(); go('final'); },
   'note-ok'() { ui.note = null; redraw(); },
+  // Group Round
+  cams() { ui.cams = true; ui.camQR = ''; redraw(); drawInviteCode(); },
+  'cams-close'() { ui.cams = false; redraw(); },
+  async 'cam-link'() {
+    const link = inviteLink(round());
+    try { if (navigator.share) { await navigator.share({ title: 'Round Reel', text: 'Join my round as a camera', url: link }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(link); ui.camCopied = true; } catch (e) { ui.camCopied = false; ui.msg = 'The link could not be copied. Show the code instead.'; }
+    redraw();
+  },
+  'join-go'() {
+    const inv = pendingInvite(); if (!inv) return go('join');
+    let r = S.rounds.find((x) => x.cam && x.cam.rid === inv.rid);
+    if (!r) {
+      r = newRound({ holes: inv.holes, players: inv.players, teams: !!inv.teams, teamDefs: inv.teams || undefined });
+      Object.assign(r, { cam: { rid: inv.rid, owner: inv.owner, course: inv.course }, start: inv.start, started: true, stage: 'play', delay: 0, photos: {}, look: { ...lastLook(), shape: inv.shape } });
+      S.rounds.push(r);
+    }
+    dropInvite(); stopScan(); S.current = r.id; ui.msg = ''; ui.side = false; ui.outro = false; ui.lastClip = null; ui.camShut = false; ui.camPack = null; save(); keepStorage(); go('film');
+  },
+  'join-drop'() { dropInvite(); redraw(); },
+  'join-scan'() { startScan(); },
+  'join-paste'() { const el = document.querySelector('[data-joincode]'), inv = readInvite(el && el.value); if (!inv) { ui.msg = 'That is not a Round Reel invite. Ask for the link or the code again.'; return redraw(); } ui.msg = ''; keepInvite(el.value); stopScan(); redraw(); },
+  'cam-hole'(d) { const r = round(); if (!r || !r.cam || cam.recording()) return; stopCount(); r.hole = Math.max(0, Math.min(r.holes - 1, r.hole + (+d.d || 0))); change(); },
+  async 'cam-send'() {
+    const r = round(); if (!r || !r.cam || ui.busy) return;
+    ui.busy = 'Getting your clips ready\u2026'; ui.msg = ''; redraw();
+    try {
+      const list = r.clips.filter((c) => !c.sent).slice(0, CAM_BATCH), files = await camFiles(r, list), pack = { rid: r.id, files, ids: list.map((c) => c.id) };
+      if (navigator.canShare && navigator.canShare({ files })) ui.camPack = pack; // the next tap hands them to the phone's share sheet
+      else { for (const f of files) saveFile(f); markSent(r, pack.ids); } // no share sheet here: they are saved as files instead
+    } catch (e) { ui.msg = 'Those clips could not be read: ' + String(e.message || e); }
+    ui.busy = ''; change();
+  },
+  'cam-share'() {
+    const r = round(), pack = ui.camPack; if (!r || !pack || pack.rid !== r.id) return;
+    navigator.share({ files: pack.files }).then(() => { markSent(r, pack.ids); ui.camPack = null; change(); if (r.clips.some((c) => !c.sent)) ACT['cam-send'](); })
+      .catch((e) => { if (e && e.name === 'AbortError') return; ui.camPack = null; ui.msg = 'Sending did not start. Try again, or send fewer clips at a time.'; redraw(); });
+  },
+  'cam-resend'() { const r = round(); if (!r || !r.cam) return; r.clips.forEach((c) => { delete c.sent; }); ui.camPack = null; change(); },
   'ask-no'() { ui.ask = null; redraw(); },
   'miss-skip'() { ui.miss = null; ui.missOk = true; ACT.start(); },
   'miss-fix'() { const to = ui.miss && ui.miss[0] ? ui.miss[0].go : 'players'; ui.miss = null; if (to === 'players') { const r = S.draft, i = r.players.findIndex((p) => !(r.photos || {})[p.id] || !(p.nick || p.from || p.known || p.fun)); ui.pabout = lookOf(r).meet && i >= 0 ? i : null; } go(to); },
@@ -2275,7 +2477,7 @@ const ACT = {
   },
   rec() { toggleRecord(); },
   help(d) { const from = where(); go('settings/help/' + d.id); ui.helpBack = from; },
-  'hole-done'() { const r = round(); if (cam.recording()) return; stopCount(); commitHole(r, r.hole); r.stage = 'recap'; save(); render(); paint(true); },
+  'hole-done'() { const r = round(); if (cam.recording()) return; stopCount(); commitHole(r, r.hole); (r.ht = r.ht || {})[r.hole] = Date.now(); r.stage = 'recap'; save(); render(); paint(true); },
   replay() { paint(true); },
   next() { const r = round(); if (cam.recording()) return; stopCount(); ui.side = false; honors(r, r.hole); r.hole++; r.stage = 'play'; save(); render(); },
   finish() { const r = round(); if (cam.recording()) return; stopCount(); ui.side = false; stayAwake(false); r.done = true; save(); cam.closeCamera(); go('final'); },
@@ -2588,6 +2790,7 @@ app.addEventListener('change', async (ev) => {
   if ('proflogo' in d && el.files[0]) { try { profile().logo = await readLogo(el.files[0]); save(); } catch (e) { ui.msg = 'That picture could not be read.'; } return redraw(); }
   if ('logo' in d && el.files[0]) { try { r.look.logo = await readLogo(el.files[0]); ui.preview = 'play'; save(); } catch (e) { ui.msg = 'That picture could not be read.'; } return change(); }
   if ('bgs' in d && el.files.length) { try { await addBgs(r, [...el.files]); } catch (e) { ui.msg = 'A photo could not be read.'; } return change(); }
+  if ('camimport' in d && el.files.length) return importCams([...el.files]);
   if ('import' in d && el.files.length) return importFiles([...el.files]);
   if ('importStudio' in d && el.files.length) return importStudio([...el.files]);
   if ('place' in d && el.value) { const r2 = round(), it = r2 && timeline(r2, lookOf(r2))[ui.sel], c = it && it.k === 'clip' && r2.clips[it.i]; if (c) { placeClip(r2, c, el.value); const i = timeline(r2, lookOf(r2)).findIndex((x) => x.k === 'clip' && !x.replay && x.id === c.id); if (i >= 0) ui.sel = i; ui.vt = null; } return change(); }
@@ -2632,6 +2835,7 @@ frontDoor();
 sceneReady.then(() => paint());
 applyTheme();
 cam.setMic(profile().micId);
+if (view() === 'join' && where() !== 'join') keepInvite(where());
 try { const seen = localStorage.getItem(TOUR_KEY); if (!seen) { ui.tour = 0; ui.first = true; } else if (seen === 'profile' && !profile().name) setTimeout(() => go('welcome'), 0); } catch (e) { /* private mode: no tour, nothing to remember it by */ }
 measureStorage();
 sweepParts().then((n) => { if (n) measureStorage(); }).catch(() => {}); // pieces of a recording that was cut off before it was saved

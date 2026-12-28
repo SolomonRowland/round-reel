@@ -657,3 +657,8 @@ html[data-colors=red],html[data-colors=red][data-theme=dark]{--brand:#C62828;--o
 .doorpick b{font-family:var(--display);font-size:26px;line-height:1.05;color:var(--pine)}
 .doorpick span{font-size:15px;color:var(--ink)}
 .doorpick:active{background:var(--tint);box-shadow:0 0 0 4px var(--glow)}
+/* Group Round: the invite code on the owner's phone, and the code reader on the camera's */
+.qr{align-self:center;width:min(240px,70vw);aspect-ratio:1;background:#fff;border-radius:12px;padding:6px;display:flex;align-items:center;justify-content:center}
+.qr svg{width:100%;height:100%;display:block}
+.scanbox{border-radius:14px;background:var(--soft);min-height:220px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.scanbox video{width:100%;max-height:60vh;display:block;object-fit:cover}
