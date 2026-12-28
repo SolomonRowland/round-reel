@@ -28,4 +28,11 @@ export function tidyTitles(root) {
     if (h.closest('.modal')) continue; // a question in a pop-up is a sentence, and is styled there
     if (h.children.length) { for (const n of h.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) n.nodeValue = titleCase(n.nodeValue); } else h.textContent = titleCase(h.textContent);
   }
+  // the name on a switch and the name over a field are titles too. Only the name itself: the line of small print under it stays a sentence
+  for (const el of root.querySelectorAll('button.toggle > span:first-child, label')) {
+    if (el.closest('.modal')) continue;
+    const n = [...el.childNodes].find((x) => (x.nodeType === 3 && x.nodeValue.trim()) || x.nodeType === 1);
+    if (n && n.nodeType === 3 && n.nodeValue.trim().length < 48 && !/[.?!]\s*$/.test(n.nodeValue)) n.nodeValue = titleCase(n.nodeValue);
+    else if (n && n.nodeType === 1 && n.tagName === 'SPAN' && !n.children.length && !n.className && el.tagName === 'LABEL' && n.textContent.length < 48 && !/[.?!]\s*$/.test(n.textContent)) n.textContent = titleCase(n.textContent);
+  }
 }

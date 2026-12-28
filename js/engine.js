@@ -514,7 +514,7 @@ export function awards(r) {
   const st = stats(r);
   if (st.length < 2 || !played(r)) return []; // awards compare players, so a round played alone has none
   // The best figure and who has it. Two who share it are both named; more than two is simply a tie.
-  const top = (f) => { const m = Math.max(...st.map(f)), w = st.filter((x) => f(x) === m); return { m, n: w.length === 1 ? sn(r, w[0]) : w.length === 2 ? sn(r, w[0]) + ' & ' + sn(r, w[1]) : 'Tied' }; };
+  const top = (f) => { const m = Math.max(...st.map(f)), w = st.filter((x) => f(x) === m); return { m, n: w.length === 1 ? sn(r, w[0]) : w.length === 2 && st.length > 2 ? sn(r, w[0]) + ' & ' + sn(r, w[1]) : 'Tied' }; }; // an award everybody shares is no award
   const mvp = top((x) => -x.st), birdie = top((x) => x.b), pars = top((x) => x.p);
   // An award nobody earned is left out: no "most birdies" when there were none.
   // Three or more sharing a figure is no award at all, so it is left out. A team is not a player, so it is the best team.

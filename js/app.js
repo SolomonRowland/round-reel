@@ -21,7 +21,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 144; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 145; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -2872,6 +2872,24 @@ window.addEventListener('hashchange', () => { ui.side = false; ui.pintro = false
 // the screen lock is dropped when the app goes to the background, so take it again on return
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cam.cameraOpen()) stayAwake(true); });
 window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamera(); });
+/*
+ * A safety net. If something breaks that nothing else caught, the tap would simply do nothing. A short note says so instead,
+ * and the page is drawn again so it is never left half made. Ordinary refusals (a video the browser will not autoplay, a
+ * request that was called off) are not faults and stay quiet.
+ */
+let oopsAt = 0;
+function oops(err) {
+  const text = String((err && (err.name + ' ' + err.message)) || err || '');
+  if (!text || /AbortError|NotAllowedError|ResizeObserver|Script error|play\(\) request|Load failed|Failed to fetch|NetworkError/i.test(text)) return;
+  if (Date.now() - oopsAt < 4000) return; oopsAt = Date.now();
+  let el = document.getElementById('oops');
+  if (!el) { el = document.createElement('div'); el.id = 'oops'; el.setAttribute('role', 'status'); el.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:99;padding:12px 14px;border-radius:12px;background:#13231C;color:#fff;font:500 15px/1.35 Barlow,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center'; document.body.appendChild(el); }
+  el.textContent = 'That did not work. Try it again, and if it keeps happening, close the app and open it again.'; el.hidden = false;
+  clearTimeout(oops.t); oops.t = setTimeout(() => { el.hidden = true; }, 6000);
+  if (!ui.job || !ui.job.running) { try { redraw(); } catch (e) { /* the note is up either way */ } }
+}
+window.addEventListener('error', (ev) => { if (ev.error) oops(ev.error); });
+window.addEventListener('unhandledrejection', (ev) => oops(ev.reason));
 
 loadFonts().then(() => paint());
 frontDoor();
