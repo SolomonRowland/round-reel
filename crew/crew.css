@@ -151,3 +151,6 @@ label.c-field span.c-hint { font-weight: 400; color: var(--muted); font-size: 14
   .c-sheet { border: 0; padding: 0; }
   .c-sheet section { break-inside: avoid; }
 }
+
+/* the same gear the Phone side uses, so Settings is in one place in both */
+.c-gear{border:0;background:none;color:var(--ink);width:52px;height:52px;border-radius:26px;margin:-8px -8px -8px auto;display:inline-flex;align-items:center;justify-content:center;padding:0}

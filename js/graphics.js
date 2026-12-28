@@ -1144,7 +1144,9 @@ export const sceneReady = typeof Image === 'undefined' ? Promise.resolve() : new
   // a weak signal can drop the photo, so it is asked for up to three times before the drawn hole stands in
   // the photo is unpacked ahead of time, so the first preview does not stall while it is read
   const load = (left) => { const img = new Image(); img.onload = () => { const ok = () => { scenePhoto = img; done(); }; if (img.decode) img.decode().then(ok, ok); else ok(); }; img.onerror = () => (left > 1 ? setTimeout(() => load(left - 1), 1500) : done()); img.src = new URL('../assets/par3.jpg', import.meta.url).href; };
-  load(3);
+  // it waits for the first screen to be drawn, so a slow connection spends its first moments on the app itself
+  const start = () => load(3);
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 2500 }); else setTimeout(start, 600);
 });
 export function drawScene(ctx, W, H) {
   if (!scenePhoto) return drawnScene(ctx, W, H);
