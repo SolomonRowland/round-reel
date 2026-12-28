@@ -6,6 +6,7 @@ import {
   boardModel, reelModel, fullModel, introModel, finalModel, finalCardModel, meetModel, holeCardModel, statsModel, highlightReel, youtubeKit, MEET_SECONDS, POP_SECONDS, SET_SECONDS, resultWord, hasMoment, STATUS_SECONDS, INTRO_SECONDS, timeline, commitHole, setScore, scoreWord, fmtPar,
   nextShot, SCORINGS, COUNTS, POINT_ROWS, newCustom, rules, SOLO_COLORS, sides, sideHole, sidePar, sharedStrokes, shotKey, strokesOn, holeNo, hcpAllowed, hcpStartOk, hcpMode, strokesGiven, strokesOnHole, strokeIndex, net,
   IDEAS, ideaOf, applyIdea, dropIdea, partKey, shortCut, shortLook, CLUBS, clubName, suggestClub, infoModel, lowerModel, LOWER_SECONDS, COUNT_SECONDS, COUNTERS, CONTESTS, contestRows, contestHole, recordOf,
+  at, isMulti, stretches, stretchHoles, MAX_STRETCHES,
 } from './engine.js';
 import { FONTS, ICON_NAMES, iconPaths, drawSetTag, drawBoard, drawFull, drawCard, setCardLogo, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf, scrubCaptions } from './captions.js';
@@ -20,7 +21,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 143; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 144; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -801,7 +802,7 @@ async function addCamClip(r, f, m) {
   const clip = { id, who: known ? m.p : r.players[0].id, h, a: 0, b: dur, dur, w: ms.w, vh: ms.h, fps: ms.fps, size: f.size, cam: m.n || 'Camera', gid: m.c };
   if (m.t > 0) clip.t = m.t;
   if (!known) clip.x = true; // filmed as an extra: no scoreboard on it
-  else if (sharedStrokes(r)) clip.s = nextShot(r, h, clip.who);
+  else if (sharedStrokes(at(r, h))) clip.s = nextShot(r, h, clip.who);
   r.clips.splice(placeIndex(r, h, m.t), 0, clip);
   return true;
 }
@@ -962,6 +963,29 @@ function freshen(r) {
   if (mine && me.fill !== false && r.meRev !== (me.rev || 1)) { seat(r, mine, { ...me, name: me.name.trim() || mine.name }, me.photo); r.meRev = me.rev || 1; }
   r.players.forEach((p) => { const f = p.fid && friends().find((x) => x.id === p.fid); if (f && p.frev !== (f.rev || 1)) { seat(r, p, f, f.photo); p.frev = f.rev || 1; } });
 }
+/** Custom is in play when it is the format, or the game of one stretch. */
+const usesCustom = (r) => r.format === 'custom' || (r.format === 'multi' && stretches(r).some((x) => x.format === 'custom'));
+const STRETCH_FORMATS = FORMATS.filter((f) => f.id !== 'multi');
+const fmtName = (id) => (FORMATS.find((f) => f.id === id) || FORMATS[0]).name;
+/** Write the stretches back the way they are played, so the numbers on screen are the ones saved. */
+const fitSegs = (r) => { if (r.format === 'multi') r.segs = stretches(r).map((x) => ({ format: x.format, n: x.to - x.from })); };
+/** Several formats: the players and the sides the hungriest game needs. */
+function fitMulti(r) {
+  fitSegs(r); if (r.segs.some((x) => x.format === 'custom') && !r.custom) r.custom = newCustom();
+  if (r.segs.some((x) => TEAM_FORMATS.includes(x.format))) { if (!r.teams) { r.teams = true; r.autoTeams = true; r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); } }
+  else if (r.autoTeams) { r.teams = false; r.autoTeams = false; }
+  fitPlayers(r, Math.max(...r.segs.map((x) => NEEDS[x.format] || 1)), true);
+}
+function stretchEditor(r) {
+  const L = stretches(r);
+  return `<div class="col" id="stretches"><h2>Stretches</h2><div class="card">${L.map((x, i) => `<div class="prow" style="flex-wrap:wrap" data-stretch="${i}">
+    <span class="grow"><b>${x.to - x.from < 2 ? 'Hole' : 'Holes'} ${stretchHoles(r, x)}</b></span>
+    <button class="stepper" data-act="seg-step" data-i="${i}" data-d="-1" aria-label="One hole fewer in stretch ${i + 1}" ${x.to - x.from <= 1 || L.length < 2 ? 'disabled' : ''}>−</button><span class="num">${x.to - x.from}</span>
+    <button class="stepper" data-act="seg-step" data-i="${i}" data-d="1" aria-label="One hole more in stretch ${i + 1}" ${L.length < 2 || L[i === L.length - 1 ? i - 1 : i + 1].to - L[i === L.length - 1 ? i - 1 : i + 1].from <= 1 ? 'disabled' : ''}>+</button>
+    <div style="flex-basis:100%;display:flex;gap:8px;align-items:center">${dropdown('seg' + i, 'Format for stretch ' + (i + 1), fmtName(x.format), STRETCH_FORMATS.map((f) => `<button class="chip" data-segf="${f.id}" data-i="${i}" aria-pressed="${f.id === x.format}">${esc(f.name)}</button>`).join(''))}
+    ${L.length > 1 ? `<button class="btn ghost danger" data-act="seg-del" data-i="${i}" aria-label="Remove stretch ${i + 1}">Remove</button>` : ''}</div></div>`).join('')}</div>
+    ${L.length < MAX_STRETCHES && L.some((x) => x.to - x.from > 1) ? '<button class="btn" data-act="seg-add">Add a Stretch</button>' : ''}</div>`;
+}
 function players() {
   const r = S.draft; if (!r) return go('home'), '';
   freshen(r);
@@ -969,7 +993,8 @@ function players() {
   return `${head('Format and Players', 'home', 'Step 1 of 2')}
   <div class="col"><h2>Video Idea</h2>${dropdown('idea', 'Video Idea', (ideaOf(r) || { name: 'Start From an Idea' }).name, chips('idea', IDEAS, r.idea))}</div>
   <div class="col"><h2>Format</h2>${dropdown('format', 'Format', (FORMATS.find((x) => x.id === r.format) || f).name, chips('format', FORMATS, r.format))}<p class="muted">${r.players.length === 1 && !r.teams ? 'With one player this is a solo round: your strokes and your score to par, with no winner or versus cards.' : esc(f.note)}</p></div>
-  ${r.format === 'custom' && c ? `<div class="card pad col"><h2>Design Your Game</h2>
+  ${r.format === 'multi' ? stretchEditor(r) : ''}
+  ${usesCustom(r) && c ? `<div class="card pad col"><h2>Design Your Game</h2>
     <label class="col" style="gap:4px">Name<input type="text" data-custom-name maxlength="22" value="${esc(c.name)}"></label>
     <div class="col" style="gap:6px"><span>How it is scored</span><div class="opts">${chips('cscore', SCORINGS, c.score)}</div><p class="muted">${SCORINGS.find((x) => x.id === c.score).note}</p></div>
     ${c.score === 'points' ? `<div class="col" style="gap:6px"><span>Points for each result</span><div class="card">${POINT_ROWS.map(([k, n]) => `<div class="prow"><span class="grow">${n}</span>
@@ -1175,6 +1200,7 @@ function lookScreen() {
 }
 
 function scoreEntry(r, h) {
+  r = at(r, h); // several formats: the boxes are the ones this hole's game asks for
   // In a team game with a score per player, show which ball counts and what the team makes on the hole.
   const R = rules(r), teamGame = r.teams && !teamEntry(r), S = teamGame ? sides(r) : [];
   const counts = (id, v) => { const s = S.find((x) => x.members.some((p) => p.id === id)); return s && s.members.length > 1 && R.count !== 'total' && net(r, h, id) === sideHole(r, s, h); };
@@ -1200,9 +1226,9 @@ const drop = (id, summary, body, open) => `<details class="drop" data-fold="${id
 // leaves the honor where it was. With team scores, it goes to that team, and stays on a teammate who was already picked.
 function honors(r, h) {
   if (r.reel || !r.scores[h]) return;
-  const us = units(r), low = Math.min(...us.map((u) => got(r, h, u.id))), best = us.filter((u) => got(r, h, u.id) === low);
+  const us = units(at(r, h)), low = Math.min(...us.map((u) => got(r, h, u.id))), best = us.filter((u) => got(r, h, u.id) === low);
   if (us.length > 1 && best.length === 1) {
-    const mine = r.players.filter((p) => (teamEntry(r) ? 'T' + p.team : p.id) === best[0].id);
+    const mine = r.players.filter((p) => (teamEntry(at(r, h)) ? 'T' + p.team : p.id) === best[0].id);
     if (mine.length) r.honor = (mine.find((p) => p.id === r.who) || mine[0]).id;
   }
   if (r.honor && r.players.some((p) => p.id === r.honor)) r.who = r.honor;
@@ -1210,13 +1236,13 @@ function honors(r, h) {
 const who = (r) => (r.players.some((p) => p.id === r.who) ? r.who : r.players[0].id);
 const whoName = (r, id) => { const p = r.players.find((x) => x.id === id); return p ? p.name : ''; };
 /** The stroke a saved clip counts as on its hole. */
-const shotOf = (r, c) => { const e = strokesOn(r, c.h, shotKey(r, c.who)).find((x) => x.c === c); return e ? e.s : 0; };
+const shotOf = (r, c) => { const e = strokesOn(r, c.h, shotKey(at(r, c.h), c.who)).find((x) => x.c === c); return e ? e.s : 0; };
 const lastClip = () => { const r = round(); return (r && ui.lastClip && r.clips.find((c) => c.id === ui.lastClip.id)) || null; };
 /** A player's face for a button: their photo, or their first letter on their colour. */
 const face = (r, p) => { const pic = r.photos && r.photos[p.id]; return `<span class="face" style="background-color:${sideColor(r, p, r.players.indexOf(p))}${pic ? `;background-image:url(${pic})` : ''}">${pic ? '' : esc((p.name || '?').trim()[0] || '?').toUpperCase()}</span>`; };
 /** The buttons that say who a clip belongs to. `hole` adds each player's count on that hole. */
 const whoPicker = (r, cur, attr, hole) => {
-  const film = hole != null, nx = film ? r.clips.filter((c) => c.h === hole && c.x && !c.after).length : 0, tries = film && sharedStrokes(r), one = r.players.length === 1;
+  const film = hole != null, nx = film ? r.clips.filter((c) => c.h === hole && c.x && !c.after).length : 0, tries = film && sharedStrokes(at(r, hole)), one = r.players.length === 1;
   const btn = (p) => {
     const n = !film ? 0 : tries ? r.clips.filter((c) => c.h === hole && !c.x && c.who === p.id).length : nextShot(r, hole, p.id) - 1;
     const tally = !film ? '' : tries ? n + (n === 1 ? ' hit filmed' : ' hits filmed') : p.id === cur ? 'Shot ' + (n + 1) + ' is next' : n + (n === 1 ? ' shot filmed' : ' shots filmed');
@@ -1287,7 +1313,7 @@ function savedCard(r) {
   if (!c || cam.recording() || counting()) return '';
   const here = ui.outro ? c.end : r.stage === 'intro' ? c.h < 0 : r.stage === 'recap' ? c.h === r.hole && c.after : c.h === r.hole && !c.after && !c.end;
   if (!here) return '';
-  const what = c.au ? 'voice recording' : c.end ? 'closing video' : c.h < 0 && c.pid ? esc(firstName(r.players.find((p) => p.id === c.pid))) + '\u2019s intro' : c.h < 0 ? 'intro clip' : c.x ? 'extra' : (sharedStrokes(r) ? 'stroke ' : 'shot ') + shotOf(r, c) + (r.players.length > 1 ? ' for ' + esc(whoName(r, c.who)) : '');
+  const what = c.au ? 'voice recording' : c.end ? 'closing video' : c.h < 0 && c.pid ? esc(firstName(r.players.find((p) => p.id === c.pid))) + '\u2019s intro' : c.h < 0 ? 'intro clip' : c.x ? 'extra' : (sharedStrokes(at(r, c.h)) ? 'stroke ' : 'shot ') + shotOf(r, c) + (r.players.length > 1 ? ' for ' + esc(whoName(r, c.who)) : '');
   const canMove = !c.x && r.players.length > 1;
   const more = [time(c.b - c.a) + ' long', c.club ? clubName(c.club) : '', c.yd ? c.yd + (c.ft ? ' feet' : ' yards') : ''].filter(Boolean).join(' · ');
   const RING = ['M12 5V2L7.5 6 12 10V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z'], PERSON = ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0z'], STAR = ['M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z'], BOOK = ['M6 2h11a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm2 5v2h7V7zm0 4v2h7v-2zm0 4v2h4v-2z'];
@@ -1332,7 +1358,7 @@ function filmPage() {
   const camOn = cam.cameraOpen(), micOn = cam.micOnly(), busy = cam.recording() || counting();
   const voiceOk = ui.outro || (r.stage === 'intro' && ui.side); // voice only is for the intro and the closing
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-  const yd = r.yards[h], facts = ['Par ' + parOf(r, h), yd ? yd + ' yards' : '', h + 1 + ' of ' + r.holes].filter(Boolean).join(' · ');
+  const yd = r.yards[h], facts = [isMulti(r) ? rules(at(r, h)).name : '', 'Par ' + parOf(r, h), yd ? yd + ' yards' : '', h + 1 + ' of ' + r.holes].filter(Boolean).join(' · ');
   const tagLine = r.reel ? (() => { const m = reelModel(r); return [m.name, m.facts].filter(Boolean).join(' \u00b7 ') || 'One shot'; })() : '';
   const title = r.cam ? ['Hole ' + hn, 'Camera for ' + (r.cam.owner || 'a Friend')] : r.reel ? ['Reel', tagLine] : ui.outro ? ['Closing Video', 'Plays under the final scorecard'] : r.stage === 'intro' ? (ui.pintro ? ['Player Intros', 'One short clip for each player'] : ['Opening', formatName(r) + ' · ' + r.holes + (r.holes === 1 ? ' hole' : ' holes')]) : r.stage === 'recap' ? ['Hole ' + hn + ' Scorecard', h + 1 + ' of ' + r.holes + ' played'] : ['Hole ' + hn, facts];
   // The arrow goes back one step: a player intro or the round intro to the opening, a first hole with nothing filmed to the opening, anything else to Rounds.
@@ -1419,7 +1445,7 @@ function filmPage() {
     <button class="btn" data-act="side">Back to the Scorecard</button>
     ${endHere}${addFiles}`);
   }
-  const shared = sharedStrokes(r), w = who(r), shot = nextShot(r, h, w), hitSide = sides(r).find((s) => s.members.some((p) => p.id === w)) || sides(r)[0];
+  const shared = sharedStrokes(at(r, h)), w = who(r), shot = nextShot(r, h, w), hitSide = sides(r).find((s) => s.members.some((p) => p.id === w)) || sides(r)[0];
   const one = r.players.length === 1, n = r.clips.filter((c) => c.h === h && !c.after).length;
   const nextLabel = r.extra ? 'Next clip: an extra' : (shared ? 'Next clip: stroke ' : 'Next clip: shot ') + shot + (one ? '' : ' for ' + esc(shared ? hitSide.name : shortName(r, r.players.find((x) => x.id === w) || {}) || whoName(r, w)));
   const si = (r.si || {})[h], holeSum = ['Par ' + parOf(r, h), yd ? yd + ' yards' : 'no distance yet', hcpMode(r) === 'holes' ? 'handicap ' + (si || 'not set') : ''].filter(Boolean).join(' · ');
@@ -1515,7 +1541,7 @@ function studio() {
       <label class="col" style="gap:0">Start <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.a}" data-trim="a"></label>
       <label class="col" style="gap:0">End <input type="range" min="0" max="${clip.dur}" step="0.1" value="${clip.b}" data-trim="b"></label>
       ${clip && !clip.x && !clip.au && clip.dur > 6 ? `<button class="btn" data-act="trim-hit" ${ui.trimming ? 'disabled' : ''}>${ui.trimming ? 'Listening for the Hit' : 'Trim Around the Hit'}</button>` : ''}
-      ${clip && !clip.x && sharedStrokes(r) ? `<div class="row between"><span>Counts as</span><span class="row"><button class="stepper" data-act="cstroke" data-d="-1" aria-label="One stroke back" ${it.shot < 2 ? 'disabled' : ''}>−</button><b style="white-space:nowrap">Stroke ${it.shot}</b><button class="stepper" data-act="cstroke" data-d="1" aria-label="One stroke on">+</button></span></div>` : ''}
+      ${clip && !clip.x && sharedStrokes(at(r, clip.h)) ? `<div class="row between"><span>Counts as</span><span class="row"><button class="stepper" data-act="cstroke" data-d="-1" aria-label="One stroke back" ${it.shot < 2 ? 'disabled' : ''}>−</button><b style="white-space:nowrap">Stroke ${it.shot}</b><button class="stepper" data-act="cstroke" data-d="1" aria-label="One stroke on">+</button></span></div>` : ''}
       ${clip && !r.reel ? `<label class="col" style="gap:6px"><span>${clip.un ? 'Where does this clip go?' : 'Place in the video'}</span><select data-place aria-label="Place in the video">${clip.un ? '<option value="" selected disabled>Not sorted yet</option>' : ''}${[['intro', 'Round Intro'], ...r.players.map((p) => ['p:' + p.id, 'Player Intro: ' + esc(firstName(p))]), ...Array.from({ length: r.holes }, (_, h) => ['h:' + h, 'Hole ' + holeNo(r, h)]), ['end', 'Closing Video']].filter(([v]) => !clip.au || v === 'intro' || v === 'end').map(([v, n]) => `<option value="${v}" ${!clip.un && placeOf(r, clip) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
       ${clip && !clip.au && !r.reel && !clip.pid && !clip.end && clip.h >= 0 ? `<span>Who hit this shot</span>${whoPicker(r, clip.x ? 'extra' : clip.who, 'clipwho')}` : ''}
       ${clip && r.clips.some((c) => c.un && c !== clip) ? '<button class="btn" data-act="next-un">Next Unsorted Clip</button>' : ''}
@@ -1607,11 +1633,11 @@ function extraSample(r, kind) {
 }
 function sampleFor(r, all) { // look previews tell one made-up round: half played for Play and Hole End, all of it for Final and Winner
   const s = named(JSON.parse(JSON.stringify(r))); s.scores = {}; s.yards = {};
-  const us = units(s), n = all ? s.holes : Math.max(1, Math.floor(s.holes / 2));
+  const n = all ? s.holes : Math.max(1, Math.floor(s.holes / 2));
   const OFF = [[0, -1, 0, 1, 0, 0, -1, 0, 1], [1, 0, 0, 1, -1, 2, 0, 0, 1], [0, 1, 1, 0, 2, -1, 1, 0, 0], [1, 0, -1, 2, 0, 1, 0, 1, 0]], YD = { 3: [164, 152, 187, 141], 4: [385, 402, 356, 421], 5: [512, 538, 495, 547] };
   for (let h = 0; h < s.holes; h++) {
     s.yards[h] = (YD[s.pars[h]] || YD[4])[h % 4];
-    if (h < n) { s.scores[h] = {}; us.forEach((u, i) => { s.scores[h][u.id] = Math.max(1, s.pars[h] + OFF[i % 4][(h + (i > 3 ? 3 : 0)) % 9]); }); }
+    if (h < n) { s.scores[h] = {}; units(at(s, h)).forEach((u, i) => { s.scores[h][u.id] = Math.max(1, s.pars[h] + OFF[i % 4][(h + (i > 3 ? 3 : 0)) % 9]); }); }
   }
   s.started = true; s.hole = Math.min(n, s.holes - 1); s.sampleLast = n - 1; return s;
 }
@@ -1925,7 +1951,7 @@ async function addClip(blob, seconds, filmed, rec = null) {
     else if (first > 1.01) clip.z = first;
   }
   if (filmed) { ui.zk = null; clip.t = Math.round(Date.now() - (seconds > 0 ? seconds : dur) * 1000); } // the moment it started: it is how clips from several phones are put in order
-  if (!clip.x && sharedStrokes(r)) { clip.s = nextShot(r, clip.h, clip.who); delete r.sOver; } // the stroke this hit counts as
+  if (!clip.x && sharedStrokes(at(r, clip.h))) { clip.s = nextShot(r, clip.h, clip.who); delete r.sOver; } // the stroke this hit counts as
   if (!clip.x && r.next) { // the distance and club noted for this shot go with it, then clear for the next
     if (r.next.club) clip.club = r.next.club;
     if (+r.next.yd > 0) { clip.yd = Math.round(+r.next.yd); if (r.next.ft) clip.ft = true; }
@@ -2264,7 +2290,7 @@ const ACT = {
   'lc-star'() { const c = lastClip(); if (c) { if (c.star) delete c.star; else c.star = true; } change(); },
   'lc-who'() { ui.fixWho = !ui.fixWho; ui.noteOpen = false; redraw(); },
   'lc-note'() { ui.noteOpen = !ui.noteOpen; ui.fixWho = false; redraw(); const el = app.querySelector('[data-clipnote]'); if (el) el.focus(); },
-  stroke(d) { const r = round(), w = who(r); r.sOver = { h: r.hole, key: shotKey(r, w), n: Math.max(1, nextShot(r, r.hole, w) + +d.d) }; change(); },
+  stroke(d) { const r = round(), w = who(r); r.sOver = { h: r.hole, key: shotKey(at(r, r.hole), w), n: Math.max(1, nextShot(r, r.hole, w) + +d.d) }; change(); },
   cstroke(d) { const r = round(), it = timeline(r, lookOf(r))[ui.sel], c = it && r.clips[it.i]; if (c) c.s = Math.max(1, it.shot + +d.d); change(); },
   'hcp-on'() { const r = S.draft; r.hcp = { mode: 'start', ...(r.hcp || {}), on: !(r.hcp && r.hcp.on) }; change(); },
   async 'cap-on'() { const r = round(), k = r.look; k.captions = !k.captions; const write = k.captions && r.clips.some((c) => !c.cap) && !ui.cap; if (write) { ui.cap = { label: 'Getting the speech model ready\u2026' }; ui.capAt = Date.now(); } change(); if (write) await writeCaptions(true); }, // one redraw, with the progress line already in it // switching them on writes them, so there is no second button to find
@@ -2440,6 +2466,21 @@ const ACT = {
       r.players.splice(at, 1); delete r.photos[p.id]; if (r.me === p.id) delete r.me; save();
     }, 'Remove');
   },
+  'seg-step'(d) { // a hole moves between this stretch and the next one (the last stretch trades with the one before it)
+    const r = S.draft; if (!r || r.format !== 'multi') return; fitSegs(r);
+    const i = +d.i, j = i === r.segs.length - 1 ? i - 1 : i + 1, n = +d.d || 0, a = r.segs[i], b = r.segs[j];
+    if (!a || !b || a.n + n < 1 || b.n - n < 1) return;
+    a.n += n; b.n -= n; change();
+  },
+  'seg-add'() { // the longest stretch gives up its second half
+    const r = S.draft; if (!r || r.format !== 'multi') return; fitSegs(r); if (r.segs.length >= MAX_STRETCHES) return;
+    const i = r.segs.reduce((m, x, k) => (x.n > r.segs[m].n ? k : m), 0), x = r.segs[i]; if (x.n < 2) return;
+    const half = Math.floor(x.n / 2); x.n -= half; r.segs.splice(i + 1, 0, { format: x.format === 'match' ? 'skins' : 'match', n: half }); fitMulti(r); change();
+  },
+  'seg-del'(d) { // its holes go to the stretch before it, or to the next one when it is the first
+    const r = S.draft; if (!r || r.format !== 'multi') return; fitSegs(r); if (r.segs.length < 2) return;
+    const i = +d.i, x = r.segs[i]; if (!x) return; r.segs[i ? i - 1 : 1].n += x.n; r.segs.splice(i, 1); fitMulti(r); change();
+  },
   'add-team'() { const r = S.draft, free = ['Green', 'Orange', 'Purple', 'Teal'].find((c) => !r.teamDefs.some((t) => t.color === c)) || 'Gold'; r.teamDefs.push({ name: '', color: free }); change(); },
   'del-team'(d) {
     const r = S.draft, i = +d.i, t = r.teamDefs[i]; if (!t || r.teamDefs.length < 3) return;
@@ -2580,7 +2621,7 @@ const ACT = {
 const scoreable = (r, c) => !!(r && c && !r.reel && !c.x && !c.au && !c.pid && !c.after && !c.end && c.h >= 0 && c.h < r.holes && r.scores[c.h]);
 function setCard(r, c) {
   if (!scoreable(r, c)) return '';
-  const U = units(r), u = U.find((x) => x.id === shotKey(r, c.who)) || (U.length === 1 ? U[0] : null), n = u ? r.scores[c.h][u.id] : null, on = hasMoment(c);
+  const U = units(at(r, c.h)), u = U.find((x) => x.id === shotKey(at(r, c.h), c.who)) || (U.length === 1 ? U[0] : null), n = u ? r.scores[c.h][u.id] : null, on = hasMoment(c);
   const made = n != null ? `${U.length > 1 ? esc(u.name) + ': ' : ''}${n} on hole ${holeNo(r, c.h)}, ${titleCase(resultWord(n, parOf(r, c.h)).toLowerCase())}` : '';
   return `<div class="card pad col"><h2>Set Score</h2>
     <p class="note">${on ? `The scoreboard changes ${(c.sc - c.a).toFixed(1)} seconds into this shot.` : 'Play to the moment the ball drops, pause, then tap Set Score Here.'}${made ? ' ' + made + '.' : ''}</p>
@@ -2617,8 +2658,10 @@ app.addEventListener('click', (ev) => {
     if (r.idea === d.idea) dropIdea(r); else { applyIdea(r, d.idea); ui.hcustom = false; fitPlayers(r, ideaOf(r).players, true); ui.padd = false; }
     return change();
   }
+  if (d.segf && r.format === 'multi') { fitSegs(r); const x = r.segs[+d.i]; if (x) { x.format = d.segf; fitMulti(r); } return change(); }
   if (d.format) {
     delete r.idea; delete r.ideaWas; r.format = d.format; if (d.format === 'custom' && !r.custom) r.custom = newCustom();
+    if (d.format === 'multi') { fitMulti(r); return change(); }
     // team games switch Sides to Teams; leaving one switches back, unless Teams was picked by hand
     if (TEAM_FORMATS.includes(d.format)) { if (!r.teams) { r.teams = true; r.autoTeams = true; r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); } }
     else if (r.autoTeams) { r.teams = false; r.autoTeams = false; }

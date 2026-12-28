@@ -18,6 +18,7 @@ export const FORMATS = [
   { id: 'skins', name: 'Skins', note: 'The lowest score wins the hole outright and takes the skin. A tied hole carries its skin to the next. A team uses its best ball.', score: 'skins', count: 'best', carry: true },
   { id: 'stableford', name: 'Stableford', note: 'Points on each hole. Albatross 5, eagle 4, birdie 3, par 2, bogey 1, double bogey or worse 0. Most points wins. A team uses its best ball.', score: 'points', count: 'best', points: STABLEFORD },
   { id: 'modified', name: 'Modified Stableford', note: 'Points that reward attacking. Albatross 8, eagle 5, birdie 2, par 0, bogey \u22121, double bogey or worse \u22123. A team uses its best ball.', score: 'points', count: 'best', points: MODIFIED },
+  { id: 'multi', name: 'Multiple Formats', note: 'A different game on each stretch of holes. Each stretch has its own winner, and the side that wins the most stretches wins the round.', score: 'multi', count: 'best' },
   { id: 'custom', name: 'Custom', note: 'Design your own game.', score: 'par', count: 'best' },
 ];
 
@@ -56,6 +57,55 @@ function customNote(c) {
 export function pointsFor(pts, d) {
   const p = pts || STABLEFORD;
   return d <= -3 ? p.albatross : d === -2 ? p.eagle : d === -1 ? p.birdie : d === 0 ? p.par : d === 1 ? p.bogey : p.double;
+}
+
+/* ---------- multiple formats ----------
+ * A round can play a different game on each stretch of holes: a scramble on 1 to 6, match play on 7 to 12, skins home.
+ * `r.format` is 'multi' and `r.segs` lists the stretches as { format, n }. Every hole is scored by the game of its own
+ * stretch, the scoreboard starts again at each stretch, and the round goes to the side that wins the most stretches.
+ * `at(r, h)` gives the round as the stretch of hole `h` sees it: the same round, read only, with that stretch's format.
+ */
+export const MAX_STRETCHES = 4;
+const VIEWS = new WeakMap();
+export const rawOf = (r) => r._raw || r;
+export const isMulti = (r) => rawOf(r).format === 'multi';
+/** The stretches of a round, fixed up so they always cover its holes exactly: [{ i, format, from, to }], `to` not included. */
+export function stretches(r) {
+  r = rawOf(r);
+  const n = Math.max(1, r.holes || 1), ok = (f) => f !== 'multi' && FORMATS.some((x) => x.id === f);
+  let list = (Array.isArray(r.segs) ? r.segs : []).filter(Boolean).slice(0, MAX_STRETCHES);
+  if (!list.length) list = n > 1 ? [{ format: 'stroke', n: Math.ceil(n / 2) }, { format: 'match', n: n - Math.ceil(n / 2) }] : [{ format: 'stroke', n: 1 }];
+  list = list.slice(0, n); // never more stretches than holes
+  let lens = list.map((x) => Math.max(1, Math.round(+x.n) || 1));
+  const sum = () => lens.reduce((t, v) => t + v, 0), total = sum();
+  if (total !== n) { // the round got longer or shorter: every stretch keeps its share
+    lens = lens.map((v) => Math.max(1, Math.floor((v * n) / total)));
+    for (let d = n - sum(), i = lens.length - 1; d; i = (i - 1 + lens.length) % lens.length) { if (d > 0) { lens[i]++; d--; } else if (lens[i] > 1) { lens[i]--; d++; } }
+  }
+  const out = []; let from = 0;
+  list.forEach((x, i) => { out.push({ i, format: ok(x.format) ? x.format : 'stroke', from, to: from + lens[i] }); from += lens[i]; });
+  return out;
+}
+/** The round as hole `h` plays it. Anything but a round of several formats is handed straight back. */
+export function at(r, h) {
+  const raw = rawOf(r); if (raw.format !== 'multi') return r;
+  const L = stretches(raw), x = L.find((y) => h < y.to) || L[L.length - 1];
+  let c = VIEWS.get(raw); if (!c) VIEWS.set(raw, (c = {}));
+  const key = [x.i, x.format, x.from, x.to].join(':');
+  return c[key] || (c[key] = Object.assign(Object.create(raw), { format: x.format, _raw: raw, sIdx: x.i, sFrom: x.from, sTo: x.to }));
+}
+/** The holes of a stretch as the tee signs number them, such as "7\u201312". */
+export const stretchHoles = (r, x) => (x.to - x.from < 2 ? String(holeNo(r, x.from)) : holeNo(r, x.from) + '\u2013' + holeNo(r, x.to - 1));
+/** Every stretch with its game: "Holes 1\u20136 Scramble". */
+export const stretchLine = (r) => stretches(r).map((x) => (x.to - x.from < 2 ? 'Hole ' : 'Holes ') + stretchHoles(rawOf(r), x) + ' ' + rules(at(r, x.from)).name).join('  \u00b7  ');
+const gamesText = (n) => (n % 1 ? (Math.floor(n) || '') + '\u00bd' : String(n));
+/** How each stretch that was played came out: [{ name, holes, text }]. */
+export function stretchResults(r) {
+  r = rawOf(r);
+  return stretches(r).filter((x) => { for (let h = x.from; h < x.to; h++) if (r.scores[h]) return true; return false; }).map((x) => {
+    const v = at(r, x.from), { S } = calc(v, r.holes), line = sides(r).length < 2 ? fmtPar(S[0] ? S[0].toPar : 0) : leadLine(v, S, true).replace('It ends in a tie', 'Tied');
+    return { name: rules(v).name, holes: stretchHoles(r, x), text: line };
+  });
 }
 
 export const COLORS = {
@@ -247,7 +297,16 @@ export function units(r) {
 }
 
 /** Strokes for one unit on one hole. A hole with no entry counts as par. */
-export const got = (r, h, id) => (r.scores[h] && r.scores[h][id] != null ? r.scores[h][id] : parOf(r, h));
+export function got(r, h, id) {
+  const row = r.scores[h];
+  if (row && row[id] != null) return row[id];
+  if (row && isMulti(r)) { // several formats: a team asked about a hole scored per player, or a player about a hole scored per team
+    const raw = rawOf(r), v = at(raw, h);
+    if (/^T\d+$/.test(id)) { const s = !teamEntry(v) && sides(raw).find((x) => x.id === id); if (s && s.members.some((p) => row[p.id] != null)) return sideHole(v, s, h); }
+    else if (teamEntry(v)) { const p = raw.players.find((x) => x.id === id); if (p && row['T' + p.team] != null) return row['T' + p.team]; }
+  }
+  return parOf(r, h);
+}
 
 /* ---------- handicaps ----------
  * Strokes are given against the best player in the group: a 10 playing a 5 gets 5 strokes, and the 5 gets none.
@@ -261,7 +320,7 @@ export const hcpAllowed = (r) => rules(r).count !== 'team';
 export const hcpStartOk = (r) => { const R = rules(r); return (R.score === 'par' || R.score === 'points') && (!r.teams || R.count === 'total'); };
 export function hcpMode(r) {
   if (!r.hcp || !r.hcp.on || !hcpAllowed(r)) return '';
-  return r.hcp.mode === 'start' && hcpStartOk(r) ? 'start' : 'holes';
+  return r.hcp.mode === 'start' && !isMulti(r) && hcpStartOk(r) ? 'start' : 'holes'; // a head start belongs to one game, so several formats give strokes hole by hole
 }
 export function strokesGiven(r, id) {
   const p = r.players.find((x) => x.id === id); if (!p) return 0;
@@ -277,6 +336,7 @@ export function strokeIndex(r, h) {
   return rank;
 }
 export function strokesOnHole(r, id, h) {
+  r = at(r, h);
   if (hcpMode(r) !== 'holes') return 0;
   const n = strokesGiven(r, id);
   return Math.floor(n / r.holes) + (strokeIndex(r, h) <= n % r.holes ? 1 : 0);
@@ -286,14 +346,16 @@ export const net = (r, h, id) => got(r, h, id) - strokesOnHole(r, id, h);
 
 /** A side's score on a hole: one team ball, every ball added up, or its best ball. */
 export function sideHole(r, s, h) {
+  r = at(r, h);
   if (teamEntry(r)) return got(r, h, s.id);
   const v = s.members.map((p) => net(r, h, p.id));
   return r.teams && rules(r).count === 'total' ? v.reduce((a, x) => a + x, 0) : Math.min(...v);
 }
 /** Par for a side on a hole. It is the hole's par unless every ball on the team counts. */
-export const sidePar = (r, s, h) => parOf(r, h) * (r.teams && rules(r).count === 'total' ? s.members.length : 1);
+export const sidePar = (r, s, h) => parOf(r, h) * (r.teams && rules(at(r, h)).count === 'total' ? s.members.length : 1);
 /** Points for a side on a hole. When every ball counts, each player's points are added. */
 export function sidePoints(r, s, h) {
+  r = at(r, h);
   const R = rules(r), p = parOf(r, h);
   if (r.teams && R.count === 'total' && !teamEntry(r)) return s.members.reduce((a, m) => a + pointsFor(R.points, net(r, h, m.id) - p), 0);
   return pointsFor(R.points, sideHole(r, s, h) - p);
@@ -301,11 +363,13 @@ export function sidePoints(r, s, h) {
 
 /** Running totals for every side over the scored holes before `upTo`. */
 export function calc(r, upTo) {
-  const R = rules(r);
+  if (r.format === 'multi') return calcMulti(r, upTo);
+  const R = rules(r), lo = r.sFrom || 0; // one stretch of a round of several formats counts its own holes only
+  if (r.sTo != null) upTo = Math.min(upTo, r.sTo);
   const S = sides(r).map((s) => ({ ...s, strokes: 0, toPar: 0, pts: 0, won: 0, skins: 0 }));
   if (hcpMode(r) === 'start') S.forEach((s) => { const n = s.members.reduce((a, p) => a + strokesGiven(r, p.id), 0); if (R.score === 'points') s.pts = n; else s.toPar = -n; });
   let carry = 0;
-  for (let h = 0; h < upTo; h++) {
+  for (let h = lo; h < upTo; h++) {
     if (!r.scores[h]) continue;
     const v = S.map((s) => sideHole(r, s, h)), pts = S.map((s) => sidePoints(r, s, h));
     S.forEach((s, i) => { s.strokes += v[i]; s.toPar += v[i] - sidePar(r, s, h); s.pts += pts[i]; });
@@ -318,10 +382,29 @@ export function calc(r, upTo) {
   return { S, carry };
 }
 
+/** Several formats: strokes run through the whole round, and each stretch that is over gives its winner a game (a half each when tied). */
+function calcMulti(r, upTo) {
+  const S = sides(r).map((s) => ({ ...s, strokes: 0, toPar: 0, pts: 0, won: 0, skins: 0, games: 0 }));
+  let carry = 0;
+  stretches(r).forEach((x) => {
+    if (x.from >= upTo) return;
+    const v = at(r, x.from), c = calc(v, upTo);
+    c.S.forEach((y, i) => { S[i].strokes += y.strokes; S[i].toPar += y.toPar; });
+    carry = c.carry;
+    let any = false; for (let h = x.from; h < x.to; h++) if (r.scores[h]) any = true;
+    if (upTo < x.to || !any || S.length < 2) return;
+    const best = Math.min(...c.S.map((y) => rankKey(v, y)));
+    if (!c.S.some((y) => rankKey(v, y) !== best)) return; // all level: nobody takes it
+    const top = c.S.map((y, i) => (rankKey(v, y) === best ? i : -1)).filter((i) => i >= 0);
+    top.forEach((i) => { S[i].games += top.length === 1 ? 1 : 0.5; });
+  });
+  return { S, carry };
+}
+
 /** Lower is better, whatever the format. */
 export function rankKey(r, s) {
   const k = rules(r).score;
-  return k === 'holes' ? -s.won : k === 'skins' ? -s.skins : k === 'points' ? -s.pts : s.toPar;
+  return k === 'holes' ? -s.won : k === 'skins' ? -s.skins : k === 'points' ? -s.pts : k === 'multi' ? -(s.games || 0) : s.toPar;
 }
 export const ranked = (r, S) => [...S].sort((a, b) => rankKey(r, a) - rankKey(r, b));
 /** Two-side match play keeps its order so the sides do not swap places on screen. */
@@ -336,6 +419,7 @@ export function display(r, S, s) {
   }
   if (k === 'skins') return String(s.skins);
   if (k === 'points') return s.pts + ' PTS';
+  if (k === 'multi' && S.length > 1) return gamesText(s.games || 0); // stretches won
   return fmtPar(s.toPar);
 }
 
@@ -353,10 +437,11 @@ export function leaderTest(r, S) {
 export function matchResult(r) {
   const S = sides(r); if (rules(r).score !== 'holes' || S.length !== 2) return null;
   let up = 0, n = 0;
-  for (let h = 0; h < r.holes; h++) {
+  const end = r.sTo != null ? r.sTo : r.holes; // a match over one stretch of the round ends with the stretch
+  for (let h = r.sFrom || 0; h < end; h++) {
     if (!r.scores[h]) continue;
     const a = sideHole(r, S[0], h), b = sideHole(r, S[1], h); up += a < b ? 1 : a > b ? -1 : 0; n++;
-    const left = r.holes - (h + 1);
+    const left = end - (h + 1);
     if (Math.abs(up) > left) return { winner: S[up > 0 ? 0 : 1], text: left ? Math.abs(up) + ' & ' + left : Math.abs(up) + ' UP' };
   }
   return null; // level, or stopped before it was decided
@@ -373,7 +458,7 @@ export function leadLine(r, S, final) {
     if (!final || !R.length) return '';
     const k = rules(r).score, shown = display(r, S, R[0]);
     if (k === 'points') return 'Round total: ' + (/pt/i.test(shown || '') ? shown.replace(/pts?/i, (x) => (x.length > 2 ? 'points' : 'point')) : (shown || '0') + ' points');
-    if (k !== 'par') return 'Round complete';
+    if (k !== 'par' && k !== 'multi') return 'Round complete';
     const u = stats(r)[0]; return u && played(r) ? 'Round total: ' + u.st + ' (' + fmtPar(u.toPar) + ')' : 'Round complete';
   }
   if (m) return sn(r, m.winner) + ' wins ' + m.text;
@@ -384,6 +469,7 @@ export function leadLine(r, S, final) {
     if (top.length === R.length) return (COUNT_WORDS[top.length] || top.length) + '-way tie';
     return top.length === 2 ? shortSide(r, top[0]) + ' and ' + shortSide(r, top[1]) + ' tie for the win' : (COUNT_WORDS[top.length] || top.length) + '-way tie for the win';
   }
+  if (final && rules(r).score === 'multi' && R.length === 2) return sn(r, R[0]) + ' wins ' + gamesText(R[0].games || 0) + ' to ' + gamesText(R[1].games || 0);
   return sn(r, R[0]) + (final ? ' wins' : ' leads');
 }
 
@@ -457,7 +543,7 @@ const faces = (s) => s.members.slice(0, 4).map((p) => ({ id: p.id, initial: (p.n
 
 /** Everything the corner scoreboard needs for hole `h` (standings are through the holes before it). */
 /** Shots are counted per player. When a team plays one ball they are counted per team. */
-export function shotKey(r, who) {
+export function shotKey(r, who) { // callers with a hole in hand pass `at(r, h)`, so a round of several formats answers for that hole
   const p = r.players.find((x) => x.id === who);
   if (!p) return '';
   return teamEntry(r) ? 'T' + p.team : p.id;
@@ -470,6 +556,7 @@ export function shotKey(r, who) {
 export const sharedStrokes = (r) => teamEntry(r) && !!rules(r).tries;
 /** A team's clips on a hole with the stroke each one counts as. An older clip with no stroke saved counts one on from the clip before. */
 export function strokesOn(r, h, key) {
+  r = at(r, h);
   let n = 0;
   return r.clips.filter((c) => c.h === h && !c.x && shotKey(r, c.who) === key).map((c) => { n = c.s || n + 1; return { c, s: n }; });
 }
@@ -479,6 +566,7 @@ export function strokesOn(r, h, key) {
  * already hit this stroke hits again. `r.sOver` is the filmer's own correction for the next clip.
  */
 export function nextShot(r, h, who) {
+  r = at(r, h);
   const key = shotKey(r, who), list = strokesOn(r, h, key);
   if (!sharedStrokes(r)) return list.length + 1;
   const o = r.sOver; if (o && o.h === h && o.key === key) return o.n;
@@ -504,8 +592,10 @@ export function reelModel(r, details) {
 export function boardModel(r, h, look, shot, who, details, settled) {
   if (r.reel) return reelModel(r, details);
   // `settled`: the sides whose score on this hole already counts, because the moment it was made has gone by (Set Score)
-  const on = settled && settled.length && r.scores[h] ? { ...r, scores: { ...r.scores, [h]: Object.fromEntries(Object.entries(r.scores[h]).filter(([id]) => settled.includes(id))) } } : null;
-  const { S, carry } = on ? calc(on, h + 1) : calc(r, h);
+  const raw = rawOf(r);
+  const on = settled && settled.length && r.scores[h] ? { ...raw, scores: { ...r.scores, [h]: Object.fromEntries(Object.entries(r.scores[h]).filter(([id]) => settled.includes(id))) } } : null;
+  r = at(raw, h);
+  const { S, carry } = on ? calc(at(on, h), h + 1) : calc(r, h);
   const lead = h > 0 || on ? leaderTest(r, S) : () => false;
   const yd = r.yards[h];
   return {
@@ -526,6 +616,8 @@ export function boardModel(r, h, look, shot, who, details, settled) {
 
 /** The full card shown when a hole ends: the nine in play, hole by hole, with totals. */
 export function fullModel(r, h) {
+  r = at(r, h);
+  const closes = r.sTo === h + 1 && sides(r).length > 1; // the last hole of a stretch says how that game ended
   const { S } = calc(r, h + 1);
   const lead = leaderTest(r, S);
   const v = rules(r).score === 'points' ? S.map((s) => -sidePoints(r, s, h)) : S.map((s) => sideHole(r, s, h));
@@ -538,7 +630,7 @@ export function fullModel(r, h) {
   return {
     hole: holeNo(r, h), par: parOf(r, h),
     head: headline(r, h, S, solo ? S[v.indexOf(m)] : null).toUpperCase(),
-    lead: standing(r, S).toUpperCase(),
+    lead: (closes ? rules(r).name + ': ' + leadLine(r, S, true).replace('It ends in a tie', 'Tied') : standing(r, S)).toUpperCase(),
     totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS' }[rules(r).score] || 'TO PAR',
     cols,
     rows: ordered(r, S).map((s) => ({
@@ -559,7 +651,7 @@ export function introModel(r, look) {
   return {
     eye: (look.label ? look.label.toUpperCase() + ' \u00b7 ' : '') + formatName(r).toUpperCase() + ' \u00b7 ' + r.holes + (r.holes === 1 ? ' HOLE' : ' HOLES'),
     title: (S.length === 2 ? S[0].name + ' vs ' + S[1].name : S.length < 2 ? (S[0] ? S[0].name : formatName(r)) : S.length + (r.teams ? ' teams' : ' players') + ', one winner').toUpperCase(),
-    sub: S.length < 2 ? 'A solo round. ' + r.holes + (r.holes === 1 ? ' hole' : ' holes') + ', every shot on camera.' : rules(r).note,
+    sub: S.length < 2 ? 'A solo round. ' + r.holes + (r.holes === 1 ? ' hole' : ' holes') + ', every shot on camera.' : isMulti(r) ? stretchLine(r) : rules(r).note,
     sides: sideCards(r, S),
   };
 }
@@ -590,7 +682,9 @@ export function holeCardModel(r, h) {
   if (yd) facts.push(yd + ' YARDS');
   if (si) facts.push('HANDICAP ' + si);
   let status = '';
-  if (h > 0 && Object.keys(r.scores).some((k) => +k < h)) status = standing(r, calc(r, h).S);
+  const v = at(r, h);
+  if (v !== r && v.sFrom === h && stretches(r).length > 1) status = rules(v).name + ' \u00b7 ' + (v.sTo - h < 2 ? 'Hole ' : 'Holes ') + stretchHoles(rawOf(r), { from: v.sFrom, to: v.sTo }); // a new stretch opens on its game
+  else if (h > 0 && Object.keys(r.scores).some((k) => +k < h && +k >= (v.sFrom || 0))) status = standing(v, calc(v, h).S);
   return { no: holeNo(r, h), n: h + 1, of: r.holes, facts, status: status.toUpperCase(), note: ((r.hnotes || {})[h] || '').trim().toUpperCase() };
 }
 /* ---------- the extra cards ---------- */
@@ -632,6 +726,7 @@ export function recordOf(r, past) {
 }
 /** What a running counter says for one side going into a shot: `clipIndex` is the shot's place in the round's clips. */
 export function countFor(r, look, h, who, clipIndex) {
+  r = at(r, h);
   const key = shotKey(r, who), u = units(r).find((x) => x.id === key); if (!u || !look.counter) return null;
   const done = Object.keys(r.scores).map(Number).filter((x) => x < h);
   if (look.counter === 'putts') {
@@ -736,6 +831,7 @@ export const hasMoment = (c) => !!c && c.sc != null && c.sc > c.a && c.sc < c.b;
  */
 function setMoments(r, out, first, h) {
   if (r.reel || !r.scores[h]) return;
+  r = at(r, h);
   const U = units(r), each = rules(r).score === 'par' && !r.teams, done = [];
   const shots = out.slice(first).filter((x) => x.k === 'clip' && !x.x && !x.replay && x.h === h), marked = shots.filter((x) => hasMoment(r.clips[x.i]));
   if (!marked.length) return;
@@ -782,7 +878,7 @@ export function finalModel(r) {
   return {
     eye: 'FINAL \u00b7 ' + n + (n === 1 ? ' HOLE' : ' HOLES') + ' \u00b7 ' + formatName(r).toUpperCase(),
     title: leadLine(r, S, true).toUpperCase(),
-    sub: awards(r).map((a) => a.t + ': ' + a.n).join('   \u00b7   '),
+    sub: (isMulti(r) && S.length > 1 ? stretchResults(r).map((x) => x.name + ': ' + x.text) : awards(r).map((a) => a.t + ': ' + a.n)).join('   \u00b7   '),
     sides: sideCards(r, ranked(r, S), (s) => display(r, S, s) || '\u2013'),
   };
 }
@@ -799,13 +895,13 @@ export function finalCardModel(r) {
     final: true, chip: 'FINAL',
     head: leadLine(r, S, true).toUpperCase(),
     lead: n + (n === 1 ? ' HOLE' : ' HOLES') + ' \u00b7 ' + formatName(r).toUpperCase(),
-    totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS' }[rules(r).score] || 'TO PAR',
+    totLabel: { holes: 'MATCH', skins: 'SKINS', points: 'POINTS', multi: S.length > 1 ? 'GAMES' : '' }[rules(r).score] || 'TO PAR',
     cols,
     rows: ranked(r, S).map((s) => ({
       name: shortSide(r, s), color: s.color, faces: faces(s), lead: lead(s), win: lead(s), total: display(r, S, s) || '\u2013',
       cells: cols.map((c) => { const i = c.i; if (!r.scores[i]) return null; const val = sideHole(r, s, i); return { v: val, d: val - sidePar(r, s, i) }; }),
     })),
-    foot: a.map((x) => x.t.toUpperCase() + ': ' + x.n.toUpperCase()).join('   \u00b7   '),
+    foot: (isMulti(r) && S.length > 1 ? stretchResults(r).map((x) => (x.name + ': ' + x.text).toUpperCase()) : a.map((x) => x.t.toUpperCase() + ': ' + x.n.toUpperCase())).join('   \u00b7   '),
   };
 }
 
@@ -857,13 +953,13 @@ export function timeline(r, look) {
   info('h2h', 'Open', 'Versus'); info('bag', 'Open', 'Bag'); info('stakes', 'Open', 'Stakes');
   const last = r.done ? r.holes : r.hole + 1, tagged = new Set(), pics = !!(r.bgs && r.bgs.length);
   for (let h = 0; h < last; h++) {
-    const count = {}, first = out.length;
+    const count = {}, first = out.length, v = at(r, h);
     // a card to open the hole, when the look asks for one and something was filmed on it
     if ((look.holeCards || look.flyover) && r.clips.some((c) => c.h === h && !c.after && !c.end)) out.push({ k: 'hole', group: 'Hole ' + holeNo(r, h), h, label: look.flyover && pics ? 'Flyover' : 'Card', len: HOLE_SECONDS + (look.flyover && pics ? 1.4 : 0), fly: !!(look.flyover && pics) }); // a flyover needs a course photo to fly over; without one it is the plain hole card
     r.clips.forEach((c, i) => {
       if (c.h !== h || c.after) return;
       if (c.x) return extra(c, i, 'Hole ' + holeNo(r, h));
-      const key = shotKey(r, c.who), shot = (count[key] = (sharedStrokes(r) && c.s) || (count[key] || 0) + 1);
+      const key = shotKey(v, c.who), shot = (count[key] = (sharedStrokes(v) && c.s) || (count[key] || 0) + 1);
       out.push({ k: 'clip', group: 'Hole ' + holeNo(r, h), h, i, id: c.id, shot, who: c.who || '', z: c.z || 1, a: c.a, b: c.b, len: Math.max(0, c.b - c.a), star: !!c.star, club: c.club || '', yd: c.yd || 0, ft: !!c.ft });
       const it = out[out.length - 1];
       // a name tag the first time each player hits, and the running tally for whoever is hitting
@@ -877,10 +973,10 @@ export function timeline(r, look) {
     }
     const finished = r.scores[h] && (h < r.hole || r.stage === 'recap' || r.done);
     // A score that beats par is called out over the end of the last shot that side hit on the hole.
-    if (finished && look.pops !== false) units(r).forEach((u) => {
+    if (finished && look.pops !== false) units(v).forEach((u) => {
       const n = r.scores[h][u.id], word = n != null ? popWord(n, parOf(r, h)) : '';
       if (!word) return;
-      for (let i = out.length - 1; i >= first; i--) { const it = out[i]; if (it.k === 'clip' && !it.x && it.h === h && shotKey(r, it.who) === u.id && it.len >= 1) { it.pop = { word, name: u.name, color: u.color }; break; } }
+      for (let i = out.length - 1; i >= first; i--) { const it = out[i]; if (it.k === 'clip' && !it.x && it.h === h && shotKey(v, it.who) === u.id && it.len >= 1) { it.pop = { word, name: u.name, color: u.color }; break; } }
     });
     setMoments(r, out, first, h);
     // A slow-motion replay follows every starred shot and every shot that made a birdie or better. With a tracer it is
@@ -958,7 +1054,7 @@ export function highlightReel(r, look) {
 /** Fill in par for anyone without a score, so the hole counts. */
 export function commitHole(r, h) {
   r.scores[h] = r.scores[h] || {};
-  units(r).forEach((u) => { if (r.scores[h][u.id] == null) r.scores[h][u.id] = parOf(r, h); });
+  units(at(r, h)).forEach((u) => { if (r.scores[h][u.id] == null) r.scores[h][u.id] = parOf(r, h); });
 }
 
 export function setScore(r, h, id, delta) {
