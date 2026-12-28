@@ -26,6 +26,7 @@
     "test:reel": "node tests/e2e/reel.e2e.js",
     "test:captions": "node tests/e2e/captions.e2e.js",
     "test:desk": "node tests/e2e/desk.e2e.js",
-    "test:crew": "node tests/e2e/crew.e2e.js"
+    "test:crew": "node tests/e2e/crew.e2e.js",
+    "test:group": "node tests/e2e/group.e2e.js"
   }
 }

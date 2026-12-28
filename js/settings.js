@@ -6,6 +6,7 @@ export const FIRST = 1;
 /** The name people see for release number `n`: 1 is 1.0, 2 is 1.1, 11 is 2.0, 101 is 11.0. */
 export const versionName = (n) => (n >= FIRST ? (1 + Math.floor((n - FIRST) / 10)) + '.' + ((n - FIRST) % 10) : String(n));
 export const CHANGES = [
+  [143, 'December 28, 2026', ['Group Round: a friend can join your round as a camera. Tap Add a Camera to show a code, and they scan it from Start a New Video, Join as a Camera.', 'The camera phone films and taps who is hitting. The phones do not need a signal during the round.', 'Afterwards the camera phone taps Send My Clips. On your phone, Add Camera Clips puts each one on its hole, in the order it was filmed.', 'Help Center: a new guide, Film With More Than One Phone.']],
   [142, 'December 28, 2026', ['New users create an account or sign in first. The Welcome to Round Reel tour now starts after that, on the home page.']],
   [141, 'December 27, 2026', ['Tour Video: a deeper, more mature voice. The golf shots show only the tracer, from the tee to the top of the flight and down onto the green.', 'Help Center: a second, ten second video with Solomon\u2019s own voice.']],
   [140, 'December 27, 2026', ['The Tour Video is new. It shows the real app being used: every tap, players typed in, shots filmed, scores entered, a tracer placed and the video built.', 'The tour now covers Crew too, with shots, notes, takes and mics being logged on the timeline.', 'The tour has a new voice, and its file is made in the same format as your own videos, to fix the black picture on iPhone.']],
@@ -159,6 +160,28 @@ export const HELP = [
       ['What do I need?', ['A phone with Safari or Chrome and some free space. Clips are large, and a full round can take a few GB until you build the video and delete the round.', 'You do not need a signal on the course once the app has been opened. Finding a course, signing in and writing captions for the first time do need one.']],
       ['Can I stop and carry on later?', ['Yes. Everything is saved as you go. Open the Rounds tab and tap Continue Filming.', 'You can also end early with End the Round Here. The final scorecard then covers the holes you played.']],
       ['How do I put Round Reel on my Home Screen?', ['In Safari, tap the Share button, then Add to Home Screen. It then opens full screen like any other app, and the phone is less likely to clear its saved clips.']],
+    ],
+  },
+  {
+    id: 'group', title: 'Film With More Than One Phone', blurb: 'A friend joins your round as a camera and sends you the clips', pic: 'group',
+    steps: [
+      ['Start the round on your phone', 'One phone owns the round. It keeps the scores, and it is the only one that edits and builds the video. Set the round up as usual.'],
+      ['Tap Add a Camera', 'It is on the opening page and on every hole. A code appears on your screen.'],
+      ['Join on the other phone', 'In Round Reel on the other phone, tap Create a Video or Start a New Video, then Join as a Camera, then Scan the Code. Or tap Share the Invite Link on your phone and open the link on theirs. Then tap Join as a Camera.'],
+      ['Film', 'The camera phone has one page. Tap who is hitting and tap the record button. When the group moves on, tap Go to Hole. Each phone keeps its own clips, so neither one needs a signal.'],
+      ['Send the clips', 'After the round, the camera phone taps Send My Clips and sends them to the owner\u2019s phone, for example with AirDrop. They go a few at a time. On the owner\u2019s phone, save the videos.'],
+      ['Add them to the round', 'On the owner\u2019s phone, tap Cameras, then Add Camera Clips, and pick the videos. Each clip goes to its hole, in the order it was filmed.'],
+    ],
+    tips: ['Both phones can film the same shot. You then have two angles of it to choose from in the Studio.', 'A camera phone can film extras too: a walk, a reaction, the view. Tap Extra instead of a player.'],
+    qa: [
+      ['Do the phones need a signal during the round?', ['No. Each phone saves its own clips with the time they were filmed. Nothing passes between the phones until the clips are sent over afterwards.']],
+      ['How does a clip know which hole it belongs to?', ['By the time it was filmed. The owner\u2019s own clips and the moment each hole was finished show when every hole was played, and each camera clip is matched to that. Go to Hole on the camera phone settles a clip filmed between two holes.']],
+      ['The camera phone forgot to tap Go to Hole. Are its clips lost?', ['No. A clip filmed while the owner was filming a hole goes on that hole, whatever the camera phone\u2019s hole said.']],
+      ['A clip landed on the wrong hole. How do I move it?', ['In the Studio, tap the clip, open the Edit tab and change Place in the Video.']],
+      ['Who can edit and build the video?', ['Only the owner of the round. A camera phone films and sends. It has no scores and no Studio for that round.']],
+      ['How many cameras can join?', ['As many as you like. Every phone joins with the same code or link.']],
+      ['Does the other person need Round Reel?', ['Yes. They sign in to Round Reel on their own phone first. The invite waits for them while they do.']],
+      ['I sent the same clips twice. Are they in the video twice?', ['No. A clip that is already in the round is skipped.']],
     ],
   },
   {
