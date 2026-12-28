@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 140; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 141; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -634,8 +634,10 @@ function settings() {
     <div class="card">${guideRow(next, 'Next: ' + esc(next.title))}${srow('settings/help', SET_ICONS.help, 'All Guides', 'Back to the Help Center')}</div>`;
   }
   if (page === 'help') return `${head('Help Center', 'settings')}
-  <div class="card pad col"><div><h2>Tour Video</h2><span class="muted">Two and a half minutes: a video from the first tee to the finished file, then a round with a crew</span></div>
-    <video class="tourvid" controls playsinline preload="metadata" poster="assets/tour.jpg" src="assets/tour.mp4?v=140" aria-label="Round Reel tour video"></video></div>
+  <div class="card pad col"><div><h2>Tour Video</h2><span class="muted">Under three minutes: a video from the first tee to the finished file, then a round with a crew</span></div>
+    <video class="tourvid" controls playsinline preload="metadata" poster="assets/tour.jpg" src="assets/tour.mp4?v=141" aria-label="Round Reel tour video"></video></div>
+  <div class="card pad col"><div><h2>Welcome Video</h2><span class="muted">A ten second sample with Solomon\u2019s own voice</span></div>
+    <video class="tourvid" controls playsinline preload="metadata" poster="assets/welcome.jpg" src="assets/welcome.mp4?v=141" aria-label="Round Reel welcome video"></video></div>
   <input type="search" data-helpq value="${esc(ui.helpQ || '')}" placeholder="Search the guides" aria-label="Search the guides" autocomplete="off" enterkeyhint="search">
   <div class="col" id="helplist">${helpList()}</div>`;
   if (page) return go('settings'), '';
