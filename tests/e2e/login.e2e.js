@@ -64,6 +64,21 @@ try {
   await page.click('.gear'); await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); await page.click('[data-act=sign-out]'); await page.click('[data-act=ask-yes]'); await page.waitForSelector('.login-form');
   await page.fill('[name=name]', 'Sam Player'); await page.fill('[name=email]', 'sam@example.com'); await page.fill('[name=password]', 'longenough1'); await page.click('button[type=submit]');
   await page.waitForFunction(() => /already has an account/.test(document.querySelector('[role=alert]').textContent));
+  await ctx.close();
+
+  // a brand new user: the front door, then the account, and only then the tour, on the home page
+  ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }); page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; window.RR_DOOR = true; });
+  await page.route('https://fake.supabase.co/**', (route) => { const u = { id: 'u2', email: 'new@example.com', user_metadata: { name: 'New Golfer', full_name: 'New Golfer' } }; return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: route.request().method() === 'OPTIONS' ? '{}' : JSON.stringify(session(u)) }); });
+  await page.goto(URL); await page.click('[data-door=phone]'); await page.waitForSelector('.login-form');
+  assert.equal(await page.locator('.tour').count(), 0, 'no tour over the sign in page'); await page.screenshot({ path: path.join(out, 'login-new-user.png') });
+  await page.reload(); await page.waitForSelector('.login-form'); assert.equal(await page.locator('.tour').count(), 0, 'nor after the app is opened again');
+  await page.fill('[name=name]', 'New Golfer'); await page.fill('[name=email]', 'new@example.com'); await page.fill('[name=password]', 'longenough1'); await page.click('button[type=submit]');
+  await page.waitForSelector('.tour'); assert.equal(await page.textContent('.toursheet h2'), 'Welcome to Round Reel'); assert.match(page.url(), /#home$/, 'the tour starts on the home page');
+  await page.screenshot({ path: path.join(out, 'tour-after-login.png') });
+  for (let i = 0; i < 6; i++) await page.click('[data-act=tour-next]');
+  assert.match(await page.textContent('[data-act=tour-done]'), /Start Using Round Reel/, 'the name came with the account, so there is no profile step'); await page.click('[data-act=tour-done]');
+  await page.waitForSelector('[data-act=create]'); await page.reload(); await page.waitForSelector('[data-act=create]'); assert.equal(await page.locator('.tour').count(), 0, 'and the tour does not come back');
   assert.deepEqual(errors, []);
   console.log('login e2e passed');
 } finally { await browser.close(); server.kill(); }
