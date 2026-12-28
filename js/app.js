@@ -19,7 +19,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 141; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 142; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -738,12 +738,13 @@ const tipsSheet = () => (view() === 'film' && ui.tour == null && tipsDue() ? `<d
     <div class="row"><span class="touric">${svg(CAMERA).replace('width="22" height="22"', 'width="28" height="28"')}</span><div class="grow"><span class="tourn">Before You Film</span><h2>Four Quick Tips</h2></div></div>
     <ol class="tiplist">${TIPS.slice(0, 4).map(([t, x]) => `<li><b>${t}</b><span>${x}</span></li>`).join('')}</ol>
     <div class="row"><button class="btn ghost" data-act="tips-more">More Pro Tips</button><button class="btn primary grow" data-act="tips-done">Got It</button></div></div></div>` : '');
-const tour = () => { const i = ui.tour; if (i == null) return ''; const s = TOUR[i], last = i === TOUR.length - 1;
+/** The tour waits for the account: nothing covers the sign in page, and the first card comes up on the home page. */
+const tour = () => { const i = ui.tour; if (i == null || needLogin()) return ''; const s = TOUR[i], last = i === TOUR.length - 1;
   return `<div class="tour" role="dialog" aria-label="Tour, step ${i + 1} of ${TOUR.length}"><div class="toursheet col">
     <div class="row"><span class="touric">${svg(s.ic).replace('width="22" height="22"', 'width="28" height="28"')}</span><div class="grow"><span class="tourn">${i + 1} of ${TOUR.length}</span><h2>${s.t}</h2></div></div>
     <p>${s.x}</p>
     <div class="tourdots">${TOUR.map((_, n) => `<i class="${n === i ? 'on' : ''}"></i>`).join('')}</div>
-    <div class="row">${i ? '<button class="btn" data-act="tour-back">Back</button>' : ui.first ? '' : '<button class="btn ghost" data-act="tour-done">Skip</button>'}<button class="btn primary grow" data-act="${last ? 'tour-done' : 'tour-next'}">${last ? (ui.first ? 'Next: Your Profile' : 'Start Using Round Reel') : 'Next'}</button></div></div></div>`; };
+    <div class="row">${i ? '<button class="btn" data-act="tour-back">Back</button>' : ui.first ? '' : '<button class="btn ghost" data-act="tour-done">Skip</button>'}<button class="btn primary grow" data-act="${last ? 'tour-done' : 'tour-next'}">${last ? (ui.first && !profile().name ? 'Next: Your Profile' : 'Start Using Round Reel') : 'Next'}</button></div></div></div>`; };
 const tourTo = (i) => { ui.tour = i; const s = TOUR[i]; if (s && s.go && view() !== s.go) go(s.go); else redraw(); };
 const tabs = (cur) => `<nav class="tabs" aria-label="Sections">${TABS.map(([id, n, ic]) => `<button data-go="${id}" aria-current="${cur === id ? 'page' : 'false'}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>`;
 const clone = (x) => JSON.parse(JSON.stringify(x));
