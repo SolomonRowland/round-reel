@@ -79,6 +79,16 @@ try {
   for (let i = 0; i < 6; i++) await page.click('[data-act=tour-next]');
   assert.match(await page.textContent('[data-act=tour-done]'), /Start Using Round Reel/, 'the name came with the account, so there is no profile step'); await page.click('[data-act=tour-done]');
   await page.waitForSelector('[data-act=create]'); await page.reload(); await page.waitForSelector('[data-act=create]'); assert.equal(await page.locator('.tour').count(), 0, 'and the tour does not come back');
+  await ctx.close();
+
+  // no account: the app opens with one tap, even when the account server cannot be reached, and stays open
+  ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }); page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  await page.route('https://fake.supabase.co/**', (route) => route.abort());
+  await page.goto(URL); await page.waitForSelector('.login-form'); await page.click('[data-act=guest]'); await page.waitForSelector('[data-act=create]');
+  await page.reload(); await page.waitForSelector('[data-act=create]'); assert.equal(await page.locator('.login-form').count(), 0, 'the choice is remembered');
+  await page.click('.gear'); await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); assert.match(await page.textContent('#app'), /No account on this phone/);
+  await page.click('[data-go=login]'); await page.waitForSelector('.login-form'); assert.equal(await page.locator('[data-act=guest]').count(), 0); await page.click('.login [data-go=home]'); await page.waitForSelector('[data-act=create]');
   assert.deepEqual(errors, []);
   console.log('login e2e passed');
 } finally { await browser.close(); server.kill(); }
