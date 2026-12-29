@@ -9,7 +9,12 @@ async function ask(path) {
   // The database is a free service and has slow spells. Nothing waits on it for more than twelve seconds.
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12000);
   let res;
-  try { res = await fetch(API + path, { headers: { Accept: 'application/json' }, signal: stop.signal }); }
+  const go = () => fetch(API + path, { headers: { Accept: 'application/json' }, signal: stop.signal });
+  try {
+    // a dropped connection or a busy moment on their side gets one more try before anything is said about it
+    try { res = await go(); if (res.status >= 500) throw new Error('busy'); }
+    catch (e) { if (stop.signal.aborted || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw e; await new Promise((ok) => setTimeout(ok, 700)); res = await go(); }
+  }
   catch (e) { if (typeof navigator !== 'undefined' && navigator.onLine === false) throw e; throw new Error(SLOW); }
   finally { clearTimeout(timer); }
   if (res.status >= 500) throw new Error(SLOW);
@@ -22,13 +27,14 @@ async function ask(path) {
 const kind = (t) => (t ? String(t).split('/').map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' / ') : '');
 // the database writes "Tpc" and "Pga"; put the well known initials back in capitals
 const proper = (n) => String(n).replace(/\b(tpc|pga|lpga|usga|afb|cc|gc|rv|ii|iii|iv)\b/gi, (m) => m.toUpperCase()).replace(/\s+/g, ' ').trim();
-const brief = (c) => ({ id: c.id, name: proper(c.course_name || c.name || 'Course'), city: c.city || '', state: c.state || '', par: c.par || 0, holes: c.holes || 0, kind: kind(c.type), miles: c.distance_mi });
+const brief = (c) => ({ id: c.id, name: proper(c.course_name || c.name || 'Course'), city: c.city || (c.country_iso && c.country_iso !== 'US' && !c.state ? c.country_iso : ''), state: c.state || '', // the database now reaches past the United States: a course abroad with no town shows its country there
+  par: c.par || 0, holes: c.holes || 0, kind: kind(c.type), miles: c.distance_mi, abroad: !!(c.country_iso && c.country_iso !== 'US') });
 
 const STATES = { alabama: 'AL', alaska: 'AK', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO', connecticut: 'CT', delaware: 'DE', florida: 'FL', georgia: 'GA', hawaii: 'HI', idaho: 'ID', illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY', louisiana: 'LA', maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN', mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV', ohio: 'OH', oklahoma: 'OK', oregon: 'OR', pennsylvania: 'PA', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT', virginia: 'VA', washington: 'WA', wisconsin: 'WI', wyoming: 'WY' };
 const CODES = new Set([...Object.values(STATES), 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'RI', 'SC', 'SD', 'WV', 'DC']);
 const COMMON = new Set(['golf', 'course', 'courses', 'club', 'country', 'links', 'gc', 'cc', 'g', 'c', 'the', 'at', 'of', 'and', 'in', 'resort']); // words nearly every course has, which say nothing about which one is meant
 const words = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
-const lookup = async (q) => ((await ask('/courses/search?' + new URLSearchParams({ limit: '12', q }))).courses || []).map(brief);
+const lookup = async (q) => ((await ask('/courses/search?' + new URLSearchParams({ limit: '25', q }))).courses || []).map(brief);
 
 /**
  * What a typed search means: the words that single out a course, and a state if one was named.
@@ -48,7 +54,7 @@ export function fits(c, want) {
   let n = 0;
   for (const w0 of want.key) { const w = w0 === 'saint' ? 'st' : w0 === 'mount' ? 'mt' : w0; if (name.some((x) => x.startsWith(w))) n += 2; else if (town.some((x) => x.startsWith(w))) n += 1.5; else if (name.join('').includes(w)) n += 1; }
   if (want.state) n += c.state === want.state ? 1 : -1;
-  return n - (c.city || c.state ? 0 : 0.5); // a course with no town is hard to tell apart, so it goes last
+  return n - (c.abroad ? 0.75 : c.city || c.state ? 0 : 0.5); // a course with no town is hard to tell apart, so it goes last, and so does one in another country
 }
 /**
  * Courses by name, or the nearest ones when `near` is { lat, lng }.
@@ -69,7 +75,8 @@ export async function searchCourses(q, near) {
   }
   if (!answered && failed) throw failed;
   const best = Math.max(0, ...[...found.values()].map((c) => fits(c, want)));
-  return [...found.values()].map((c) => [fits(c, want), c]).filter(([n]) => n > 0 && n >= best - 2.5).sort((x, y) => y[0] - x[0] || x[1].name.localeCompare(y[1].name)).slice(0, 12).map(([, c]) => c);
+  const same = (c) => (words(c.name).join(' ') === words(typed).join(' ') ? 1 : 0); // the name exactly as typed goes first among equals
+  return [...found.values()].map((c) => [fits(c, want) + same(c) * 0.25, c]).filter(([n]) => n > 0 && n >= best - 2.5).sort((x, y) => y[0] - x[0] || x[1].name.localeCompare(y[1].name)).slice(0, 12).map(([, c]) => c);
 }
 
 // "web" is the database's name for a yardage it took from the course's website with no tee colour given
@@ -79,7 +86,10 @@ const title = (s) => (String(s).toLowerCase() === 'web' ? 'Standard' : String(s)
  * has a yardage, with its rating and slope where the database has them.
  */
 export function shapeCourse(d) {
-  const holes = (d.holes_data || []).slice().sort((a, b) => a.number - b.number).map((h) => ({ par: h.par || 4, si: h.handicap_index || 0, yards: h.yardages || {} }));
+  // Some scorecards arrive with a hole listed twice, or with a 19th and 20th. One of each hole from 1 to 18 is kept: the one with the most tee distances.
+  const byNo = new Map();
+  for (const h of d.holes_data || []) { const n = Math.round(+h.number); if (!(n >= 1 && n <= 18)) continue; const have = byNo.get(n), size = (x) => Object.keys((x && x.yardages) || {}).length; if (!have || size(h) > size(have)) byNo.set(n, h); }
+  const holes = [...byNo.values()].sort((a, b) => a.number - b.number).map((h) => ({ par: h.par || 4, si: h.handicap_index || 0, yards: h.yardages || {} }));
   const rated = {}; // tee colour -> { men: { rating, slope }, women: { ... } }
   for (const t of d.tees || []) {
     const key = String(t.tee_key || t.tee_color || t.tee_name || '').replace(/-(male|female)$/i, '').toLowerCase();

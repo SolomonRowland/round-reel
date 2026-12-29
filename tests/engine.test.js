@@ -515,3 +515,13 @@ test('a label in the middle of the speech is taken out too, with each word still
   assert.equal(C.captionAt({ cap: [{ a: 0, b: 2, t: 'Transcribed: nice shot' }] }, 1), 'nice shot');
   assert.equal(C.fitCaptions([{ a: 0, b: 2, t: 'Nice one. Transcription: go in' }])[0].t, 'Nice one. go in');
 });
+
+test('a scorecard with extra or repeated holes is tidied to one of each', async () => {
+  const C = await import('../js/courses.js');
+  const hd = Array.from({ length: 20 }, (_, i) => ({ number: i + 1, par: 4, yardages: i < 18 ? { white: 300 + i } : {} }));
+  hd.push({ number: 3, par: 5, yardages: { white: 500, blue: 520 } }); // hole 3 again, with more on it
+  const c = C.shapeCourse({ id: 'x', course_name: 'Twenty Holes', holes_data: hd });
+  assert.equal(c.holes.length, 18); assert.equal(c.holes[2].par, 5); assert.equal(c.holes[2].yards.blue, 520); assert.equal(c.holes[17].yards.white, 317);
+  const abroad = C.shapeCourse({ id: 'y', course_name: 'Golf de Somewhere', country_iso: 'FR', holes_data: [] });
+  assert.equal(abroad.city, 'FR'); assert.equal(abroad.state, '', 'a country code is never read as a state'); assert.equal(abroad.abroad, true);
+});
