@@ -76,3 +76,7 @@ export async function deleteAccount() {
   if (r.error) throw r.error;
   await sb.auth.signOut().catch(() => {});
 }
+/** Keeps a record on the account of which version of the Terms and Privacy Policy was agreed to, and when. It never holds the app up. */
+export async function noteAgreement(version, when) {
+  try { const sb = await load(); await sb.auth.updateUser({ data: { agreed_version: version, agreed_at: new Date(when).toISOString() } }); } catch (e) { /* the phone's own record stands */ }
+}
