@@ -21,7 +21,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 146; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 147; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -550,7 +550,9 @@ function settings() {
   ${saveBtn}
   ${a ? `<div class="col"><h2>Account</h2><div class="card pad col"><div><span class="muted">Signed in as</span><br><b>${esc(a.email || a.name)}</b></div>
     <button class="btn" data-act="sign-out">Sign Out</button>
-    <p class="muted">Signing out leaves your rounds and clips on this phone. You need a signal to sign back in.</p></div></div>` : ''}`;
+    <p class="muted">Signing out leaves your rounds and clips on this phone. You need a signal to sign back in.</p></div></div>`
+  : cloudOn() ? `<div class="col"><h2>Account</h2><div class="card pad col"><div><b>No account on this phone</b><br><span class="muted">Round Reel works without one. Your rounds and clips stay on this phone either way.</span></div>
+    <button class="btn" data-go="login">Sign In or Create an Account</button></div></div>` : ''}`;
   if (page === 'rounds') return `${head('New Rounds', 'settings')}${message()}
   <div class="card"><button class="toggle" data-act="prof-fill" aria-pressed="${p.fill !== false}"><span>Put me in as Player 1<br><span class="muted">Every new round starts with your name and handicap</span></span><span class="track"><i></i></span></button></div>
   <div class="col"><h2>New Rounds Start With</h2><div class="seg">${[9, 18].map((n) => `<button data-prof-holes="${n}" aria-pressed="${(p.holes === 9 ? 9 : 18) === n}">${n} Holes</button>`).join('')}</div>
@@ -678,7 +680,7 @@ function settings() {
  * Shown first when accounts are switched on and nobody has signed in on this phone. Once someone has,
  * the phone remembers them, so the app still opens on the course with no signal.
  */
-const needLogin = () => cloudOn() && !S.account;
+const needLogin = () => cloudOn() && !S.account && !S.guest; // an account is offered first, never required: everything works on this phone without one
 function login() {
   const A = (ui.auth = ui.auth || { mode: 'up', name: '', email: '', pw: '', msg: '' }), up = A.mode === 'up';
   const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
@@ -695,7 +697,7 @@ function login() {
     <div class="seg" role="group" aria-label="What would you like to do?"><button type="button" data-authmode="up" aria-pressed="${up}">Create Account</button><button type="button" data-authmode="in" aria-pressed="${!up}">Sign In</button></div>
     <button class="btn primary big" type="submit" ${A.busy ? 'disabled' : ''}>${A.busy ? 'One moment…' : up ? 'Create Account' : 'Sign In'}</button>
   </form>
-  ${cloudOn() ? '' : '<button class="btn ghost" data-go="home">Back to Round Reel</button>'}</div>`;
+  ${!cloudOn() || S.guest ? '<button class="btn ghost" data-go="home">Back to Round Reel</button>' : '<button class="btn ghost" data-act="guest">Continue Without an Account</button>'}</div>`;
 }
 async function submitAuth() {
   const A = ui.auth, up = A.mode === 'up', name = A.name.trim(), email = A.email.trim();
@@ -2372,7 +2374,8 @@ const ACT = {
     location.reload();
   },
   'auth-peek'() { ui.auth.show = !ui.auth.show; redraw(); },
-  'sign-out'() { ask('Sign out?', 'Your rounds and clips stay on this phone. You will need a signal to sign back in.', async () => { await signOut(); S.account = null; save(); go(cloudOn() ? 'login' : 'home'); }, 'Sign Out'); },
+  guest() { S.guest = true; ui.auth = null; save(); go('home'); },
+  'sign-out'() { ask('Sign out?', 'Your rounds and clips stay on this phone. You will need a signal to sign back in.', async () => { await signOut(); S.account = null; S.guest = false; save(); go(cloudOn() ? 'login' : 'home'); }, 'Sign Out'); },
   pcolor(d) { ui.pcolor = ui.pcolor === +d.i ? -1 : +d.i; redraw(); },
   outro() { ui.outro = true; go('film'); },
   async 'outro-done'() { if (cam.recording()) return; stopCount(); ui.outro = false; stayAwake(false); cam.closeCamera(); go('final'); },
