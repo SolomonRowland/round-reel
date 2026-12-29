@@ -13,7 +13,7 @@ import { captionAt, retime, speechOf, scrubCaptions } from './captions.js';
 import { hitMoment } from './tracer.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage, putPart, getParts, deleteParts, sweepParts } from './store.js';
 import * as cam from './capture.js';
-import { cloudOn, signUp, signIn, signOut, explain, sendReset, readRecovery, setNewPassword, deleteAccount } from './account.js';
+import { cloudOn, signUp, signIn, signOut, explain, sendReset, readRecovery, setNewPassword, deleteAccount, noteAgreement } from './account.js';
 import { SUPPORT } from './config.js';
 import { invite, readInvite, clipName, readName, tail, readTail, TAIL_MAX, placeHole, placeIndex, cameras } from './group.js';
 import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
@@ -21,7 +21,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 150; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 151; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -688,8 +688,8 @@ function settings() {
   </div>
   <button class="btn" data-act="report">Report a Problem</button>
   <div class="card">
-    ${srow('legal/privacy', SET_ICONS.help, 'Privacy', 'What stays on your phone and what does not')}
-    ${srow('legal/terms', SET_ICONS.help, 'Terms', 'The short version')}
+    ${srow('legal/privacy', SET_ICONS.help, 'Privacy Policy', 'What stays on your phone and what does not')}
+    ${srow('legal/terms', SET_ICONS.help, 'Terms of Use', 'What you and Round Reel agree to')}
   </div>
   <button class="btn" data-act="tour-start">Take the Tour</button>
   <p class="muted" style="text-align:center">Round Reel · Version ${VNAME}</p>`;
@@ -724,7 +724,7 @@ function login() {
     ${forgot || rec ? '<button type="button" class="btn ghost" data-authmode="in">Back to Sign In</button>' : ''}
   </form>
   ${!cloudOn() || S.guest || S.account ? '<button class="btn ghost" data-go="home">Back to Round Reel</button>' : '<button class="btn ghost" data-act="guest">Continue Without an Account</button>'}
-  <p class="muted" style="text-align:center"><a href="#legal/privacy">Privacy</a> · <a href="#legal/terms">Terms</a></p></div>`;
+  <p class="muted" style="text-align:center">You will be asked to agree to the <a href="#legal/terms">Terms</a> and <a href="#legal/privacy">Privacy Policy</a> before you start.</p></div>`;
 }
 async function submitAuth() {
   const A = ui.auth, rec = ui.recover && !ui.recover.expired, mode = rec ? 'new' : A.mode, up = mode === 'up', name = A.name.trim(), email = A.email.trim();
@@ -738,7 +738,7 @@ async function submitAuth() {
   try {
     if (mode === 'forgot') { await sendReset(email, location.origin + location.pathname); A.busy = false; A.mode = 'in'; A.sent = 'If that email has an account, a link is on its way. Open it on this phone to choose a new password.'; return redraw(); }
     S.account = rec ? await setNewPassword(ui.recover, A.pw) : up ? await signUp(name, email, A.pw) : await signIn(email, A.pw);
-    if (!S.account.name) S.account.name = name; ui.auth = null; ui.recover = null; save(); return go('home');
+    if (!S.account.name) S.account.name = name; ui.auth = null; ui.recover = null; save(); if (S.agreed && S.agreed.v >= LEGAL_V) noteAgreement(S.agreed.v, S.agreed.t); return go('home');
   }
   catch (e) { A.msg = explain(e); }
   A.busy = false; redraw();
@@ -747,28 +747,54 @@ async function submitAuth() {
 /* ---------- privacy and terms ----------
  * Plain words, shown from the sign in page and from Settings. They say what the app does today; keep them true when it changes.
  */
+/* Raise LEGAL_V whenever the Privacy or Terms pages change in a way that matters: everyone is then asked to agree again. */
+const LEGAL_V = 1, LEGAL_DATE = 'December 29, 2026';
 const LEGAL = {
-  privacy: ['Privacy', [
+  privacy: ['Privacy Policy', [
+    ['Who this covers', 'This policy explains what Round Reel does with information when you use the app. By using Round Reel you agree to it.'],
     ['What stays on your phone', 'Your rounds, scores, layouts, player photos and video clips are kept in this browser on your phone. They are not uploaded to us, and we cannot see them.'],
-    ['Your account', 'An account is optional. If you create one, your name, email address and password are held by Supabase, the service that runs sign in for Round Reel. The password is stored in a scrambled form that we cannot read. We use your email only for sign in and password resets.'],
+    ['Your account', 'An account is optional. If you create one, your name, email address and password are held by Supabase, the service that runs sign in for Round Reel. The password is stored in a scrambled form that we cannot read. We use your email only for sign in, password resets and messages about your account. The date you agreed to these pages is kept with your account.'],
     ['Course lookup', 'When you search for a course, the name you type is sent to OpenGolfAPI, a public golf course database. If you choose Near Me, your rough location is sent instead. Neither is tied to your account.'],
-    ['Other services', 'The app\u2019s lettering comes from Google Fonts, and the caption engine is downloaded from jsDelivr the first time you use captions. Like any website, these services see your phone\u2019s internet address when a file is fetched.'],
-    ['What we do not do', 'There are no ads and no tracking, and nothing about you is sold or shared.'],
+    ['Camera and microphone', 'Round Reel uses the camera and microphone only while you film or record, and only after you allow it. What they capture is saved on your phone and nowhere else.'],
+    ['Other services', 'The app\u2019s lettering comes from Google Fonts, and the caption engine is downloaded from jsDelivr the first time you use captions. Like any website, these services and our host, GitHub Pages, see your phone\u2019s internet address when a file is fetched.'],
+    ['What we do not do', 'There are no ads and no tracking. We do not sell or share information about you.'],
+    ['How long it is kept', 'Rounds and clips stay on your phone until you delete them or clear the browser\u2019s data. Account details are kept until you delete the account.'],
     ['Deleting your data', 'Deleting a round removes it and its clips from this phone. Delete Account, in Settings under Profile, removes your account and the name and email held with it.'],
+    ['Children', 'Round Reel is not meant for children under 13, and we do not knowingly collect information from them.'],
+    ['Changes', 'If this policy changes in a way that matters, the app will show you the new version and ask you to agree before you carry on.'],
   ]],
-  terms: ['Terms', [
-    ['Your videos', 'The videos you make are yours. You are responsible for what you film and share, including having permission from the people and places in it.'],
-    ['Testing', 'Round Reel is in testing and is provided as it is, with no promise that it is free of faults or always available.'],
+  terms: ['Terms of Use', [
+    ['Agreement', 'These terms are an agreement between you and Round Reel. You must agree to them, and to the Privacy Policy, to use the app. If you do not agree, do not use it.'],
+    ['Your videos', 'The videos you make are yours. You are responsible for what you film and share, including having permission from the people and places in it, and for following the rules of the course.'],
+    ['Your account', 'Keep your password to yourself. You are responsible for what is done with your account.'],
+    ['Fair use', 'Do not use Round Reel to break the law, to film people who have asked not to be filmed, or to interfere with the app or its services.'],
+    ['Testing', 'Round Reel is in testing. It is provided as it is and as available, with no promise that it is free of faults, always available, or right for any particular purpose.'],
     ['Keep a copy', 'Clips live on your phone, and a phone can lose them. Save your finished video, and back up clips you cannot lose, before clearing your browser or changing phones.'],
-    ['Fair use', 'Do not use Round Reel to break the law or to film people who have asked not to be filmed.'],
+    ['Limits', 'As far as the law allows, Round Reel is not liable for lost clips, lost data, or any indirect loss that comes from using the app.'],
+    ['Ending', 'You can stop using Round Reel at any time and delete your account in Settings. We may end or limit access for anyone who breaks these terms.'],
+    ['Changes', 'If these terms change in a way that matters, the app will show you the new version and ask you to agree before you carry on.'],
   ]],
 };
+const agreeOn = () => (window.RR_AGREE != null ? !!window.RR_AGREE : cloudOn()); // the app's own tests run with accounts off and skip this step
+const needAgree = () => agreeOn() && !(S.agreed && S.agreed.v >= LEGAL_V);
 function legal() {
   const [key] = sub(), page = LEGAL[key] || LEGAL.privacy;
-  return `${head(page[0], needLogin() ? 'login' : 'settings')}
+  return `${head(page[0], needLogin() ? 'login' : needAgree() ? 'agree' : 'settings')}
   <div class="card pad col">${page[1].map(([t, x]) => `<div><b>${t}</b><br><span>${x}</span></div>`).join('')}
   ${SUPPORT ? `<div><b>Contact</b><br><a href="mailto:${esc(SUPPORT)}">${esc(SUPPORT)}</a></div>` : ''}</div>
-  <p class="muted" style="text-align:center">Last updated December 29, 2026</p>`;
+  <p class="muted" style="text-align:center">Version ${LEGAL_V} · Last updated ${LEGAL_DATE}${S.agreed && S.agreed.v >= LEGAL_V ? ' · You agreed on ' + dayOf(S.agreed.t) : ''}</p>`;
+}
+/** Nobody uses Round Reel without agreeing to the Terms and the Privacy Policy. Shown once, and again when they change. */
+function agree() {
+  const again = S.agreed && S.agreed.v < LEGAL_V;
+  return `<div class="login">
+  <div class="login-logo"><span class="mark big">ROUND<b>REEL</b></span></div>
+  <h1 style="text-align:center">${again ? 'Our Terms Have Changed' : 'Before You Start'}</h1>
+  <p class="lead">Please read these two pages. Round Reel keeps your rounds and clips on your phone, shows no ads and does no tracking.</p>
+  <div class="card">${srow('legal/terms', SET_ICONS.help, 'Terms of Use', 'What you and Round Reel agree to')}${srow('legal/privacy', SET_ICONS.help, 'Privacy Policy', 'What stays on your phone and what does not')}</div>
+  <button class="toggle card pad" data-act="agree-tick" role="checkbox" aria-checked="${!!ui.agreeOk}" style="text-align:left;gap:12px"><span>I have read and agree to the Terms of Use and the Privacy Policy</span><span class="box" aria-hidden="true">${ui.agreeOk ? '\u2713' : ''}</span></button>
+  <button class="btn primary big" data-act="agree-yes" ${ui.agreeOk ? '' : 'disabled'}>Agree and Continue</button>
+  ${S.account ? '<button class="btn ghost" data-act="sign-out">Sign Out</button>' : cloudOn() ? '<button class="btn ghost" data-act="agree-back">Back to Sign In</button>' : ''}</div>`;
 }
 
 /* The three home tabs: rounds you film, layouts you design, and the studio where videos are built. */
@@ -941,7 +967,7 @@ const tipsSheet = () => (view() === 'film' && ui.tour == null && tipsDue() ? `<d
     <ol class="tiplist">${TIPS.slice(0, 4).map(([t, x]) => `<li><b>${t}</b><span>${x}</span></li>`).join('')}</ol>
     <div class="row"><button class="btn ghost" data-act="tips-more">More Pro Tips</button><button class="btn primary grow" data-act="tips-done">Got It</button></div></div></div>` : '');
 /** The tour waits for the account: nothing covers the sign in page, and the first card comes up on the home page. */
-const tour = () => { const i = ui.tour; if (i == null || needLogin()) return ''; const s = TOUR[i], last = i === TOUR.length - 1;
+const tour = () => { const i = ui.tour; if (i == null || needLogin() || needAgree()) return ''; const s = TOUR[i], last = i === TOUR.length - 1;
   return `<div class="tour" role="dialog" aria-label="Tour, step ${i + 1} of ${TOUR.length}"><div class="toursheet col">
     <div class="row"><span class="touric">${svg(s.ic).replace('width="22" height="22"', 'width="28" height="28"')}</span><div class="grow"><span class="tourn">${i + 1} of ${TOUR.length}</span><h2>${s.t}</h2></div></div>
     <p>${s.x}</p>
@@ -1831,8 +1857,10 @@ function render() {
   if (view() === 'join' && where() !== 'join') { keepInvite(where()); if (!needLogin()) return go('join'); } // an invite link: kept through sign in, then shown
   if (needLogin() && view() !== 'login' && view() !== 'legal') return go('login');
   if (S.account && view() === 'login' && !ui.recover) return go('home');
+  if (!needLogin() && needAgree() && !['agree', 'legal', 'login'].includes(view())) return go('agree');
+  if (view() === 'agree' && !needAgree()) return go('home');
   if (view() !== 'join') stopScan();
-  const v = view(), screens = { join: joinScreen, welcome, roster, login, legal, home, new: newScreen, reel: reelScreen, layouts, studios, settings, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
+  const v = view(), screens = { join: joinScreen, welcome, roster, login, legal, agree, home, new: newScreen, reel: reelScreen, layouts, studios, settings, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
   if (v !== 'film') { stopCount(); if (cam.cameraOpen() && !cam.recording()) { cam.closeCamera(); stayAwake(false); } }
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
@@ -1840,7 +1868,7 @@ function render() {
   keptVideo = ov && ov.dataset.clip && ov.readyState ? ov : null; // and the loaded video itself, so a tap in the Studio does not load the clip again
   if (v !== 'studio') ui.trx = null;
   if (ui.trx && ui.trx.kill) { ui.trx.kill(); ui.trx.kill = null; }
-  app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen ? 'lookwide' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'settings', 'new', 'reel', 'welcome', 'join'].includes(v) ? '' : 'tabbed';
+  app.className = v === 'studio' ? (ui.trx ? 'trace' : 'wide') : v === 'film' ? 'film' : screens[v] === lookScreen ? 'lookwide' : screens[v] === lookScreen || ['players', 'film', 'final', 'login', 'agree', 'legal', 'settings', 'new', 'reel', 'welcome', 'join'].includes(v) ? '' : 'tabbed';
   app.innerHTML = html + photoSheet() + cropper() + camSheet() + asker() + noter() + misser() + building() + tour() + tipsSheet();
   tidyTitles(app);
   paintCrop();
@@ -2492,6 +2520,9 @@ const ACT = {
     } catch (e) { if (e && e.name === 'AbortError') return; ui.msg = 'The report could not be shared from this browser.'; }
     redraw();
   },
+  'agree-tick'() { ui.agreeOk = !ui.agreeOk; redraw(); },
+  'agree-yes'() { if (!ui.agreeOk) return; S.agreed = { v: LEGAL_V, t: Date.now() }; ui.agreeOk = false; save(); if (S.account) noteAgreement(LEGAL_V, S.agreed.t); go('home'); },
+  'agree-back'() { S.guest = false; save(); go('login'); },
   'a2hs-off'() { S.a2hsOff = Date.now(); save(); redraw(); },
   async install() { const ev = installEvent; if (!ev) return; installEvent = null; try { ev.prompt(); await ev.userChoice; } catch (e) { /* the phone declined to ask */ } redraw(); },
   'sign-out'() { ask('Sign out?', 'Your rounds and clips stay on this phone, where anyone who uses it can see them. You will need a signal to sign back in.', async () => { await signOut(); S.account = null; S.guest = false; save(); go(cloudOn() ? 'login' : 'home'); }, 'Sign Out'); },

@@ -24,7 +24,7 @@ try {
   // accounts on, with the Supabase calls answered here
   ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }); page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; window.RR_AGREE = false; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   const users = {}, calls = [];
   const session = (u) => ({ access_token: 'a.b.c', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user: u });
   await page.route('https://fake.supabase.co/**', async (route) => {
@@ -87,7 +87,7 @@ try {
 
   // a brand new user: the front door, then the account, and only then the tour, on the home page
   ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }); page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; window.RR_DOOR = true; });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; window.RR_AGREE = false; window.RR_DOOR = true; });
   await page.route('https://fake.supabase.co/**', (route) => { const u = { id: 'u2', email: 'new@example.com', user_metadata: { name: 'New Golfer', full_name: 'New Golfer' } }; return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: route.request().method() === 'OPTIONS' ? '{}' : JSON.stringify(session(u)) }); });
   await page.goto(URL); await page.click('[data-door=phone]'); await page.waitForSelector('.login-form');
   assert.equal(await page.locator('.tour').count(), 0, 'no tour over the sign in page'); await page.screenshot({ path: path.join(out, 'login-new-user.png') });
@@ -102,7 +102,7 @@ try {
 
   // no account: the app opens with one tap, even when the account server cannot be reached, and stays open
   ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }); page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; window.RR_AGREE = false; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
   await page.route('https://fake.supabase.co/**', (route) => route.abort());
   await page.goto(URL); await page.waitForSelector('.login-form'); await page.click('[data-act=guest]'); await page.waitForSelector('[data-act=create]');
   await page.reload(); await page.waitForSelector('[data-act=create]'); assert.equal(await page.locator('.login-form').count(), 0, 'the choice is remembered');
@@ -119,6 +119,26 @@ try {
     else if (await page.locator('#boot-fresh').count()) { await page.click('#boot-fresh'); await page.waitForSelector('[data-act=create]'); assert.equal(await page.evaluate(() => localStorage.getItem('round-reel-v1-aside')), bad); }
     await ctx.close();
   }
+  // nobody gets in without agreeing to the Terms and the Privacy Policy: a guest, then someone with an account, and again when they change
+  ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }); page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => { window.RR_CLOUD = { url: 'https://fake.supabase.co', key: 'public-key' }; try { localStorage.setItem('round-reel-tour', '1'); } catch (e) { /* no storage on a blank page */ } });
+  const meta = []; await page.route('https://fake.supabase.co/**', (route) => { const u = { id: 'u3', email: 'ann@example.com', user_metadata: { name: 'Ann Golfer' } }, req = route.request(); if (req.method() === 'PUT') { try { meta.push(req.postDataJSON().data); } catch (e) { /* not json */ } } return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(req.url().includes('/user') ? u : { access_token: 'a.b.c', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user: u }) }); });
+  await page.goto(URL); await page.waitForSelector('.login-form'); await page.click('[data-act=guest]'); await page.waitForSelector('[data-act=agree-yes]');
+  assert.ok(await page.isDisabled('[data-act=agree-yes]'), 'the button waits for the tick'); assert.equal(await page.locator('[data-act=create]').count(), 0);
+  await page.goto(URL + '#home'); await page.waitForSelector('[data-act=agree-yes]'); await page.goto(URL + '#studio'); await page.waitForSelector('[data-act=agree-yes]'); // no way round it
+  await page.click('[data-go="legal/terms"]'); await page.waitForFunction(() => /Agreement/.test(document.querySelector('#app').innerText)); await page.click('[data-go=agree]'); await page.waitForSelector('[data-act=agree-tick]');
+  await page.click('[data-act=agree-tick]'); assert.equal(await page.getAttribute('[data-act=agree-tick]', 'aria-checked'), 'true'); await page.click('[data-act=agree-yes]'); await page.waitForSelector('[data-act=create]');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('round-reel-v1')).agreed.v), 1, 'the agreement is kept on the phone');
+  await page.reload(); await page.waitForSelector('[data-act=create]'); // asked once
+  // creating an account afterwards records the agreement on the account
+  await page.click('.gear'); await page.click('[data-go="settings/profile"]'); await page.click('[data-go=login]'); await page.waitForSelector('.login-form');
+  await page.fill('[name=name]', 'Ann Golfer'); await page.fill('[name=email]', 'ann@example.com'); await page.fill('[name=password]', 'longenough1'); await page.click('button[type=submit]'); await page.waitForSelector('[data-act=create]');
+  await page.waitForFunction(() => true); await new Promise((r) => setTimeout(r, 600)); assert.ok(meta.some((m) => m && m.agreed_version === 1 && m.agreed_at), 'the account carries the version and the date');
+  // a newer version of the terms asks again
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('round-reel-v1')); s.agreed.v = 0; localStorage.setItem('round-reel-v1', JSON.stringify(s)); }); await page.reload(); await page.waitForSelector('[data-act=agree-yes]');
+  assert.match(await page.textContent('h1'), /Terms Have Changed/i);
+  await page.screenshot({ path: path.join(out, 'agree.png') });
+  await ctx.close();
   assert.deepEqual(errors, []);
   console.log('login e2e passed');
 } finally { await browser.close(); server.kill(); }

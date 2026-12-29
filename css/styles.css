@@ -670,3 +670,5 @@ html[data-theme=dark]{--rec:#FF6B61}
 @media (max-width:340px){.bar{gap:6px}.mark{font-size:24px}.ws a,.ws span{padding:0 9px}.bar .gear{width:44px;height:48px;margin-right:-4px}}
 /* a phone turned sideways with the camera off: the button sits under its line instead of squeezing it */
 @media (orientation:landscape) and (max-height:540px){#app.film .recrow{flex-wrap:wrap;position:static}#app.film .recrow:has(.recbtn){flex-wrap:nowrap;position:sticky}#app.film .recrow>.btn{flex:1 1 100%}}
+.toggle .box{width:28px;height:28px;border-radius:7px;border:2px solid var(--pine);display:inline-flex;align-items:center;justify-content:center;flex:none;font-weight:700;color:var(--pine)}
+button.toggle.card{display:flex;align-items:center;justify-content:space-between;width:100%}
