@@ -21,8 +21,17 @@
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
 </head>
 <body>
-<div id="app"><p class="muted" style="padding:24px">Loading Round Reel…</p></div>
+<div id="app"><p class="muted" id="loading" style="padding:24px">Loading Round Reel…</p></div>
 <noscript><p style="padding:24px">Round Reel needs JavaScript turned on.</p></noscript>
+<!-- If the app cannot start, say so and offer a way back in, instead of sitting on the loading line. Nothing is deleted: saved data is moved aside. -->
+<script>
+window.addEventListener('error', function (ev) {
+  var app = document.getElementById('app'); if (!ev.message || !app || !app.querySelector('#loading')) return;
+  app.innerHTML = '<div style="padding:24px;display:grid;gap:14px;max-width:520px;margin:0 auto" role="alert"><h1 style="font-size:26px">Round Reel could not open</h1><p>Something in the data saved on this phone could not be read. Try again first. If that does not help, start fresh: your saved rounds are set aside, not deleted, and your video clips are not touched.</p><button class="btn primary big" id="boot-again">Try Again</button><button class="btn" id="boot-fresh">Set Saved Data Aside and Start Fresh</button></div>';
+  document.getElementById('boot-again').onclick = function () { location.reload(); };
+  document.getElementById('boot-fresh').onclick = function () { try { var k = 'round-reel-v1', v = localStorage.getItem(k); if (v) localStorage.setItem(k + '-aside', v); localStorage.removeItem(k); } catch (e) {} location.hash = ''; location.reload(); };
+});
+</script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -14,14 +14,15 @@ import { hitMoment } from './tracer.js';
 import { tracerEditor } from './trace-edit.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage, putPart, getParts, deleteParts, sweepParts } from './store.js';
 import * as cam from './capture.js';
-import { cloudOn, signUp, signIn, signOut, explain } from './account.js';
+import { cloudOn, signUp, signIn, signOut, explain, sendReset, readRecovery, setNewPassword, deleteAccount } from './account.js';
+import { SUPPORT } from './config.js';
 import { invite, readInvite, clipName, readName, tail, readTail, TAIL_MAX, placeHole, placeIndex, cameras } from './group.js';
 import { searchCourses, getCourse, applyCourse, courseEdits } from './courses.js';
 import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 147; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 148; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -284,6 +285,21 @@ function frontDoor() {
   document.body.appendChild(el);
 }
 
+/*
+ * Clips live in the browser. A phone is far less likely to clear them once Round Reel is on the Home Screen, so anyone
+ * with a round on a phone is asked once to put it there. On Android the phone can do it from a button.
+ */
+let installEvent = null;
+window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); installEvent = ev; if (view() === 'home') redraw(); });
+window.addEventListener('appinstalled', () => { installEvent = null; if (view() === 'home') redraw(); });
+const installed = () => (window.RR_INSTALLED != null ? !!window.RR_INSTALLED : !!navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+function homeScreenCard() {
+  if (installed() || desk() || S.a2hsOff || !S.rounds.some((r) => r.clips.length)) return '';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  return `<div class="card pad col" id="a2hs"><div><b>Keep Your Clips Safe</b><br><span class="muted">${installEvent ? 'Install Round Reel so the phone keeps your clips.' : ios ? 'Add Round Reel to the Home Screen so the phone keeps your clips. In Safari, tap Share, then Add to Home Screen.' : 'Add Round Reel to the Home Screen from the browser menu so the phone keeps your clips.'}</span></div>
+    <div class="row">${installEvent ? '<button class="btn primary grow" data-act="install">Install Round Reel</button>' : ''}<button class="btn grow" data-act="a2hs-off">Got It</button></div></div>`;
+}
+const DAY = 86400000;
 function home() {
   const rounds = [...S.rounds].sort((a, b) => b.created - a.created);
   const live = rounds.find((r) => !r.done && !r.reel && !r.cam), ready = live ? null : rounds.find((r) => r.done && !r.reel && !r.cam && r.clips.length && !r.built);
@@ -298,10 +314,11 @@ function home() {
     <button class="btn ghost danger" data-act="del-round" data-id="${live.id}">Delete This Round</button></div>` : ''}
   ${ready ? `<div class="hero col"><span class="eyebrow">${busy ? 'Building now' : 'Ready to build'}</span><b class="big">${esc(formatName(ready))}, ${new Date(ready.created).toLocaleDateString()}</b>
     <span class="muted">${names(ready)} · ${ready.clips.length} ${ready.clips.length === 1 ? 'clip' : 'clips'}</span>
+    ${!busy && Date.now() - ready.created > 3 * DAY ? `<p class="warn">Filmed ${Math.floor((Date.now() - ready.created) / DAY)} days ago and not built yet. Build it, or back up the clips in the Studio, so nothing is lost.</p>` : ''}
     <button class="btn primary big" data-act="studio-open" data-id="${ready.id}">${busy ? 'Open the Studio' : 'Build the Video'}</button>
     ${busy ? '' : `<button class="btn ghost danger" data-act="del-round" data-id="${ready.id}">Delete This Round</button>`}</div>` : ''}
   <button class="btn ${live || ready ? '' : 'primary'} big" data-act="create">${svg(CAMERA)} ${rounds.length ? 'Start a New Video' : 'Create a Video'}</button>
-  ${message()}
+  ${message()}${homeScreenCard()}
   <div class="col"><h2>Your rounds and reels</h2>
   ${listed.length ? listed.map((r) => roundCard(r)).join('')
     : `<p class="note">${rounds.length ? 'No finished rounds yet.' : 'No rounds yet.'}</p>`}</div>
@@ -550,7 +567,8 @@ function settings() {
   ${saveBtn}
   ${a ? `<div class="col"><h2>Account</h2><div class="card pad col"><div><span class="muted">Signed in as</span><br><b>${esc(a.email || a.name)}</b></div>
     <button class="btn" data-act="sign-out">Sign Out</button>
-    <p class="muted">Signing out leaves your rounds and clips on this phone. You need a signal to sign back in.</p></div></div>`
+    <p class="muted">Signing out leaves your rounds and clips on this phone. You need a signal to sign back in.</p>
+    <button class="btn ghost danger" data-act="del-account">Delete Account</button></div></div>`
   : cloudOn() ? `<div class="col"><h2>Account</h2><div class="card pad col"><div><b>No account on this phone</b><br><span class="muted">Round Reel works without one. Your rounds and clips stay on this phone either way.</span></div>
     <button class="btn" data-go="login">Sign In or Create an Account</button></div></div>` : ''}`;
   if (page === 'rounds') return `${head('New Rounds', 'settings')}${message()}
@@ -672,6 +690,10 @@ function settings() {
     ${srow('settings/version', SET_ICONS.version, 'Version History', 'Version ' + VNAME + ' · ' + (newer ? 'Version ' + versionName(ui.latest) + ' is ready' : ui.latest > 0 ? 'you have the newest' : ui.latest === -1 ? 'could not check' : 'checking…'), newer ? 'Update' : '')}
     ${srow('settings/storage', SET_ICONS.storage, 'Storage', (ui.store ? mb(ui.store.usage) + ' used · ' : '') + S.rounds.length + (S.rounds.length === 1 ? ' round' : ' rounds') + ' on this phone')}
   </div>
+  <div class="card">
+    ${srow('legal/privacy', SET_ICONS.help, 'Privacy', 'What stays on your phone and what does not')}
+    ${srow('legal/terms', SET_ICONS.help, 'Terms', 'The short version')}
+  </div>
   <button class="btn" data-act="tour-start">Take the Tour</button>
   <p class="muted" style="text-align:center">Round Reel · Version ${VNAME}</p>`;
 }
@@ -682,34 +704,74 @@ function settings() {
  */
 const needLogin = () => cloudOn() && !S.account && !S.guest; // an account is offered first, never required: everything works on this phone without one
 function login() {
-  const A = (ui.auth = ui.auth || { mode: 'up', name: '', email: '', pw: '', msg: '' }), up = A.mode === 'up';
+  const A = (ui.auth = ui.auth || { mode: 'up', name: '', email: '', pw: '', msg: '' });
+  const rec = ui.recover && !ui.recover.expired, mode = rec ? 'new' : A.mode, up = mode === 'up', forgot = mode === 'forgot';
   const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
+  const pass = (label, fresh) => field(label, `<span class="passbox"><input type="${A.show ? 'text' : 'password'}" name="password" autocomplete="${fresh ? 'new-password' : 'current-password'}" minlength="8" value="${esc(A.pw)}" ${fresh ? 'placeholder="At least 8 characters"' : ''} required><button type="button" class="btn ghost" data-act="auth-peek" aria-pressed="${!!A.show}">${A.show ? 'Hide' : 'Show'}</button></span>`);
+  const lead = { up: 'Create your account to start filming.', in: 'Welcome back. Sign in to keep going.', forgot: 'Enter your email and we will send a link to choose a new password.', new: 'Choose a new password.' }[mode];
+  const submit = { up: 'Create Account', in: 'Sign In', forgot: 'Email Me a Link', new: 'Save New Password' }[mode];
   return `<div class="login">
   <div class="login-logo"><img src="icons/icon-512.png" width="112" height="112" alt="Round Reel">
     <span class="mark big">ROUND<b>REEL</b></span><span class="muted">Film the round. The video builds itself.</span></div>
-  <p class="lead">${up ? 'Create your account to start filming.' : 'Welcome back. Sign in to keep going.'}</p>
+  <p class="lead">${lead}</p>
   ${cloudOn() ? '' : '<p class="note">This is a preview of the sign in page. Accounts are not switched on yet, so nothing is sent.</p>'}
   <p class="warn" role="alert" ${A.msg ? '' : 'hidden'}>${esc(A.msg)}</p>
+  ${A.sent ? `<p class="note" role="status">${esc(A.sent)}</p>` : ''}
   <form class="login-form" data-auth novalidate>
     ${up ? field('Full Name', `<input type="text" name="name" autocomplete="name" autocapitalize="words" maxlength="60" value="${esc(A.name)}" placeholder="First and last name" required>`) : ''}
-    ${field('Email', `<input type="email" name="email" inputmode="email" autocapitalize="off" autocomplete="username" value="${esc(A.email)}" placeholder="name@example.com" required>`)}
-    ${field('Password', `<span class="passbox"><input type="${A.show ? 'text' : 'password'}" name="password" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="8" value="${esc(A.pw)}" ${up ? 'placeholder="At least 8 characters"' : ''} required><button type="button" class="btn ghost" data-act="auth-peek" aria-pressed="${!!A.show}">${A.show ? 'Hide' : 'Show'}</button></span>`)}
-    <div class="seg" role="group" aria-label="What would you like to do?"><button type="button" data-authmode="up" aria-pressed="${up}">Create Account</button><button type="button" data-authmode="in" aria-pressed="${!up}">Sign In</button></div>
-    <button class="btn primary big" type="submit" ${A.busy ? 'disabled' : ''}>${A.busy ? 'One moment…' : up ? 'Create Account' : 'Sign In'}</button>
+    ${rec ? '' : field('Email', `<input type="email" name="email" inputmode="email" autocapitalize="off" autocomplete="username" value="${esc(A.email)}" placeholder="name@example.com" required>`)}
+    ${forgot ? '' : pass(rec ? 'New Password' : 'Password', up || rec)}
+    ${rec || forgot ? '' : `<div class="seg" role="group" aria-label="What would you like to do?"><button type="button" data-authmode="up" aria-pressed="${up}">Create Account</button><button type="button" data-authmode="in" aria-pressed="${!up}">Sign In</button></div>`}
+    <button class="btn primary big" type="submit" ${A.busy ? 'disabled' : ''}>${A.busy ? 'One moment…' : submit}</button>
+    ${mode === 'in' ? '<button type="button" class="btn ghost" data-authmode="forgot">Forgot Password</button>' : ''}
+    ${forgot || rec ? '<button type="button" class="btn ghost" data-authmode="in">Back to Sign In</button>' : ''}
   </form>
-  ${!cloudOn() || S.guest ? '<button class="btn ghost" data-go="home">Back to Round Reel</button>' : '<button class="btn ghost" data-act="guest">Continue Without an Account</button>'}</div>`;
+  ${!cloudOn() || S.guest || S.account ? '<button class="btn ghost" data-go="home">Back to Round Reel</button>' : '<button class="btn ghost" data-act="guest">Continue Without an Account</button>'}
+  <p class="muted" style="text-align:center"><a href="#legal/privacy">Privacy</a> · <a href="#legal/terms">Terms</a></p></div>`;
 }
 async function submitAuth() {
-  const A = ui.auth, up = A.mode === 'up', name = A.name.trim(), email = A.email.trim();
+  const A = ui.auth, rec = ui.recover && !ui.recover.expired, mode = rec ? 'new' : A.mode, up = mode === 'up', name = A.name.trim(), email = A.email.trim();
+  A.sent = '';
   A.msg = up && name.split(/\s+/).filter(Boolean).length < 2 ? 'Enter your full name, first and last.'
-    : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? 'Enter your email address.'
-    : A.pw.length < 8 ? 'Your password needs at least 8 characters.' : '';
+    : !rec && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? 'Enter your email address.'
+    : mode !== 'forgot' && A.pw.length < 8 ? 'Your password needs at least 8 characters.' : '';
   if (A.msg) return redraw();
   if (!cloudOn()) { A.msg = 'Accounts are not switched on yet. This page is a preview.'; return redraw(); }
   A.busy = true; redraw();
-  try { S.account = up ? await signUp(name, email, A.pw) : await signIn(email, A.pw); if (!S.account.name) S.account.name = name; ui.auth = null; save(); return go('home'); }
+  try {
+    if (mode === 'forgot') { await sendReset(email, location.origin + location.pathname); A.busy = false; A.mode = 'in'; A.sent = 'If that email has an account, a link is on its way. Open it on this phone to choose a new password.'; return redraw(); }
+    S.account = rec ? await setNewPassword(ui.recover, A.pw) : up ? await signUp(name, email, A.pw) : await signIn(email, A.pw);
+    if (!S.account.name) S.account.name = name; ui.auth = null; ui.recover = null; save(); return go('home');
+  }
   catch (e) { A.msg = explain(e); }
   A.busy = false; redraw();
+}
+
+/* ---------- privacy and terms ----------
+ * Plain words, shown from the sign in page and from Settings. They say what the app does today; keep them true when it changes.
+ */
+const LEGAL = {
+  privacy: ['Privacy', [
+    ['What stays on your phone', 'Your rounds, scores, layouts, player photos and video clips are kept in this browser on your phone. They are not uploaded to us, and we cannot see them.'],
+    ['Your account', 'An account is optional. If you create one, your name, email address and password are held by Supabase, the service that runs sign in for Round Reel. The password is stored in a scrambled form that we cannot read. We use your email only for sign in and password resets.'],
+    ['Course lookup', 'When you search for a course, the name you type is sent to OpenGolfAPI, a public golf course database. If you choose Near Me, your rough location is sent instead. Neither is tied to your account.'],
+    ['Other services', 'The app\u2019s lettering comes from Google Fonts, and the caption engine is downloaded from jsDelivr the first time you use captions. Like any website, these services see your phone\u2019s internet address when a file is fetched.'],
+    ['What we do not do', 'There are no ads and no tracking, and nothing about you is sold or shared.'],
+    ['Deleting your data', 'Deleting a round removes it and its clips from this phone. Delete Account, in Settings under Profile, removes your account and the name and email held with it.'],
+  ]],
+  terms: ['Terms', [
+    ['Your videos', 'The videos you make are yours. You are responsible for what you film and share, including having permission from the people and places in it.'],
+    ['Testing', 'Round Reel is in testing and is provided as it is, with no promise that it is free of faults or always available.'],
+    ['Keep a copy', 'Clips live on your phone, and a phone can lose them. Save your finished video, and back up clips you cannot lose, before clearing your browser or changing phones.'],
+    ['Fair use', 'Do not use Round Reel to break the law or to film people who have asked not to be filmed.'],
+  ]],
+};
+function legal() {
+  const [key] = sub(), page = LEGAL[key] || LEGAL.privacy;
+  return `${head(page[0], needLogin() ? 'login' : 'settings')}
+  <div class="card pad col">${page[1].map(([t, x]) => `<div><b>${t}</b><br><span>${x}</span></div>`).join('')}
+  ${SUPPORT ? `<div><b>Contact</b><br><a href="mailto:${esc(SUPPORT)}">${esc(SUPPORT)}</a></div>` : ''}</div>
+  <p class="muted" style="text-align:center">Last updated December 29, 2026</p>`;
 }
 
 /* The three home tabs: rounds you film, layouts you design, and the studio where videos are built. */
@@ -1770,10 +1832,10 @@ let clipUrl = '', clipFor = '', tick = 0;
 
 function render() {
   if (view() === 'join' && where() !== 'join') { keepInvite(where()); if (!needLogin()) return go('join'); } // an invite link: kept through sign in, then shown
-  if (needLogin() && view() !== 'login') return go('login');
-  if (S.account && view() === 'login') return go('home');
+  if (needLogin() && view() !== 'login' && view() !== 'legal') return go('login');
+  if (S.account && view() === 'login' && !ui.recover) return go('home');
   if (view() !== 'join') stopScan();
-  const v = view(), screens = { join: joinScreen, welcome, roster, login, home, new: newScreen, reel: reelScreen, layouts, studios, settings, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
+  const v = view(), screens = { join: joinScreen, welcome, roster, login, legal, home, new: newScreen, reel: reelScreen, layouts, studios, settings, players, look: lookScreen, layout: lookScreen, film, final: finalScreen, studio };
   if (v !== 'film') { stopCount(); if (cam.cameraOpen() && !cam.recording()) { cam.closeCamera(); stayAwake(false); } }
   const y = window.scrollY, html = (screens[v] || home)();
   if (view() !== v) return; // the screen sent us somewhere else
@@ -2375,6 +2437,14 @@ const ACT = {
   },
   'auth-peek'() { ui.auth.show = !ui.auth.show; redraw(); },
   guest() { S.guest = true; ui.auth = null; save(); go('home'); },
+  'del-account'() {
+    ask('Delete your account?', 'This permanently deletes your Round Reel account and the name and email held with it. It cannot be undone. Your rounds and clips stay on this phone until you delete them.', async () => {
+      try { await deleteAccount(); S.account = null; S.guest = false; save(); ui.auth = { mode: 'up', name: '', email: '', pw: '', msg: '', sent: 'Your account has been deleted.' }; go(cloudOn() ? 'login' : 'home'); }
+      catch (e) { ui.msg = /offline|fetch|network|load failed|expired|signed out/i.test(String(e && e.message)) ? explain(e) : 'The account could not be deleted just now. Try again later.'; redraw(); }
+    }, 'Delete Account');
+  },
+  'a2hs-off'() { S.a2hsOff = Date.now(); save(); redraw(); },
+  async install() { const ev = installEvent; if (!ev) return; installEvent = null; try { ev.prompt(); await ev.userChoice; } catch (e) { /* the phone declined to ask */ } redraw(); },
   'sign-out'() { ask('Sign out?', 'Your rounds and clips stay on this phone. You will need a signal to sign back in.', async () => { await signOut(); S.account = null; S.guest = false; save(); go(cloudOn() ? 'login' : 'home'); }, 'Sign Out'); },
   pcolor(d) { ui.pcolor = ui.pcolor === +d.i ? -1 : +d.i; redraw(); },
   outro() { ui.outro = true; go('film'); },
@@ -2704,7 +2774,7 @@ app.addEventListener('click', (ev) => {
   const tc = Object.keys(d).find((x) => x.startsWith('teamColor-'));
   if (tc) { r.teamDefs[+tc.split('-')[1]].color = d[tc]; return change(); }
   if (d.track) { const m = musicOf(k); r.look.music = { ...m, track: d.track }; return change(); }
-  if (d.authmode) { ui.auth.mode = d.authmode; ui.auth.msg = ''; return redraw(); }
+  if (d.authmode) { ui.auth.mode = d.authmode; ui.auth.msg = ''; ui.auth.sent = ''; if (ui.recover) ui.recover = null; return redraw(); }
   if (d.tee) { const k = r.course && r.course.card; if (k) applyCourse(r, { ...r.course, holes: k.holes, tees: k.tees }, d.tee, true); return change(); } // only the distances move, so corrected pars stay
   if ('mic' in d && view() === 'settings') { const p = profile(), m = (ui.mics || []).find((x) => x.id === d.mic); p.micId = m ? m.id : ''; p.micName = m ? m.name : ''; cam.setMic(p.micId); return change(); }
   if (d.themePick) { profile().theme = d.themePick; applyTheme(); return change(); }
@@ -2901,6 +2971,9 @@ applyTheme();
 cam.setMic(profile().micId);
 if (view() === 'join' && where() !== 'join') keepInvite(where());
 try { const seen = localStorage.getItem(TOUR_KEY); if (!seen) { ui.tour = 0; ui.first = true; } else if (seen === 'profile' && !profile().name) setTimeout(() => go('welcome'), 0); } catch (e) { /* private mode: no tour, nothing to remember it by */ }
+if (S.mended && Date.now() - S.mended < 10000) ui.msg = 'Some saved data on this phone could not be read and was set aside. Everything else is here.';
+{ const rec = cloudOn() ? readRecovery(location.hash) : null; // the link from a password reset email
+  if (rec) { ui.recover = rec; ui.auth = { mode: rec.expired ? 'forgot' : 'in', name: '', email: '', pw: '', msg: rec.expired ? 'That link has expired. Ask for a new one.' : '' }; history.replaceState(null, '', location.pathname + '#login'); } }
 measureStorage();
 sweepParts().then((n) => { if (n) measureStorage(); }).catch(() => {}); // pieces of a recording that was cut off before it was saved
 render();

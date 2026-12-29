@@ -5,3 +5,5 @@ export const CLOUD = {
   url: 'https://vrrbblmruodytinkqbgj.supabase.co',
   key: 'sb_publishable_NfkJPeKXmMQxsRFO7EGn1A_lMVqALDQ',
 };
+// Where people write for help, shown on the Privacy and Terms pages. Leave empty until there is a public address.
+export const SUPPORT = '';

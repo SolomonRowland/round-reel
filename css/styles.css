@@ -662,3 +662,4 @@ html[data-colors=red],html[data-colors=red][data-theme=dark]{--brand:#C62828;--o
 .qr svg{width:100%;height:100%;display:block}
 .scanbox{border-radius:14px;background:var(--soft);min-height:220px;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .scanbox video{width:100%;max-height:60vh;display:block;object-fit:cover}
+.login a{color:var(--pine);font-weight:600}

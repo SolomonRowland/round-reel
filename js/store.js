@@ -3,8 +3,31 @@
 
 const KEY = 'round-reel-v1';
 
+/**
+ * Saved data that cannot be used as it stands is put right before the app sees it: a round with no players or no list of
+ * clips is left out, and lists that are not lists start again empty. Returns the data and whether anything was left out.
+ */
+export function mend(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return [null, v != null];
+  let changed = false;
+  const list = (k, ok) => { if (v[k] == null) return; const was = Array.isArray(v[k]) ? v[k] : null, now = (was || []).filter(ok); if (!was || now.length !== was.length) changed = true; v[k] = now; };
+  const obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  list('rounds', (r) => obj(r) && !!r.id && Array.isArray(r.players) && r.players.every(obj) && Array.isArray(r.clips) && r.clips.every(obj));
+  list('templates', (t) => obj(t) && !!t.id && obj(t.look));
+  if (v.draft != null && !(obj(v.draft) && Array.isArray(v.draft.players))) { v.draft = null; changed = true; }
+  if (v.account != null && !obj(v.account)) { v.account = null; changed = true; }
+  return [v, changed];
+}
+export const ASIDE = KEY + '-aside'; // a copy of saved data the app could not use, kept so nothing is thrown away
 export function loadState() {
-  try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { return null; }
+  if (!raw) return null;
+  let parsed = null, bad = false;
+  try { parsed = JSON.parse(raw); } catch (e) { bad = true; }
+  const [state, changed] = bad ? [null, true] : mend(parsed);
+  if (changed) { try { localStorage.setItem(ASIDE, raw); } catch (e) { /* no room for the copy */ } if (state) state.mended = Date.now(); }
+  return state;
 }
 export function saveState(state) {
   try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch (e) { return false; }

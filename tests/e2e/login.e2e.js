@@ -37,6 +37,9 @@ try {
       users[body.email] = { id: 'u1', email: body.email, password: body.password, user_metadata: body.data };
       return json(200, session(users[body.email]));
     }
+    if (url.includes('/auth/v1/recover')) return json(200, {});
+    if (url.includes('/auth/v1/user')) { const u = users['sam@example.com']; if (req.method() === 'PUT' && body.password) u.password = body.password; return json(200, u); }
+    if (url.includes('/rest/v1/rpc/delete_account')) { delete users['sam@example.com']; return json(200, null); }
     if (url.includes('/auth/v1/token')) { const u = users[body.email]; return u && u.password === body.password ? json(200, session(u)) : json(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' }); }
     return json(200, {});
   });
@@ -64,6 +67,22 @@ try {
   await page.click('.gear'); await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); await page.click('[data-act=sign-out]'); await page.click('[data-act=ask-yes]'); await page.waitForSelector('.login-form');
   await page.fill('[name=name]', 'Sam Player'); await page.fill('[name=email]', 'sam@example.com'); await page.fill('[name=password]', 'longenough1'); await page.click('button[type=submit]');
   await page.waitForFunction(() => /already has an account/.test(document.querySelector('[role=alert]').textContent));
+  // forgot password: ask for the link, then open it and choose a new password
+  await page.click('[data-authmode=in]'); await page.click('[data-authmode=forgot]'); assert.equal(await page.locator('[name=password]').count(), 0, 'only the email is asked for');
+  await page.fill('[name=email]', 'sam@example.com'); await page.click('button[type=submit]'); await page.waitForSelector('.login [role=status]'); assert.match(await page.textContent('.login [role=status]'), /link is on its way/);
+  assert.ok(calls.some((c) => c.includes('/auth/v1/recover')), 'the reset email was asked for');
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), jwt = [b64({ alg: 'HS256', typ: 'JWT' }), b64({ sub: 'u1', exp: Math.floor(Date.now() / 1000) + 3600 }), 'sig'].join('.');
+  await page.goto('about:blank'); await page.goto(URL + '#access_token=' + jwt + '&refresh_token=r&expires_in=3600&token_type=bearer&type=recovery'); await page.waitForSelector('.login-form');
+  assert.match(await page.textContent('.login .lead'), /Choose a new password/); assert.equal(await page.locator('[name=email]').count(), 0);
+  await page.fill('[name=password]', 'brandnew123'); await page.click('button[type=submit]'); await page.waitForSelector('[data-act=create]'); assert.equal(users['sam@example.com'].password, 'brandnew123', 'the new password was saved');
+  // an expired link says so and offers a new one
+  await page.goto('about:blank'); await page.goto(URL + '#error=access_denied&error_code=otp_expired&error_description=expired'); await page.waitForSelector('.login-form'); assert.match(await page.textContent('.login [role=alert]'), /expired/); await page.click('.login [data-go=home]'); await page.waitForSelector('[data-act=create]');
+  // privacy and terms open from Settings, and the account can be deleted
+  await page.click('.gear'); await page.click('[data-go="legal/privacy"]'); await page.waitForFunction(() => /What stays on your phone/.test(document.querySelector('#app').textContent)); await page.click('[data-go=settings]');
+  await page.click('[data-go="legal/terms"]'); await page.waitForFunction(() => /Your videos/.test(document.querySelector('#app').textContent)); await page.click('[data-go=settings]');
+  await page.click('[data-go="settings/profile"]'); await page.click('[data-act=del-account]'); assert.match(await page.textContent('.modal'), /Delete your account\?/); await page.click('[data-act=ask-yes]');
+  await page.waitForSelector('.login-form'); assert.match(await page.textContent('.login [role=status]'), /has been deleted/); assert.ok(!users['sam@example.com'], 'the account is gone');
+  await page.click('.login a[href="#legal/privacy"]'); await page.waitForFunction(() => /What stays on your phone/.test(document.querySelector('#app').textContent)); await page.click('[data-go=login]'); await page.waitForSelector('.login-form');
   await ctx.close();
 
   // a brand new user: the front door, then the account, and only then the tour, on the home page
@@ -89,6 +108,17 @@ try {
   await page.reload(); await page.waitForSelector('[data-act=create]'); assert.equal(await page.locator('.login-form').count(), 0, 'the choice is remembered');
   await page.click('.gear'); await page.click('[data-go="settings/profile"]'); await page.waitForSelector('[data-prof=name]'); assert.match(await page.textContent('#app'), /No account on this phone/);
   await page.click('[data-go=login]'); await page.waitForSelector('.login-form'); assert.equal(await page.locator('[data-act=guest]').count(), 0); await page.click('.login [data-go=home]'); await page.waitForSelector('[data-act=create]');
+  await ctx.close();
+
+  // saved data the app cannot use: it opens anyway, the bad round is left out, and a copy is set aside
+  for (const [bad, want] of [['{"rounds":"x","looks":5}', 'create'], ['{"rounds":[null,{"id":"a"}],"current":"a"}', 'create'], ['{"rounds":[],"templates":[{"id":"pro","look":{"shape":{}}}],"draft":7}', 'any']]) {
+    ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }); page = await ctx.newPage();
+    await page.addInitScript((v) => { window.RR_CLOUD = { url: '', key: '' }; window.RR_NO_NOTES = true; if (!sessionStorage.getItem('seeded')) { localStorage.setItem('round-reel-v1', v); localStorage.setItem('round-reel-tour', '1'); sessionStorage.setItem('seeded', '1'); } }, bad);
+    await page.goto(URL); await page.waitForFunction(() => !document.querySelector('#loading'), null, { timeout: 8000 });
+    if (want === 'create') { assert.ok(await page.locator('[data-act=create]').count(), 'the app opens: ' + bad); assert.equal(await page.evaluate(() => localStorage.getItem('round-reel-v1-aside')), bad, 'the unreadable copy is set aside'); }
+    else if (await page.locator('#boot-fresh').count()) { await page.click('#boot-fresh'); await page.waitForSelector('[data-act=create]'); assert.equal(await page.evaluate(() => localStorage.getItem('round-reel-v1-aside')), bad); }
+    await ctx.close();
+  }
   assert.deepEqual(errors, []);
   console.log('login e2e passed');
 } finally { await browser.close(); server.kill(); }
