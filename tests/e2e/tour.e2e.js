@@ -42,7 +42,7 @@ try {
   await page.click('[data-go=settings]'); await page.click('[data-act=tour-start]'); await page.waitForSelector('.tour'); assert.equal(await title(), 'Welcome to Round Reel');
   await page.click('[data-act=tour-done]'); await wait(150); assert.equal(await page.locator('.tour').count(), 0, 'Skip closes it');
   // the three tabs are plain: one heading, no paragraph of description
-  for (const t of ['home', 'layouts', 'studios']) { await page.click(`.tabs [data-go=${t}]`); await wait(150); assert.equal(await page.locator('#app h1').count(), 0, t + ' has no page title'); assert.equal(await page.locator('#app > .col > p.muted, #app > p.muted:not([style])').count(), 0, t + ' has no description'); await page.screenshot({ path: path.join(out, `tab-${t}.png`) }); }
+  for (const t of ['home', 'layouts', 'studios']) { await page.click(`.tabs [data-go=${t}]`); await wait(150); assert.equal(await page.locator('#app h1:not(.sr)').count(), 0, t + ' has no page title'); assert.equal(await page.locator('#app > .col > p.muted, #app > p.muted:not([style])').count(), 0, t + ' has no description'); await page.screenshot({ path: path.join(out, `tab-${t}.png`) }); }
   assert.deepEqual(errors, []);
   console.log('tour: all checks passed');
 } finally { if (browser) await browser.close(); server.kill(); }

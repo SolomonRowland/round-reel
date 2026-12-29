@@ -154,3 +154,4 @@ label.c-field span.c-hint { font-weight: 400; color: var(--muted); font-size: 14
 
 /* the same gear the Phone side uses, so Settings is in one place in both */
 .c-gear{border:0;background:none;color:var(--ink);width:52px;height:52px;border-radius:26px;margin:-8px -8px -8px auto;display:inline-flex;align-items:center;justify-content:center;padding:0}
+@media (max-width:340px){.c-brand{font-size:24px}.c-bar{gap:6px}.c-gear{width:44px;margin-right:-4px}}

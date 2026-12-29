@@ -28,6 +28,7 @@
     "test:desk": "node tests/e2e/desk.e2e.js",
     "test:crew": "node tests/e2e/crew.e2e.js",
     "test:group": "node tests/e2e/group.e2e.js",
-    "test:multi": "node tests/e2e/multi.e2e.js"
+    "test:multi": "node tests/e2e/multi.e2e.js",
+    "test:safe": "node tests/e2e/safe.e2e.js"
   }
 }
