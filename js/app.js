@@ -21,7 +21,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 149; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 150; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -678,9 +678,6 @@ function settings() {
     ${srow('settings/players', SET_ICONS.profile, 'Players', friends().length ? friends().length + (friends().length === 1 ? ' saved player' : ' saved players') : 'Save the people you play with')}
     ${srow('settings/mic', SET_ICONS.mic, 'Camera and Microphone', (p.micId ? esc(p.micName || 'chosen microphone') : 'phone\u2019s microphone'))}
     ${srow('settings/look', SET_ICONS.look, 'Appearance', themeName)}
-  </div>
-  <div class="card">
-    ${srow('settings/plan', SET_ICONS.plan, 'Subscription', 'Free and Pro \u00b7 everything is unlocked while Round Reel is in testing')}
   </div>
   <div class="card">
     ${srow('settings/start', SET_ICONS.quick, 'Quick Start', 'Seven steps from nothing to a finished video')}
@@ -2497,7 +2494,7 @@ const ACT = {
   },
   'a2hs-off'() { S.a2hsOff = Date.now(); save(); redraw(); },
   async install() { const ev = installEvent; if (!ev) return; installEvent = null; try { ev.prompt(); await ev.userChoice; } catch (e) { /* the phone declined to ask */ } redraw(); },
-  'sign-out'() { ask('Sign out?', 'Your rounds and clips stay on this phone. You will need a signal to sign back in.', async () => { await signOut(); S.account = null; S.guest = false; save(); go(cloudOn() ? 'login' : 'home'); }, 'Sign Out'); },
+  'sign-out'() { ask('Sign out?', 'Your rounds and clips stay on this phone, where anyone who uses it can see them. You will need a signal to sign back in.', async () => { await signOut(); S.account = null; S.guest = false; save(); go(cloudOn() ? 'login' : 'home'); }, 'Sign Out'); },
   pcolor(d) { ui.pcolor = ui.pcolor === +d.i ? -1 : +d.i; redraw(); },
   outro() { ui.outro = true; go('film'); },
   async 'outro-done'() { if (cam.recording()) return; stopCount(); ui.outro = false; stayAwake(false); cam.closeCamera(); go('final'); },
