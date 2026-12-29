@@ -26,7 +26,8 @@ export function explain(e) {
   if (/email not confirmed/i.test(m)) return 'This account is waiting for its email to be confirmed.';
   if (/password/i.test(m) && /short|least|weak/i.test(m)) return 'Choose a longer password, at least 8 characters.';
   if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
-  if (/offline|failed to fetch|network|load failed/i.test(m)) return 'There is no connection. Sign in needs a signal, just this once.';
+  if (/offline|failed to fetch|network|load failed/i.test(m)) return 'The account service could not be reached. Check your signal and try again, or carry on without an account.';
+  if (/expired|otp|invalid.*token|session.*missing|signed out/i.test(m)) return 'That link or sign in has expired. Ask for a new one and try again.';
   return m || 'That did not work. Try again.';
 }
 const person = (u) => (u ? { id: u.id, email: u.email || '', name: (u.user_metadata && (u.user_metadata.name || u.user_metadata.full_name)) || '' } : null);
@@ -45,3 +46,33 @@ export async function signIn(email, password) {
   return person(r.data.user);
 }
 export async function signOut() { try { const sb = await load(); await sb.auth.signOut(); } catch (e) { /* signed out on this phone either way */ } }
+
+/** Emails a link that opens Round Reel on a page for choosing a new password. */
+export async function sendReset(email, backTo) {
+  const sb = await load();
+  const r = await sb.auth.resetPasswordForEmail(email, backTo ? { redirectTo: backTo } : undefined);
+  if (r.error) throw r.error;
+}
+/** What the link in that email carries: the keys that let the new password be set. Null for any other address. */
+export function readRecovery(hash) {
+  const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  if (q.get('error_code') || q.get('error')) return /type=recovery|otp_expired|access_denied/.test(String(hash)) ? { expired: true } : null;
+  return q.get('type') === 'recovery' && q.get('access_token') ? { access: q.get('access_token'), refresh: q.get('refresh_token') || '' } : null;
+}
+export async function setNewPassword(keys, password) {
+  const sb = await load();
+  const s = await sb.auth.setSession({ access_token: keys.access, refresh_token: keys.refresh });
+  if (s.error) throw s.error;
+  const r = await sb.auth.updateUser({ password });
+  if (r.error) throw r.error;
+  return person(r.data.user);
+}
+/** Deletes the signed-in account for good. It needs the small `delete_account` function set up in the account project. */
+export async function deleteAccount() {
+  const sb = await load();
+  const who = await sb.auth.getSession();
+  if (who.error || !who.data.session) throw new Error('signed out');
+  const r = await sb.rpc('delete_account');
+  if (r.error) throw r.error;
+  await sb.auth.signOut().catch(() => {});
+}
