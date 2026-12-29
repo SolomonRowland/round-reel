@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Round Reel</title>
 <meta name="description" content="Film a golf round, keep score as you go, and export one video with a broadcast style scoreboard.">
 <meta name="theme-color" content="#FFFFFF">
@@ -21,7 +21,8 @@
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
 </head>
 <body>
-<div id="app"><p class="muted" id="loading" style="padding:24px">Loading Round Reel…</p></div>
+<main id="app"><p class="muted" id="loading" style="padding:24px">Loading Round Reel…</p></main>
+<div id="say" class="sr" role="status" aria-live="polite"></div>
 <noscript><p style="padding:24px">Round Reel needs JavaScript turned on.</p></noscript>
 <!-- If the app cannot start, say so and offer a way back in, instead of sitting on the loading line. Nothing is deleted: saved data is moved aside. -->
 <script>

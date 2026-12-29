@@ -11,7 +11,6 @@ import {
 import { FONTS, ICON_NAMES, iconPaths, drawSetTag, drawBoard, drawFull, drawCard, setCardLogo, drawMeet, drawMeetBack, drawHoleCard, drawPop, drawStatus, drawStats, drawInfo, drawLower, drawCount, drawMark, drawThumb, drawReplayTag, drawScene, drawPlain, drawCover, boardRect, loadFonts, sceneReady, traceMap, drawTrace, TRACE_COLORS, TRACE_DEFAULT, TRACE_STYLES, TRACE_WIDTHS, drawCaption, CARD_STYLES } from './graphics.js';
 import { captionAt, retime, speechOf, scrubCaptions } from './captions.js';
 import { hitMoment } from './tracer.js';
-import { tracerEditor } from './trace-edit.js';
 import { loadState, saveState, putClip, getClip, deleteClip, keepStorage, putPart, getParts, deleteParts, sweepParts } from './store.js';
 import * as cam from './capture.js';
 import { cloudOn, signUp, signIn, signOut, explain, sendReset, readRecovery, setNewPassword, deleteAccount } from './account.js';
@@ -22,7 +21,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 148; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 149; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -667,7 +666,7 @@ function settings() {
   if (page === 'help') return `${head('Help Center', 'settings')}
   <div class="card pad col"><div><h2>Tour Video</h2><span class="muted">Under three minutes: a video from the first tee to the finished file, then a round with a crew</span></div>
     <video class="tourvid" controls playsinline preload="metadata" poster="assets/tour.jpg" src="assets/tour.mp4?v=141" aria-label="Round Reel tour video"></video></div>
-  <div class="card pad col"><div><h2>Welcome Video</h2><span class="muted">A ten second sample with Solomon\u2019s own voice</span></div>
+  <div class="card pad col"><div><h2>Welcome Video</h2><span class="muted">A ten second sample</span></div>
     <video class="tourvid" controls playsinline preload="metadata" poster="assets/welcome.jpg" src="assets/welcome.mp4?v=141" aria-label="Round Reel welcome video"></video></div>
   <input type="search" data-helpq value="${esc(ui.helpQ || '')}" placeholder="Search the guides" aria-label="Search the guides" autocomplete="off" enterkeyhint="search">
   <div class="col" id="helplist">${helpList()}</div>`;
@@ -690,6 +689,7 @@ function settings() {
     ${srow('settings/version', SET_ICONS.version, 'Version History', 'Version ' + VNAME + ' · ' + (newer ? 'Version ' + versionName(ui.latest) + ' is ready' : ui.latest > 0 ? 'you have the newest' : ui.latest === -1 ? 'could not check' : 'checking…'), newer ? 'Update' : '')}
     ${srow('settings/storage', SET_ICONS.storage, 'Storage', (ui.store ? mb(ui.store.usage) + ' used · ' : '') + S.rounds.length + (S.rounds.length === 1 ? ' round' : ' rounds') + ' on this phone')}
   </div>
+  <button class="btn" data-act="report">Report a Problem</button>
   <div class="card">
     ${srow('legal/privacy', SET_ICONS.help, 'Privacy', 'What stays on your phone and what does not')}
     ${srow('legal/terms', SET_ICONS.help, 'Terms', 'The short version')}
@@ -1860,7 +1860,28 @@ function render() {
   if (ui.job && ui.job.running) progress(ui.job.p, ui.job.label);
   window.scrollTo(0, ui.keepScroll ? y : 0); ui.keepScroll = false;
   flash();
+  reach(v);
 }
+/*
+ * For people who use a screen reader or a keyboard. Every screen has a top heading, even where none is drawn. A pop-up
+ * that has just opened takes the focus, so it is read out and Escape or Tab starts from it. A new message is spoken.
+ */
+const SCREEN_NAMES = { home: 'Rounds', film: 'Film', studio: 'Studio', final: 'Final Scores', layouts: 'Layouts', studios: 'Studio', join: 'Join a Group Round', login: 'Sign In', players: 'Players', look: 'Video Layout', layout: 'Video Layout', reel: 'Reel', roster: 'Players' };
+let dlgKey = '', said = '';
+function reach(v) {
+  if (!app.querySelector('h1')) { const h = document.createElement('h1'); h.className = 'sr'; h.textContent = SCREEN_NAMES[v] || 'Round Reel'; app.prepend(h); }
+  const dlg = [...app.querySelectorAll('[role=dialog],[role=alertdialog]')].pop(), key = dlg ? dlg.getAttribute('aria-label') || 'dialog' : '';
+  if (dlg) { dlg.setAttribute('aria-modal', 'true'); dlg.tabIndex = -1; if (key !== dlgKey && !dlg.classList.contains('dark')) dlg.focus({ preventScroll: true }); }
+  dlgKey = key;
+  const box = document.getElementById('say'), now = ui.msg || (ui.auth && (ui.auth.msg || ui.auth.sent)) || '';
+  if (box && now !== said) { said = now; box.textContent = now; }
+}
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  const dlg = [...app.querySelectorAll('[role=dialog],[role=alertdialog]')].pop(); if (!dlg || dlg.classList.contains('dark')) return;
+  const shut = [...dlg.querySelectorAll('[data-act]')].find((b) => /^(ask-no|miss-skip|note-ok)$|-(close|cancel|no)$/.test(b.dataset.act)) || dlg.closest('.modal[data-act]');
+  if (shut) { ev.preventDefault(); shut.click(); }
+});
 const redraw = () => { ui.keepScroll = true; render(); };
 const change = () => { save(); redraw(); };
 /** True while a video is being built from this round: its clips must stay where they are until it is done. */
@@ -1965,7 +1986,7 @@ function backToClip(r, c) { const i = timeline(r, lookOf(r)).findIndex((x) => x.
 async function openTracer() {
   const root = document.getElementById('trx'), r = round(), c = selClip(), t = ui.trx;
   if (!root || !c || !t) return;
-  const url = await clipSource(c.id);
+  const [url, { tracerEditor }] = await Promise.all([clipSource(c.id), import('./trace-edit.js')]); // the tracer's own code is fetched the first time it is opened
   if (ui.trx !== t || !root.isConnected) return;
   if (!url) { ui.trx = null; ui.msg = 'This clip is missing from this device.'; return redraw(); }
   const k = lookOf(r), [W, H] = size(k);
@@ -2063,6 +2084,8 @@ async function stayAwake(on) {
 function recSink() {
   const rid = 'rec-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), held = new Map();
   let n = 0, chain = Promise.resolve();
+  // a note of what is being filmed, so a take cut off by a closed tab or a reload can be saved the next time the app opens
+  try { const r = round(); if (r && !ui.outro && !ui.pintro) localStorage.setItem(TAKE_KEY, JSON.stringify({ rid, round: r.id, t: Date.now() })); } catch (e) { /* no room for the note: the take is still recorded */ }
   return {
     add(blob) { const i = n++; chain = chain.then(() => putPart(rid, i, blob)).catch(() => { held.set(i, blob); }); },
     async finish(type) {
@@ -2077,6 +2100,21 @@ function recSink() {
     },
   };
 }
+const TAKE_KEY = 'round-reel-take';
+const takeDone = () => { try { localStorage.removeItem(TAKE_KEY); } catch (e) { /* nothing was kept */ } };
+/** A take that was still recording when the app closed: its pieces are already on the phone, so it is saved as a clip where it was being filmed. */
+async function rescueTake() {
+  let note = null; try { note = JSON.parse(localStorage.getItem(TAKE_KEY) || 'null'); } catch (e) { note = null; }
+  takeDone();
+  const r = note && S.rounds.find((x) => x.id === note.round);
+  if (!r || S.current !== r.id || r.done || !/^rec-[a-z0-9]+$/.test(String(note.rid))) return;
+  const parts = await getParts(note.rid); if (parts.length < 2) return; // under about two seconds: not worth keeping
+  const type = (parts[0].type || 'video/mp4').split(';')[0];
+  try { await addClip(new Blob(parts, { type }), parts.length, true, { parts: note.rid, type }); ui.msg = 'A take that was cut off when the app closed has been saved. Play it back before you film it again.'; }
+  catch (e) { await deleteParts(note.rid).catch(() => {}); }
+  if (view() === 'film' || view() === 'home') redraw();
+}
+const SHORTEST = 0.4; // seconds. Anything shorter is a double tap, not a take
 const REEL_SECONDS = 120; // the longest a Reel records
 function beginRecording() {
   import('./export.js').catch(() => {}); // the part that reads a finished clip is fetched while the first one records, so saving it does not wait
@@ -2113,7 +2151,12 @@ async function toggleRecord() {
   stopping = true; clearInterval(tick);
   ui.busy = 'Saving the clip…'; redraw(); // said at once: the phone takes a moment to close the recording
   let got1 = null; try { got1 = await cam.stopRecording(); } finally { stopping = false; }
-  try { if (got1) await addClip(got1.blob, got1.seconds, true, got1); else ui.msg = 'Nothing was recorded.'; } catch (e) { if (got1 && got1.parts) deleteParts(got1.parts).catch(() => {}); ui.msg = String(e.message || e); }
+  takeDone(); // the take closed properly, so there is nothing to rescue
+  try {
+    if (got1 && got1.seconds < SHORTEST) { if (got1.parts) await deleteParts(got1.parts).catch(() => {}); else if (got1.drop) await got1.drop(); ui.msg = 'That take was too short to keep. Tap once to start and once to stop.'; }
+    else if (got1) await addClip(got1.blob, got1.seconds, true, got1); else ui.msg = 'Nothing was recorded.';
+  } catch (e) { if (got1 && got1.parts) deleteParts(got1.parts).catch(() => {}); ui.msg = String(e.message || e); }
+  takeDone();
   ui.busy = ''; redraw();
 }
 
@@ -2442,6 +2485,15 @@ const ACT = {
       try { await deleteAccount(); S.account = null; S.guest = false; save(); ui.auth = { mode: 'up', name: '', email: '', pw: '', msg: '', sent: 'Your account has been deleted.' }; go(cloudOn() ? 'login' : 'home'); }
       catch (e) { ui.msg = /offline|fetch|network|load failed|expired|signed out/i.test(String(e && e.message)) ? explain(e) : 'The account could not be deleted just now. Try again later.'; redraw(); }
     }, 'Delete Account');
+  },
+  async report() {
+    const text = ['Round Reel problem report', 'Version ' + VNAME, 'Screen: ' + (lastOops.where || where()), 'Browser: ' + navigator.userAgent, 'Installed: ' + (installed() ? 'yes' : 'no'), 'Rounds on this phone: ' + S.rounds.length, 'Last error: ' + (lastOops.text || 'none seen'), '', 'What happened:', ''].join('\n');
+    try {
+      if (SUPPORT) { location.href = 'mailto:' + SUPPORT + '?subject=' + encodeURIComponent('Round Reel problem, Version ' + VNAME) + '&body=' + encodeURIComponent(text); return; }
+      if (navigator.share) { await navigator.share({ title: 'Round Reel problem report', text }); return; }
+      await navigator.clipboard.writeText(text); ui.msg = 'The report was copied. Paste it into a message to us and add what happened.';
+    } catch (e) { if (e && e.name === 'AbortError') return; ui.msg = 'The report could not be shared from this browser.'; }
+    redraw();
   },
   'a2hs-off'() { S.a2hsOff = Date.now(); save(); redraw(); },
   async install() { const ev = installEvent; if (!ev) return; installEvent = null; try { ev.prompt(); await ev.userChoice; } catch (e) { /* the phone declined to ask */ } redraw(); },
@@ -2951,8 +3003,10 @@ window.addEventListener('pagehide', () => { if (!cam.recording()) cam.closeCamer
  * request that was called off) are not faults and stay quiet.
  */
 let oopsAt = 0;
+const lastOops = { text: '', where: '' }; // the last fault seen, for Report a Problem. It never leaves the phone unless the person sends it
 function oops(err) {
   const text = String((err && (err.name + ' ' + err.message)) || err || '');
+  if (text) { lastOops.text = text.slice(0, 300); lastOops.where = where(); }
   if (!text || /AbortError|NotAllowedError|ResizeObserver|Script error|play\(\) request|Load failed|Failed to fetch|NetworkError/i.test(text)) return;
   if (Date.now() - oopsAt < 4000) return; oopsAt = Date.now();
   let el = document.getElementById('oops');
@@ -2974,7 +3028,15 @@ try { const seen = localStorage.getItem(TOUR_KEY); if (!seen) { ui.tour = 0; ui.
 if (S.mended && Date.now() - S.mended < 10000) ui.msg = 'Some saved data on this phone could not be read and was set aside. Everything else is here.';
 { const rec = cloudOn() ? readRecovery(location.hash) : null; // the link from a password reset email
   if (rec) { ui.recover = rec; ui.auth = { mode: rec.expired ? 'forgot' : 'in', name: '', email: '', pw: '', msg: rec.expired ? 'That link has expired. Ask for a new one.' : '' }; history.replaceState(null, '', location.pathname + '#login'); } }
+// Round Reel open in two tabs: the tab that did not make the change loads it, so an older copy is never saved over a newer one.
+window.addEventListener('storage', (ev) => {
+  if (ev.key !== 'round-reel-v1' || ev.newValue == null) return;
+  if (cam.recording() || (ui.job && ui.job.running)) { ui.msg = 'Round Reel is open in another tab. Close the other tab so nothing you do here is lost.'; return redraw(); }
+  let last = 0; try { last = +sessionStorage.getItem('round-reel-synced') || 0; sessionStorage.setItem('round-reel-synced', String(Date.now())); } catch (e) { /* no session storage */ }
+  if (Date.now() - last < 5000) { ui.msg = 'Round Reel is open in another tab. Close the other tab so nothing you do here is lost.'; return redraw(); } // never two tabs reloading each other in turn
+  location.reload();
+});
 measureStorage();
-sweepParts().then((n) => { if (n) measureStorage(); }).catch(() => {}); // pieces of a recording that was cut off before it was saved
+rescueTake().catch(() => {}).then(() => sweepParts()).then((n) => { if (n) measureStorage(); }).catch(() => {}); // pieces of a recording that was cut off before it was saved
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});

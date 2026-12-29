@@ -663,3 +663,10 @@ html[data-colors=red],html[data-colors=red][data-theme=dark]{--brand:#C62828;--o
 .scanbox{border-radius:14px;background:var(--soft);min-height:220px;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .scanbox video{width:100%;max-height:60vh;display:block;object-fit:cover}
 .login a{color:var(--pine);font-weight:600}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+[role=dialog]:focus,[role=alertdialog]:focus{outline:none}
+html[data-theme=dark]{--rec:#FF6B61}
+/* the smallest phones: the top bar fits its three parts */
+@media (max-width:340px){.bar{gap:6px}.mark{font-size:24px}.ws a,.ws span{padding:0 9px}.bar .gear{width:44px;height:48px;margin-right:-4px}}
+/* a phone turned sideways with the camera off: the button sits under its line instead of squeezing it */
+@media (orientation:landscape) and (max-height:540px){#app.film .recrow{flex-wrap:wrap;position:static}#app.film .recrow:has(.recbtn){flex-wrap:nowrap;position:sticky}#app.film .recrow>.btn{flex:1 1 100%}}
