@@ -21,7 +21,7 @@ import { CHANGES, HELP, versionName, FIRST } from './settings.js';
 import { TRACKS, LEVELS, DEFAULT_MUSIC, LIFT, loadTrack, decodeFile, bedGain, preview, unlock } from './music.js';
 
 
-const VERSION = 151; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
+const VERSION = 152; // the release count, which only goes up. People see its name instead: 79 is Version 1.0, 80 is 1.1, and so on
 const VNAME = versionName(VERSION); // shown on the home page so it is easy to tell which release a phone has
 const S = Object.assign({ rounds: [], templates: [], draft: null, current: null }, loadState() || {});
 for (const r of S.rounds || []) for (const c of r.clips || []) if (c.cap) c.cap = scrubCaptions(c.cap); // captions written before labels such as "Transcribed:" were taken out everywhere
@@ -85,9 +85,42 @@ function photosOf(r) {
   });
   return out;
 }
+/*
+ * Plans. Nothing is charged yet and every phone starts on Pro, with everything unlocked. Settings, Subscription can switch
+ * the view to Free, so the limits can be seen and tried: what Free leaves out carries a Pro tag, and tapping it says so.
+ * `proOnly` is the one place that decides what is locked.
+ */
+const pro = () => S.plan !== 'free';
+const FREE_PLAYERS = 4, FREE_TRACERS = 3, RR_MARK = 'icons/icon-512.png';
+function proOnly(el, d) {
+  if (pro()) return '';
+  const r = subject(), a = d.act;
+  if (a === 'add-player' && r && r.players && r.players.length >= FREE_PLAYERS) return 'More than 4 players';
+  if (d.ltab === 'adv') return 'Advanced layout settings';
+  if (d.lookStyle && d.lookStyle !== 'Broadcast') return 'Every scoreboard style';
+  if (d.lookToggle === 'replay' || d.lookToggle === 'captions') return d.lookToggle === 'replay' ? 'Slow-motion replays' : 'Captions';
+  if (a === 'trace-next' || (a === 'trace-edit' && !(selClip() || {}).tr)) { const rr = round(); if (rr && rr.clips.filter((c) => c.tr).length >= FREE_TRACERS) return 'More than 3 shot tracers in a video'; }
+  if (d.track && d.track !== DEFAULT_MUSIC.track) return 'Every song';
+  if ((a === 'tpl-use' || a === 'tpl-edit') && (d.id === 'pro' || d.id === 'pro-match')) return 'The Pro Solo and Pro Match templates';
+  if (a === 'tpl-new' || a === 'tpl-edit' || a === 'tpl-save' || a === 'tpl-keep') return 'Saving your own layouts';
+  if (a === 'cap-on' || a === 'cap-write' || a === 'vo-rec') return 'Captions and voiceover';
+  if (a === 'export-hl' || a === 'export-short') return 'Highlights and Shorts';
+  if (a === 'thumb' || a === 'thumb-save' || a === 'yt-copy') return 'The YouTube title, description and thumbnail';
+  if (el.tagName === 'LABEL' && el.querySelector('[data-logo]')) return 'Your logo on the video';
+  if (el.tagName === 'LABEL' && el.querySelector('[data-musfile]')) return 'Your own music';
+  return '';
+}
+const proNote = (what) => { ui.note = { title: 'This Comes With Pro', text: what + ' is part of the Pro plan. You are viewing Round Reel as the Free plan.', more: 'Switch the view in Settings, Subscription.' }; redraw(); };
+/** After a redraw on the Free view, everything Free leaves out gets a Pro tag. */
+function tagPro() {
+  if (pro()) return;
+  for (const el of app.querySelectorAll('button,label')) { if (el.querySelector('.protag') || !proOnly(el, el.dataset)) continue; el.classList.add('prolock'); const t = document.createElement('i'); t.className = 'pill best protag'; t.textContent = 'Pro'; el.appendChild(t); }
+}
+/** What a video built on Free leaves out, whatever the layout has switched on. */
+const freeLook = (k) => ({ ...k, replay: false, captions: false, style: 'Broadcast', logo: '' });
 /** The channel logo as a picture, once it has loaded. It is kept small, inside the layout itself, so templates carry it. */
 function logoOf(k) {
-  const url = (k && k.logo) || profile().logo; if (!url) return null; // a layout's own logo, or else the one on the Profile
+  const url = pro() ? (k && k.logo) || profile().logo : RR_MARK; if (!url) return null; // a layout's own logo, or else the one on the Profile. Free videos carry the Round Reel mark
   let img = imgCache.get(url);
   if (!img) { img = new Image(); img.onload = () => paint(); img.src = url; imgCache.set(url, img); }
   return img.complete && img.naturalWidth ? img : null;
@@ -306,6 +339,7 @@ function home() {
   const listed = rounds.filter((r) => r !== live && r !== ready); // the round in progress, or the one waiting to be built, has its own card at the top
   const busy = ready && ui.job && ui.job.running && ui.job.rid === ready.id;
   return `<div class="bar"><span class="mark">ROUND<b>REEL</b></span>${workspaceSwitch()}${gear()}</div>
+  ${pro() ? '' : '<button class="proline" data-go="settings/plan"><i class="pill">Free</i><span class="grow">You are viewing the Free plan.</span><span class="go">Switch</span></button>'}
   ${inviteCard()}
   ${live ? `<div class="hero col"><span class="eyebrow">Round in progress</span><b class="big">${esc(formatName(live))} · Hole ${holeNo(live, live.hole)}</b>
     <span class="muted">${names(live)} · ${live.clips.length} ${live.clips.length === 1 ? 'clip' : 'clips'} so far</span>
@@ -631,7 +665,8 @@ function settings() {
     const FEATS = [['Film Rounds and Reels', 'Film Rounds and Reels'], ['Scores and Every Game Format', 'Scores and Every Game Format'], ['Up to 4 Players', 'Up to 12 Players'], ['Essentials Layout Settings', 'Essentials and Advanced Layout Settings'], ['Videos in Full HD', 'Videos in 4K<small>With the iPhone app</small>'], ['Broadcast Scoreboard', 'Every Scoreboard Style, Color and Card'], ['3 Shot Tracers in Each Video', 'Unlimited Shot Tracers'], ['1 Song', 'All Songs, or Your Own Music'],
       ['Quick Start Solo and Match Templates', 'Pro Solo and Pro Match Templates'], ['', 'Your Logo on the Video'], ['', 'Captions and Voiceover'], ['', 'Replays, Highlights and Shorts'], ['', 'Save Your Own Layouts'], ['', 'YouTube Title, Description and Thumbnail'], ['', 'No Round Reel Mark on the Video']];
     return `${head('Subscription', 'settings')}${message()}
-  <p class="note">Round Reel is in testing, so every feature is unlocked and nothing is charged. These are the plans it will launch with.</p>
+  <p class="note">Round Reel is in testing, so nothing is charged. Choose which plan to view the app as.</p>
+  <div class="seg" role="group" aria-label="View the app as"><button data-plan="free" aria-pressed="${!pro()}">View as Free</button><button data-plan="pro" aria-pressed="${pro()}">View as Pro</button></div>
   <div class="card plan cmp">
     <div class="phead">
       <span class="pc"><span class="planname">Free</span><span class="planprice">$0</span><small>Film a round and get your video</small></span>
@@ -685,6 +720,9 @@ function settings() {
     ${srow('settings/help', SET_ICONS.help, 'Help Center', 'Guides for filming, the Shot Tracer, scoring and saving')}
     ${srow('settings/version', SET_ICONS.version, 'Version History', 'Version ' + VNAME + ' · ' + (newer ? 'Version ' + versionName(ui.latest) + ' is ready' : ui.latest > 0 ? 'you have the newest' : ui.latest === -1 ? 'could not check' : 'checking…'), newer ? 'Update' : '')}
     ${srow('settings/storage', SET_ICONS.storage, 'Storage', (ui.store ? mb(ui.store.usage) + ' used · ' : '') + S.rounds.length + (S.rounds.length === 1 ? ' round' : ' rounds') + ' on this phone')}
+  </div>
+  <div class="card">
+    ${srow('settings/plan', SET_ICONS.plan, 'Subscription', 'Viewing as ' + (pro() ? 'Pro' : 'Free') + ' \u00b7 nothing is charged while Round Reel is in testing')}
   </div>
   <button class="btn" data-act="report">Report a Problem</button>
   <div class="card">
@@ -1885,6 +1923,7 @@ function render() {
   if (ui.job && ui.job.running) progress(ui.job.p, ui.job.label);
   window.scrollTo(0, ui.keepScroll ? y : 0); ui.keepScroll = false;
   flash();
+  tagPro();
   reach(v);
 }
 /*
@@ -2305,7 +2344,7 @@ function restoreBuilt(r) {
   }).catch(() => { ui.vidLoad = ''; });
 }
 async function runExport(hl) {
-  const r = round(), k = lookOf(r), short = hl === 'short';
+  const r = round(), k = pro() ? lookOf(r) : freeLook(lookOf(r)), short = hl === 'short';
   if (ui.job && ui.job.running) return; // one build at a time
   if (ui.exp && ui.exp.url) URL.revokeObjectURL(ui.exp.url);
   const job = (ui.job = ui.exp = { running: true, p: 0, label: 'Starting', t0: Date.now(), rid: r.id }); ui.built = null; redraw();
@@ -2781,7 +2820,7 @@ function setCard(r, c) {
     <div class="row"><button class="btn ${on ? '' : 'primary'} grow" data-act="set-score">${on ? 'Move It Here' : 'Set Score Here'}</button>${on ? '<button class="btn ghost" data-act="set-score-off">Clear</button>' : ''}</div></div>`;
 }
 const selClip = () => { const r = round(), it = r && timeline(r, lookOf(r))[ui.sel]; return (it && it.k === 'clip' && r.clips[it.i]) || null; };
-const lastLook = () => (S.lastLook || window.RR_NO_NOTES ? { ...DEFAULT_LOOK, ...(S.lastLook || {}), tracer: false } : { ...DEFAULT_LOOK, ...clone((proTpl() || { look: PRO_LOOK }).look) }); // a first round starts on Pro Layout, with everything on
+const lastLook = () => (S.lastLook || window.RR_NO_NOTES ? { ...DEFAULT_LOOK, ...(S.lastLook || {}), tracer: false } : { ...DEFAULT_LOOK, ...clone(((pro() ? proTpl() : tplById('quick')) || { look: pro() ? PRO_LOOK : QUICK_LOOK }).look) }); // a first round starts on Pro Layout, with everything on; on the Free view, on Quick Start
 
 // A tap redraws the screen, which would wipe the pressed look before it is seen. The button that
 // was tapped is found again after the redraw and lit for a moment.
@@ -2800,6 +2839,7 @@ app.addEventListener('click', (ev) => {
   const el = ev.target.closest('button,a,[data-go]'); if (!el || el.disabled) return;
   if (el.tagName === 'BUTTON') { tapped = tapKey(el); el.classList.add('lit'); setTimeout(flash, 0); }
   const d = el.dataset, r = subject(), k = r && r.look;
+  { const what = proOnly(el, d); if (what) return proNote(what); }
   if (d.go) return go(d.go);
   if (d.act) return ACT[d.act] && ACT[d.act](d);
   if (d.rpar != null || d.rshape) { // the Reel's label, on its setup page or in the Studio
@@ -2826,6 +2866,7 @@ app.addEventListener('click', (ev) => {
   if (d.cpoint) { r.custom.points[d.cpoint] = Math.max(-10, Math.min(20, r.custom.points[d.cpoint] + +d.d)); return change(); }
   if (d.holes) { if (d.holes === 'custom') { ui.hcustom = true; if ([9, 18].includes(r.holes)) r.holes = 3; } else { ui.hcustom = false; r.holes = +d.holes; } if (r.contest && r.contest.h >= r.holes) r.contest.h = -1; return change(); }
   if (d.teams) { delete r.idea; delete r.ideaWas; r.teams = d.teams === '1'; r.autoTeams = false; if (r.teams) r.players.forEach((p, i) => { if (p.team == null || p.team >= r.teamDefs.length) p.team = i % r.teamDefs.length; }); return change(); }
+  if (d.plan) { S.plan = d.plan === 'free' ? 'free' : 'pro'; ui.ltab = 'ess'; imgCache.delete(RR_MARK); save(); return redraw(); }
   if (d.ltab) { ui.ltab = d.ltab; ui.keepScroll = true; return redraw(); }
   if (d.stab) { // the Tracer tab always lands on a shot played on a hole: the next one from here, or the first
     if (d.stab === 'tracer') { const r = round(), T = r ? timeline(r, lookOf(r)) : [], ok = (x) => x.k === 'clip' && !x.replay && traceable(r, r.clips[x.i]); if (T.length && !ok(T[ui.sel] || {})) { let i = T.findIndex((x, n) => n > ui.sel && ok(x)); if (i < 0) i = T.findIndex(ok); if (i >= 0) ui.sel = i; } }
@@ -2997,6 +3038,7 @@ app.addEventListener('change', async (ev) => {
 });
 // a fold stays the way it was left, across redraws
 app.addEventListener('toggle', (ev) => { const id = ev.target.dataset && ev.target.dataset.fold; if (id) ui.folds[id] = ev.target.open; }, true);
+app.addEventListener('click', (ev) => { const lab = ev.target.closest && ev.target.closest('label'); if (!lab) return; const what = proOnly(lab, lab.dataset); if (what) { ev.preventDefault(); proNote(what); } }, true); // a file picker Free leaves out never opens
 app.addEventListener('submit', (ev) => { if ('auth' in ev.target.dataset) { ev.preventDefault(); submitAuth(); } });
 app.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset && 'courseQ' in ev.target.dataset) { ev.preventDefault(); ev.target.blur(); ACT['course-search'](); } });
 app.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'homeq') { ev.preventDefault(); profile().course = ev.target.value; ev.target.blur(); ACT['home-search'](); } });
