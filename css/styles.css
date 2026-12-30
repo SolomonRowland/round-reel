@@ -672,3 +672,5 @@ html[data-theme=dark]{--rec:#FF6B61}
 @media (orientation:landscape) and (max-height:540px){#app.film .recrow{flex-wrap:wrap;position:static}#app.film .recrow:has(.recbtn){flex-wrap:nowrap;position:sticky}#app.film .recrow>.btn{flex:1 1 100%}}
 .toggle .box{width:28px;height:28px;border-radius:7px;border:2px solid var(--pine);display:inline-flex;align-items:center;justify-content:center;flex:none;font-weight:700;color:var(--pine)}
 button.toggle.card{display:flex;align-items:center;justify-content:space-between;width:100%}
+.protag{margin-left:8px;flex:none;font-size:11px;padding:1px 7px}
+.prolock{opacity:.8}
