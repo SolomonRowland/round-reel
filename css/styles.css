@@ -674,3 +674,7 @@ html[data-theme=dark]{--rec:#FF6B61}
 button.toggle.card{display:flex;align-items:center;justify-content:space-between;width:100%}
 .protag{margin-left:8px;flex:none;font-size:11px;padding:1px 7px}
 .prolock{opacity:.8}
+
+/* a switch for something a round with one side cannot have */
+.toggle.solo{opacity:.55}
+.toggle.solo .pill{margin-left:auto;margin-right:8px;flex:none}
