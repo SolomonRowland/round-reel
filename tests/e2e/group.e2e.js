@@ -114,6 +114,7 @@ try {
   await C.page.route('https://fake.supabase.co/**', (route) => { const u = { id: 'u3', email: 'cam@example.com', user_metadata: { name: 'Cam Era', full_name: 'Cam Era' } }; return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: route.request().method() === 'OPTIONS' ? '{}' : JSON.stringify({ access_token: 'a.b.c', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user: u }) }); });
   await C.page.goto(link); await C.page.waitForSelector('.login-form'); assert.equal(await C.page.locator('#invite').count(), 0, 'sign in comes first');
   await C.page.fill('[name=name]', 'Cam Era'); await C.page.fill('[name=email]', 'cam@example.com'); await C.page.fill('[name=password]', 'longenough1'); await C.page.click('button[type=submit]');
+  await C.page.waitForSelector('[data-act=agree-tick]'); await C.page.click('[data-act=agree-tick]'); await C.page.click('[data-act=agree-yes]'); // the Terms and Privacy Policy are agreed to once, then the invite is still waiting
   await C.page.waitForSelector('#invite'); assert.match(await C.page.textContent('#invite'), /Solomon\u2019s Round/);
   await C.page.click('[data-act=join-drop]'); assert.equal(await C.page.locator('#invite').count(), 0, 'Not Now puts it away');
   // joining by pasting the link, from Start a New Video

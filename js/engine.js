@@ -154,7 +154,7 @@ export const PRO_LOOK = {
   music: { on: true, track: 'sunny', vol: 0.4, lift: true, duck: true },
   ...EXTRA_OFF, ...PRO_STANDARD, // the name tag on a player's first shot, the scorecard at the turn and the outro. The rest are chosen on the round
 };
-/** Pro Match: the same look, set up for two sides going head to head. It adds the versus card before the first tee and the best player card at the end. */
+/** The Pro layout as the app keeps it: the same look with the versus card and the best player card on. The app leaves those out of a round with one side. */
 export const PRO_MATCH_LOOK = { ...PRO_LOOK, h2h: true, potr: true };
 /**
  * Quick Start: the simple layout, for a first video and for the Free plan. A compact black scoreboard, the opening
